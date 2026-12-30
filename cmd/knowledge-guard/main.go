@@ -24,6 +24,7 @@ import (
 	"github.com/mikomiel/knowledge-guard/internal/config"
 	"github.com/mikomiel/knowledge-guard/internal/index"
 	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/knowledge-guard/internal/read"
 	"github.com/mikomiel/knowledge-guard/internal/search"
 	"github.com/mikomiel/knowledge-guard/internal/server"
 	"github.com/mikomiel/knowledge-guard/internal/source"
@@ -36,10 +37,13 @@ const usage = `usage: knowledge-guard [--config FILE] COMMAND
 commands:
   index                 build the index
   search --json QUERY   print the answer as JSON
+  get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
+                        print a document or a part of it as JSON
   mcp                   serve MCP on standard input and output
 
 The default FILE is knowledge-guard.yaml in the current directory.
-Write -- before a QUERY that starts with -.`
+A MODE is outline, summary, section or full. A DOCUMENT is a doc_id or a source
+from a search. Write -- before a QUERY or a DOCUMENT that starts with -.`
 
 var errUsage = errors.New(usage)
 
@@ -89,8 +93,15 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	name, args := flags.Arg(0), flags.Args()[1:]
 	flags = newFlags()
 	asJSON := false
-	if name == "search" {
+	var request read.Request
+	switch name {
+	case "search":
 		flags.BoolVar(&asJSON, "json", false, "")
+	case "get":
+		flags.BoolVar(&asJSON, "json", false, "")
+		flags.StringVar(&request.Mode, "mode", "", "")
+		flags.StringVar(&request.Section, "section", "", "")
+		flags.IntVar(&request.Offset, "offset", 0, "")
 	}
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w\n%w", err, errUsage)
@@ -101,7 +112,13 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	case name == "mcp" && flags.NArg() == 0:
 		return serve(ctx, *file, stderr)
 	case asJSON && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
-		return printAnswer(ctx, *file, flags.Arg(0), stdout)
+		return printAnswer(*file, stdout, func(c *config.Config, rules *policy.Policy) (any, error) {
+			if name == "search" {
+				return search.New(c.Index, c.Fingerprint(), rules).Search(ctx, flags.Arg(0))
+			}
+			request.Document = flags.Arg(0)
+			return read.New(c.Index, c.Fingerprint(), rules).Read(ctx, request)
+		})
 	}
 	return errUsage
 }
@@ -169,14 +186,14 @@ func printReport(report index.Report, took time.Duration, stdout, stderr io.Writ
 	return err
 }
 
-func printAnswer(ctx context.Context, file, query string, stdout io.Writer) error {
+func printAnswer(file string, stdout io.Writer, ask func(*config.Config, *policy.Policy) (any, error)) error {
 	c, rules, err := load(file)
 	if err != nil {
 		return err
 	}
-	answer, err := search.New(c.Index, c.Fingerprint(), rules).Search(ctx, query)
-	if errors.Is(err, search.ErrIndex) {
-		return fmt.Errorf("%w. Run: knowledge-guard --config %q index", err, file)
+	answer, err := ask(c, rules)
+	if errors.Is(err, index.ErrNotReady) {
+		return fmt.Errorf("%w. The command index makes a new one. The configuration is %q", err, file)
 	}
 	if err != nil {
 		return err
@@ -195,7 +212,8 @@ func serve(ctx context.Context, file string, stderr io.Writer) error {
 		return err
 	}
 	find := search.New(c.Index, c.Fingerprint(), rules).Search
-	err = server.New(find, slog.New(slog.NewTextHandler(stderr, nil))).Run(ctx, &mcp.StdioTransport{})
+	get := read.New(c.Index, c.Fingerprint(), rules).Read
+	err = server.New(find, get, slog.New(slog.NewTextHandler(stderr, nil))).Run(ctx, &mcp.StdioTransport{})
 	// A signal is a usual way to end a server, and so is a client that goes
 	// away in the middle of a message.
 	if ctx.Err() != nil || errors.Is(err, io.ErrUnexpectedEOF) {

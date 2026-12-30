@@ -16,8 +16,12 @@ import (
 
 // layout is the version of the tables below and of the text and the metadata in
 // them. Raise it with every change of these, also when internal/doc reads a file
-// in another way: a search refuses an index with another layout.
-const layout = 2
+// in another way: Open refuses an index with another layout.
+const layout = 3
+
+// ErrNotReady reports an index that is missing, damaged or made for another
+// configuration or program version. "knowledge-guard index" makes a new one.
+var ErrNotReady = errors.New("the index is not ready")
 
 // SQLite writes application_id into the header of the file. It says that the
 // file is an index of this program, whatever its layout is.
@@ -27,20 +31,24 @@ const applicationID = 0x4b474958 // "KGIX"
 // the positions of the words but no second copy of the text. Its columns have
 // the terms of internal/words with a space between them. head is the title of
 // the document and the headings above the text.
+//
+// The body of a document is blank and then heading and text of its sections in
+// the order of their ids, byte for byte. The text before the first heading is a
+// section with level 0. When it has only white space, it is no section but blank.
 const schema = `
 CREATE TABLE meta (layout INTEGER, words TEXT, fingerprint TEXT, incomplete INTEGER);
 CREATE TABLE documents (
 	id INTEGER PRIMARY KEY, doc_id TEXT, title TEXT, source TEXT, revision TEXT, path TEXT,
 	metadata TEXT, -- policy.Metadata as JSON
-	flagged INTEGER
+	flagged INTEGER, blank TEXT
 );
 CREATE TABLE identifiers (
 	identifier TEXT, document INTEGER, PRIMARY KEY (identifier, document)
 ) WITHOUT ROWID;
 CREATE TABLE sections (
 	id INTEGER PRIMARY KEY, document INTEGER,
-	hierarchy TEXT, -- JSON array
-	locator TEXT, text TEXT
+	level INTEGER, hierarchy TEXT, -- JSON array
+	locator TEXT, heading TEXT, text TEXT
 );
 CREATE INDEX sections_document ON sections (document);
 CREATE VIRTUAL TABLE terms USING fts5 (
@@ -56,7 +64,7 @@ type Reader struct {
 	db         *sql.DB
 }
 
-// Open opens the index file at path for one search. Every error is about the
+// Open opens the index file at path for one answer. Every error is about the
 // index: it is missing, damaged, or made with another fingerprint or program.
 func Open(ctx context.Context, path, fingerprint string) (*Reader, error) {
 	// It also reports a missing file. The error of SQLite does not name it.
@@ -65,7 +73,7 @@ func Open(ctx context.Context, path, fingerprint string) (*Reader, error) {
 		return nil, err
 	}
 	// Nobody changes a finished file, so SQLite needs no locks. Sorting stays in
-	// memory, because a search writes no files.
+	// memory, because a reader writes no files.
 	db, err := open(path, "mode=ro&immutable=1&_pragma=temp_store(MEMORY)")
 	if err != nil {
 		return nil, err

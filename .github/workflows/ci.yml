@@ -67,6 +67,10 @@ jobs:
         run: |
           CGO_ENABLED=0 go build -o "$RUNNER_TEMP/knowledge-guard" ./cmd/knowledge-guard
           "$RUNNER_TEMP/knowledge-guard" --version
+      - name: Fuzz the parser and the split into parts for a short time
+        run: |
+          go test -run '^$' -fuzz '^FuzzParseMarkdown$' -fuzztime 10s ./internal/doc
+          go test -run '^$' -fuzz '^FuzzChunks$' -fuzztime 10s ./internal/read
       - name: Save Go caches
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true'
         continue-on-error: true

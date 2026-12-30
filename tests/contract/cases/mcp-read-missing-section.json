@@ -1,0 +1,4 @@
+{
+  "name": "mcp-read-missing-section",
+  "mcp": { "tool": "get_document", "arguments": {"document": "note.storm-lessons", "section": "sails"}, "error": "Section not found. The mode outline lists the locators" }
+}

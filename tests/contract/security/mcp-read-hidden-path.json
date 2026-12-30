@@ -1,0 +1,5 @@
+{
+  "name": "mcp-read-hidden-path",
+  "mcp": { "tool": "get_document", "arguments": {"document": "board/fare-review.md"}, "error": "document not found" },
+  "absent": ["Fare review", "Proposal", "Only the board reads it"]
+}

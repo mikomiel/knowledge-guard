@@ -1,0 +1,10 @@
+{
+  "name": "mcp-read-truncated",
+  "mcp": { "tool": "get_document", "arguments": {"document": "pages:trip-log.md#season"} },
+  "schema": "document",
+  "equals": {
+    "/mode": "section",
+    "/truncated": true,
+    "/next_offset": 7967
+  }
+}

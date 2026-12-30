@@ -1,0 +1,4 @@
+{
+  "name": "cli-read-missing-section",
+  "cli": { "args": ["get", "--json", "--section", "sails", "note.storm-lessons"], "exit_code": 1, "json": false, "stderr": "knowledge-guard: section not found\n" }
+}

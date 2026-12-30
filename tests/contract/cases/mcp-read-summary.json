@@ -1,0 +1,10 @@
+{
+  "name": "mcp-read-summary",
+  "mcp": { "tool": "get_document", "arguments": {"document": "pages/trip-log.md", "mode": "summary"} },
+  "schema": "document",
+  "equals": {
+    "/mode": "summary",
+    "/text": "# Trip log\n\nThis page is longer than one answer.\n\n## Season\n\n- Trip 001 left the pier on time.\n- Trip 002 left the pier on time.\n- Trip 003 left the pier on time.\n- Trip 004 left the pier on time.\n- Trip 005 left the pier on time.\n- Trip 006 left the pier on time.\n- Trip 007 left the pier on time.\n- Trip 008 left the pier on time.\n- Trip 009 left the pier on time.\n- Trip 010 left the pier on time.\n- Trip 011 left the pier on time.\n- Trip 012 left the pier on time.\n- Trip 013 left the pier on time.\n- Trip 014 left the pier on time.\n- Trip 015 left the pier on time.",
+    "/truncated": true
+  }
+}
