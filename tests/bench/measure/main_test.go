@@ -54,9 +54,15 @@ func TestRunWithFakes(t *testing.T) {
 		{"index hangs", func(l *timeouts) { l.index = 500 * time.Millisecond }, 2,
 			map[string]string{idle: failed, peak: failed, recall: failed, readers: failed, hidden: failed}},
 	}
+	// Each mode starts 10 processes at a time. With the race detector they need
+	// about 450 MB, so not all modes may run together on a computer with many
+	// processors: without memory, a search can wait longer than its limit.
+	slots := make(chan struct{}, 4)
 	for _, test := range tests {
 		t.Run(test.mode, func(t *testing.T) {
 			t.Parallel()
+			slots <- struct{}{}
+			t.Cleanup(func() { <-slots })
 			o := setup(t, test.mode)
 			if test.change != nil {
 				test.change(&o.timeouts)
