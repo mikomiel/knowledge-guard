@@ -222,6 +222,8 @@ func TestCandidates(t *testing.T) {
 		"How does printf() work?":                     "printf()",
 		"Is it `printf()`?":                           "printf()",
 		"why does [WARN] stop it":                     "[warn]",
+		"What does “[WARN]” mean?":                    "[warn]",
+		"open ('(draft)'), then stop":                 "(draft)",
 		"since v2.1.":                                 "v2.1.",
 		"the menu (Tools [Beta]).":                    "tools [beta]",
 		"where is the dr. no berth plan?":             "dr. no berth plan",
@@ -241,7 +243,7 @@ func TestCandidates(t *testing.T) {
 		t.Errorf("a long query gives %d candidates", got)
 	}
 	hostile := strings.Repeat("(((a))) ((b.,. ", 10_000) + strings.Repeat("?", 100_000)
-	if got := len(words.Candidates(hostile)); got > 3000 {
+	if got := len(words.Candidates(hostile)); got > 6000 {
 		t.Errorf("a query with much punctuation gives %d candidates", got)
 	}
 }

@@ -11,7 +11,7 @@ const (
 	maxParts = 64
 	// maxRun is the number of words that an alias inside a question can have.
 	maxRun = 4
-	// maxTrim is the number of closing characters that can be cut one by one.
+	// maxTrim is the number of characters that can be cut one by one at each end.
 	maxTrim = 3
 
 	opening = "\"'`([{<„“”‚‘’«»"
@@ -43,13 +43,17 @@ func Candidates(query string) []string {
 		}
 	}
 	add := func(run string) {
-		for _, s := range []string{strings.TrimLeft(run, opening), run} {
-			short := strings.TrimRight(s, closing)
-			keep(short)
-			for n := 0; n <= maxTrim && len(s) > len(short); n++ {
-				keep(s)
+		starts := cuts(run, strings.TrimLeft(run, opening), func(s string) string {
+			_, size := utf8.DecodeRuneInString(s)
+			return s[size:]
+		})
+		for _, s := range starts {
+			ends := cuts(s, strings.TrimRight(s, closing), func(s string) string {
 				_, size := utf8.DecodeLastRuneInString(s)
-				s = s[:len(s)-size]
+				return s[:len(s)-size]
+			})
+			for _, s := range ends {
+				keep(s)
 			}
 		}
 	}
@@ -62,4 +66,14 @@ func Candidates(query string) []string {
 		}
 	}
 	return found
+}
+
+// cuts returns short, then s and what cut leaves of it, step by step.
+func cuts(s, short string, cut func(string) string) []string {
+	list := []string{short}
+	for n := 0; n <= maxTrim && len(s) > len(short); n++ {
+		list = append(list, s)
+		s = cut(s)
+	}
+	return list
 }
