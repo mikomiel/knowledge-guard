@@ -28,7 +28,7 @@ policy:
 | `policy.allow_audiences` | The allowed audiences. The default is none. |
 | `policy.status`, `policy.sensitivity`, `policy.source_class` | `allow` is the list of allowed values. With `required: true`, a document without a value is hidden. The defaults are no value and `false`. |
 
-A relative path starts at the directory of the configuration file. A link in the path of the index or of a source is refused when it lies in a Git checkout, because a commit could lead it to other files. Other links are followed. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a value that looks like a number, a date or a boolean in quotes.
+A relative path starts at the directory of the configuration file. A link in the path of the index or of a source is refused when it lies in a Git checkout, because a commit could lead it to other files. Each search checks the path of the index again. Other links are followed. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a value that looks like a number, a date or a boolean in quotes.
 
 After a change of `sources` or `policy`, run `index` again: a search refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start.
 
@@ -43,7 +43,7 @@ After a change of `sources` or `policy`, run `index` again: a search refuses an 
 
 With `git: true`, the program reads the documents from the commit that `HEAD` names, and not from the working tree. So each citation names a commit that really holds the text. **A change that you did not commit is not in the index.**
 
-The path must be in a work tree, so a bare repository is refused. It can be a subdirectory of the repository. The paths in citations are then relative to this subdirectory. The program needs `git` in `PATH`. It ignores the environment variables that start with `GIT_`, does not write to the repository and does not use the network. A file whose content is missing in a partial clone is skipped. Repositories with SHA-256 object names are not supported.
+The path must be in a work tree, so a bare repository is refused. It can be a subdirectory of the repository. The paths in citations are then relative to this subdirectory. The program needs `git` in `PATH`. It ignores the environment variables that start with `GIT_`, does not write to the repository and does not use the network. A file whose content is missing in a partial clone is skipped. With a Git version before 2.45, the build ends with an error instead. Repositories with SHA-256 object names are not supported.
 
 ## Exit codes
 

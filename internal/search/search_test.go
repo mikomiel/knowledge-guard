@@ -369,6 +369,45 @@ func TestHostileQueries(t *testing.T) {
 	}
 }
 
+// A checkout can put a link into the path of the index while a server runs. The
+// link leads to an index that passes all other checks.
+func TestLinkAfterTheStart(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	move := func(from, to string) {
+		t.Helper()
+		if err := os.Rename(filepath.Join(root, from), filepath.Join(root, to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dir := range []string{"repository/.git", "repository/cache", "other"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	build(t, filepath.Join(root, "other", "index.db"), vault("a.md", "# Pump\n\nold secret\n"))
+	s := build(t, filepath.Join(root, "repository", "cache", "index.db"), vault("a.md", "# Pump\n\nnew\n"))
+	for _, test := range []struct{ path, target string }{
+		{"repository/cache/index.db", "other/index.db"},
+		{"repository/cache", "other"},
+	} {
+		if got := mustSearch(t, s, "pump").Results; len(got) != 1 {
+			t.Fatalf("before the link to %s: %+v", test.target, got)
+		}
+		move(test.path, "kept")
+		if err := os.Symlink(filepath.Join(root, test.target), filepath.Join(root, test.path)); err != nil {
+			t.Fatal(err)
+		}
+		if answer, err := s.Search(t.Context(), "pump"); !errors.Is(err, search.ErrIndex) {
+			t.Errorf("%s is a link: answer %+v, error %v, want ErrIndex", test.path, answer, err)
+		}
+		if err := os.Remove(filepath.Join(root, test.path)); err != nil {
+			t.Fatal(err)
+		}
+		move("kept", test.path)
+	}
+}
+
 func TestIndexErrors(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "index.db")

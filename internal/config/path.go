@@ -89,6 +89,24 @@ func realIndex(path string) (string, error) {
 	return filepath.Join(real, filepath.Base(path)), nil
 }
 
+// IndexFile returns the path of an existing index without links, with the same
+// rules as Load. A server runs for a long time, and a checkout can put a link
+// into the path after the start, so each search needs this check.
+func IndexFile(path string) (string, error) {
+	path, err := realIndex(path)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%s is not a regular file", path)
+	}
+	return path, nil
+}
+
 // indexesItself needs an index path without links. It compares directories and
 // not names, because a name can have more than one spelling.
 func indexesItself(source, index string) bool {
