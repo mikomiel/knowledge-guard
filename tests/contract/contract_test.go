@@ -74,6 +74,12 @@ func TestContract(t *testing.T) {
 	for i := range cases {
 		cases[i].Absent = slices.Concat(cases[i].Absent, hidden)
 	}
+	var absent []string
+	for _, tc := range cases {
+		absent = append(absent, tc.Absent...)
+	}
+	slices.Sort(absent)
+	absent = slices.Compact(absent)
 
 	ctx, cancel := context.WithTimeout(t.Context(), sessionLimit)
 	defer cancel()
@@ -83,11 +89,6 @@ func TestContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("start the MCP server: %v", err)
 	}
-	defer func() {
-		if err := client.session.Close(); err != nil {
-			t.Errorf("stop the MCP server: %v", err)
-		}
-	}()
 
 	compared := 0
 	for _, tc := range cases {
@@ -128,6 +129,10 @@ func TestContract(t *testing.T) {
 	}
 	if compared == 0 {
 		t.Error("no case compares the MCP answer with the CLI answer")
+	}
+	last := mcpCall{Tool: searchTool, Arguments: map[string]any{"query": "end of the session"}}
+	if err := client.finish(ctx, last, absent); err != nil {
+		t.Errorf("end of the MCP session: %v", err)
 	}
 }
 
@@ -274,6 +279,15 @@ func (c mcpClient) call(ctx context.Context, call mcpCall) (answer, error) {
 	}
 	got.received = append(got.received, messages...)
 	return got, nil
+}
+
+// finish closes the session and refuses the texts in all messages that came after the last take.
+// The client reads messages in order, so the answer to one more call shows that it has read all earlier ones.
+func (c mcpClient) finish(ctx context.Context, last mcpCall, absent []string) error {
+	got, callErr := c.call(ctx, last)
+	closeErr := c.session.Close()
+	got.received = append(got.received, c.log.take()...)
+	return errors.Join(callErr, closeErr, contractCase{Absent: absent}.check(got))
 }
 
 func (c mcpClient) send(ctx context.Context, call mcpCall) (answer, error) {
@@ -725,11 +739,7 @@ func TestMCPCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
-		if err := client.session.Close(); err != nil {
-			t.Error(err)
-		}
-	}()
+	defer client.session.Close() // finish reports the error.
 
 	for _, tool := range []string{"error", "unstructured"} {
 		refused(t, tool, func() error {
@@ -749,6 +759,15 @@ func TestMCPCall(t *testing.T) {
 				t.Errorf("check() = %v for %s", err, bytes.Join(got.received, nil))
 			}
 		})
+	}
+
+	err = serverSession.NotifyProgress(ctx, &mcp.ProgressNotificationParams{ProgressToken: 1, Message: "secret.md"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = client.finish(ctx, mcpCall{Tool: "clean"}, []string{"secret.md"})
+	if err == nil || !strings.Contains(err.Error(), `holds "secret.md"`) {
+		t.Errorf("finish() = %v, want an error for the message after the last answer", err)
 	}
 }
 

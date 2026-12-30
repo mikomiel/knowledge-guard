@@ -4,9 +4,9 @@
   "results": [
     {
       "doc_id": "runbook.rozklad-awaryjny",
-      "source": "handbook@0123456789abcdef0123456789abcdef01234567:runbooks/rozklad-awaryjny.md#włączenie-rozkładu",
-      "hierarchy": "Rozkład awaryjny > Włączenie rozkładu",
-      "display_text": "Dyżurny włącza rozkład awaryjny, gdy wiatr zatrzyma więcej niż jeden prom.",
+      "source": "handbook@0123456789abcdef0123456789abcdef01234567:runbooks/rozklad-awaryjny.md#kiedy-zmieniamy-rozkład",
+      "hierarchy": "Rozkład awaryjny > Kiedy zmieniamy rozkład",
+      "display_text": "Decyzję podejmuje dyspozytor dyżurny. Wystarczy jeden z warunków:",
       "score": 1.62,
       "dense_score": 0.81,
       "lexical_score": 7.4,
@@ -16,17 +16,17 @@
       "security_flags": []
     },
     {
-      "doc_id": "vault/guides/getting-started.md",
-      "source": "vault:guides/getting-started.md",
+      "doc_id": "vault/notes/harbour-words.txt",
+      "source": "vault:notes/harbour-words.txt",
       "hierarchy": "",
-      "display_text": "Start with the timetable of the day.",
+      "display_text": "Berth: the place where a ferry ties up.",
       "score": 0.4,
       "dense_score": 0.4,
       "lexical_score": null,
       "match_type": "dense",
       "exact_id_match": false,
       "confidence": "low",
-      "security_flags": ["html_sanitized"]
+      "security_flags": []
     }
   ]
 }

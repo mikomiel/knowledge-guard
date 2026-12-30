@@ -6,7 +6,7 @@
       "doc_id": "decision.signal-relay",
       "source": "handbook@0123456789abcdef0123456789abcdef01234567:decisions/adr-0007-signal-relay.md#decision",
       "hierarchy": "Signal relay on the pier > Decision",
-      "display_text": "We put a signal relay on the pier, so that a ferry gets the berth signal also in fog.",
+      "display_text": "Each pier gets a small relay box. The box keeps the last valid command and repeats it to the lamps every two seconds.",
       "score": 12.5,
       "dense_score": null,
       "lexical_score": 12.5,

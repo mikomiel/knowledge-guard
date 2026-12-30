@@ -59,7 +59,7 @@ No answer may name a document that `golden/visibility.json` lists as hidden, wha
 - `mcp`: a call through MCP, instead of `cli`. `{"tool": "search_knowledge", "arguments": {"query": "ADR-0007"}}` calls a tool, and the answer is its structured content. `{"list_tools": true}` lists the tools, and the answer is an object with the name of each tool as the key.
 - `schema`: optional, the name of a file in `schema` without `.schema.json`.
 - `equals`: optional, the expected value for each [JSON pointer](https://www.rfc-editor.org/rfc/rfc6901).
-- `absent`: optional, texts that must not occur anywhere in the answer. For a command line call, this includes stderr. For an MCP call, it includes every message that the server sent since the call before, also notifications and unknown fields of the result. The stderr of the MCP server is not searched: it is a log and does not reach the client. Upper and lower case count as equal.
+- `absent`: optional, texts that must not occur anywhere in the answer. For a command line call, this includes stderr. For an MCP call, it includes every message that the server sent since the call before, also notifications and unknown fields of the result. At the end of the session, the messages after the last case are searched for the `absent` texts of all cases. The stderr of the MCP server is not searched: it is a log and does not reach the client. Upper and lower case count as equal.
 
 The runner refuses a case with an unknown key, an `mcp` case without any expectation, and a security case without `absent`.
 
