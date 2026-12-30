@@ -1,0 +1,210 @@
+package config_test
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/mikomiel/knowledge-guard/internal/config"
+	"github.com/mikomiel/knowledge-guard/internal/policy"
+)
+
+// write makes a directory with the sources "docs" and "notes", and a file "file".
+func write(t *testing.T, text string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range []string{"docs", "notes"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, content := range map[string]string{"file": "", "knowledge-guard.yaml": text} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return filepath.Join(dir, "knowledge-guard.yaml")
+}
+
+func TestLoad(t *testing.T) {
+	t.Parallel()
+	// The form of the configurations in tests/bench.
+	file := write(t, `index: index.db
+sources:
+  - name: handbook
+    path: 'docs'
+    git: true
+  - name: vault
+    path: ./notes
+policy:
+  allow_audiences: []
+  status: {allow: [active, "2"], required: true}
+  sensitivity: {allow: [public], required: false}
+`)
+	dir := filepath.Dir(file)
+	want := &config.Config{
+		Index: filepath.Join(dir, "index.db"),
+		Sources: []config.Source{
+			{Name: "handbook", Path: filepath.Join(dir, "docs"), Git: true},
+			{Name: "vault", Path: filepath.Join(dir, "notes")},
+		},
+		Policy: policy.Config{
+			Status:      policy.Filter{Allow: []string{"active", "2"}, Required: true},
+			Sensitivity: policy.Filter{Allow: []string{"public"}},
+		},
+	}
+	got, err := config.Load(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Load() = %+v, want %+v", got, want)
+	}
+}
+
+func TestLoadWithoutPolicy(t *testing.T) {
+	t.Parallel()
+	got, err := config.Load(write(t, "index: a.db\nsources: [{name: a, path: docs}]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Policy, policy.Config{}) {
+		t.Errorf("Policy = %+v, want the zero value", got.Policy)
+	}
+}
+
+func TestLoadRefuses(t *testing.T) {
+	t.Parallel()
+	const valid = "index: a.db\nsources: [{name: a, path: docs}]\n"
+	tests := []struct{ name, text, want string }{
+		{"empty file", "", "no documents"},
+		{"two documents", valid + "---\n" + valid, "multiple"},
+		{"not a mapping", "- index\n", "line 1: the file must be a mapping"},
+		{"unknown key", valid + "indx: b\n", "line 3: indx: unknown key"},
+		{"unknown key in a source", "index: a.db\nsources:\n  - name: a\n    path: docs\n    gti: true\n", "line 5: sources[0].gti: unknown key"},
+		{"unknown key in a filter", valid + "policy:\n  status: {alow: [a]}\n", "line 4: policy.status.alow: unknown key"},
+		{"merge key", valid + "policy: {<<: {status: {required: true}}}\n", "unknown key"},
+		{"duplicate key", valid + "index: b.db\n", "line 3: index: duplicate key"},
+		{"duplicate key in the policy", valid + "policy:\n  status: {}\n  status: {}\n", "line 5: policy.status: duplicate key"},
+		{"no index", "sources: [{name: a, path: docs}]\n", "index: the key is missing"},
+		{"empty index", "index: ''\n", "line 1: index: must not be empty"},
+		{"no sources", "index: a.db\n", "sources: the key is missing"},
+		{"empty sources", "index: a.db\nsources: []\n", "line 2: sources: must be a list"},
+		{"no name", "index: a.db\nsources: [{path: docs}]\n", "sources[0].name"},
+		{"wrong name", "index: a.db\nsources: [{name: A, path: docs}]\n", "line 2: sources[0].name"},
+		{"name with a newline", "index: a.db\nsources: [{name: \"a\\n\", path: docs}]\n", "sources[0].name"},
+		{"same name", "index: a.db\nsources: [{name: a, path: docs}, {name: a, path: notes}]\n", "sources[1].name: two sources"},
+		{"no path", "index: a.db\nsources: [{name: a}]\n", "sources[0].path: the key is missing"},
+		{"missing directory", "index: a.db\nsources: [{name: a, path: gone}]\n", "line 2: sources[0].path"},
+		{"file as a source", "index: a.db\nsources: [{name: a, path: file}]\n", "sources[0].path: not a directory"},
+		{"git is not a boolean", "index: a.db\nsources: [{name: a, path: docs, git: null}]\n", "sources[0].git: must be true or false"},
+		{"string for a list", valid + "policy: {allow_audiences: crew}\n", "line 3: policy.allow_audiences: must be a list"},
+		{"null for a list", valid + "policy: {status: {allow: }}\n", "policy.status.allow: must be a list"},
+		{"null for required", valid + "policy: {status: {required: }}\n", "policy.status.required: must be true or false"},
+		{"number in a list", valid + "policy: {status: {allow: [2]}}\n", "policy.status.allow[0]: must be a string"},
+		{"empty value", valid + "policy: {status: {allow: ['']}}\n", "policy.status.allow[0]: must not be empty"},
+		{"duplicate value", valid + "policy: {status: {allow: [a, a]}}\n", "policy.status.allow[1]: duplicate value"},
+		{"index is a document", "index: docs/index.md\nsources: [{name: a, path: docs}]\n", "index: the file would be a document of the source a"},
+		{"index is the configuration", "index: ./knowledge-guard.yaml\nsources: [{name: a, path: docs}]\n", "index: the file is this configuration"},
+		{"index is a directory", "index: docs\nsources: [{name: a, path: docs}]\n", "index: not a regular file"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := config.Load(write(t, tc.text))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("Load() = %v, want an error with %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestIndexInsideSource(t *testing.T) {
+	t.Parallel()
+	for _, index := range []string{"docs/index.db", "docs/.cache/index.md", "docs-index.md"} {
+		if _, err := config.Load(write(t, "index: "+index+"\nsources: [{name: a, path: docs}]\n")); err != nil {
+			t.Errorf("index %s: %v", index, err)
+		}
+	}
+
+	file := write(t, "index: link/index.md\nsources: [{name: a, path: docs}]\n")
+	if err := os.Symlink("docs", filepath.Join(filepath.Dir(file), "link")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := config.Load(file); err == nil {
+		t.Error("Load() accepts an index file that is in the source through a link")
+	}
+}
+
+func TestIsDocument(t *testing.T) {
+	t.Parallel()
+	for path, want := range map[string]bool{
+		"a.md": true, "a/b.MARKDOWN": true, "a.b/c.mdx": true, "ł.Txt": true,
+		"a.rst": false, "md": false, ".md": false, ".git/a.md": false, "a/.obsidian/b.md": false, "a/.b.md": false,
+	} {
+		if got := config.IsDocument(path); got != want {
+			t.Errorf("IsDocument(%q) = %t, want %t", path, got, want)
+		}
+	}
+}
+
+func example() *config.Config {
+	return &config.Config{
+		Index:   "/data/index.db",
+		Sources: []config.Source{{Name: "handbook", Path: "/data/handbook", Git: true}, {Name: "vault", Path: "/data/vault"}},
+		Policy: policy.Config{
+			AllowAudiences: []string{"crew", "office"},
+			Status:         policy.Filter{Allow: []string{"active", "draft"}},
+		},
+	}
+}
+
+func TestFingerprint(t *testing.T) {
+	t.Parallel()
+	// Another value here makes every index of a released version unusable.
+	const want = "0f9f4cba33ea0d53c192f45a1175a318a5e4014432c02d8ced8408fde5d2e1ef"
+	if got := example().Fingerprint(); got != want {
+		t.Errorf("Fingerprint() = %s, want %s", got, want)
+	}
+
+	same := map[string]func(*config.Config){
+		"index":          func(c *config.Config) { c.Index = "/other.db" },
+		"order of allow": func(c *config.Config) { c.Policy.Status.Allow = []string{"draft", "active"} },
+		"empty list":     func(c *config.Config) { c.Policy.Sensitivity.Allow = []string{} },
+	}
+	other := map[string]func(*config.Config){
+		"name":              func(c *config.Config) { c.Sources[0].Name = "book" },
+		"path":              func(c *config.Config) { c.Sources[0].Path = "/data/book" },
+		"git":               func(c *config.Config) { c.Sources[0].Git = false },
+		"fewer sources":     func(c *config.Config) { c.Sources = c.Sources[:1] },
+		"audience":          func(c *config.Config) { c.Policy.AllowAudiences = []string{"crew"} },
+		"joined audiences":  func(c *config.Config) { c.Policy.AllowAudiences = []string{"crewoffice"} },
+		"required":          func(c *config.Config) { c.Policy.Status.Required = true },
+		"value in a filter": func(c *config.Config) { c.Policy.Status.Allow = []string{"active"} },
+		"another filter": func(c *config.Config) {
+			c.Policy.Status, c.Policy.Sensitivity = c.Policy.Sensitivity, c.Policy.Status
+		},
+	}
+	for name, change := range same {
+		c := example()
+		change(c)
+		if c.Fingerprint() != want {
+			t.Errorf("%s: the fingerprint changed", name)
+		}
+	}
+	for name, change := range other {
+		c := example()
+		change(c)
+		if c.Fingerprint() == want {
+			t.Errorf("%s: the fingerprint did not change", name)
+		}
+	}
+	c := example()
+	c.Policy.Status.Allow = []string{"draft", "active"}
+	c.Fingerprint()
+	if c.Policy.Status.Allow[0] != "draft" {
+		t.Error("Fingerprint() changed the configuration")
+	}
+}
