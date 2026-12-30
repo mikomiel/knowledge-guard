@@ -56,6 +56,7 @@ type writer struct {
 	report Report
 	// owners holds the citation of the document for each doc_id.
 	owners                               map[string]string
+	sources                              []Source
 	document, identifier, section, terms *sql.Stmt
 }
 
@@ -75,7 +76,7 @@ func write(ctx context.Context, file, fingerprint string, rules *policy.Policy, 
 		return Report{}, err
 	}
 
-	w := &writer{rules: rules, report: Report{Hidden: map[policy.Reason]int{}}, owners: map[string]string{}}
+	w := &writer{rules: rules, report: Report{Hidden: map[policy.Reason]int{}}, owners: map[string]string{}, sources: sources}
 	for _, statement := range []struct {
 		target **sql.Stmt
 		text   string
@@ -154,6 +155,10 @@ func (w *writer) add(ctx context.Context, s Source, file source.File) (problem s
 		return "the path cannot be cited", nil
 	}
 	docID := cmp.Or(d.ID, s.Name+"/"+file.Path)
+	// A reader takes both an id and a citation, so an id must not name another document.
+	if name, _, _, ok := ParseCitation(docID); ok && slices.ContainsFunc(w.sources, func(s Source) bool { return s.Name == name }) {
+		return "the id has the form of a citation of the source " + name, nil
+	}
 	// An answer must name the id that the document has, and not a changed one.
 	if released, err = w.rules.Release(meta, admission.Flagged, docID); err != nil {
 		return "", err

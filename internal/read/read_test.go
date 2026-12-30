@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -353,6 +354,34 @@ func TestOutlineOfLongHeadings(t *testing.T) {
 	}
 }
 
+// The limit counts what the caller gets, and the sanitizer makes these titles longer.
+func TestOutlineAfterTheSanitizer(t *testing.T) {
+	t.Parallel()
+	var text strings.Builder
+	for i := range 200 {
+		fmt.Fprintf(&text, "# Example %03d `<script>`\n\n", i)
+	}
+	r, _ := build(t, "", "a.md", text.String())
+	count, offset := 0, 0
+	for {
+		answer := mustRead(t, r, read.Request{Document: "vault/a.md", Offset: offset})
+		size := 0
+		for _, h := range answer.Outline {
+			size += utf8.RuneCountInString(h.Title) + utf8.RuneCountInString(h.Locator)
+		}
+		if size > 8000 {
+			t.Errorf("offset %d: %d characters", offset, size)
+		}
+		count, offset = count+len(answer.Outline), answer.NextOffset
+		if offset == 0 {
+			break
+		}
+	}
+	if count != 200 {
+		t.Errorf("%d headings, want 200", count)
+	}
+}
+
 func TestDocumentWithoutHeadings(t *testing.T) {
 	t.Parallel()
 	r, _ := build(t, "", "a.md", "Only text.\n", "b.txt", "# no heading\n", "c.md", "before\n\n# One\n")
@@ -428,10 +457,17 @@ func TestErrors(t *testing.T) {
 }
 
 // A doc_id can look like the citation of another document.
-func TestIDBeforeCitation(t *testing.T) {
+// An id cannot take the place of the citation of another document.
+func TestIDLikeACitation(t *testing.T) {
 	t.Parallel()
-	r, _ := build(t, "", "a.md", "one", "b.md", "---\nid: vault:a.md\n---\ntwo")
-	for name, want := range map[string]string{"vault:a.md": "two", "vault:b.md": "two", "vault/a.md": "one"} {
+	r, _ := build(t, "", "a.md", "one", "b.md", "---\nid: vault:a.md\n---\ntwo", "c.md", "---\nid: vault:a.md#part\n---\ntwo",
+		"d.md", "---\nid: vault@"+strings.Repeat("0", 40)+":a.md\n---\ntwo", "e.md", "---\nid: adr:7\n---\nthree")
+	for _, name := range []string{"vault:b.md", "vault:c.md", "vault:d.md"} {
+		if _, err := r.Read(t.Context(), read.Request{Document: name}); !errors.Is(err, policy.ErrNotFound) {
+			t.Errorf("%s: error %v, want ErrNotFound", name, err)
+		}
+	}
+	for name, want := range map[string]string{"vault:a.md": "one", "vault/a.md": "one", "adr:7": "three", "vault:e.md": "three"} {
 		if got := *mustRead(t, r, read.Request{Document: name, Mode: "full"}).Text; got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}

@@ -306,16 +306,18 @@ func (a *answerer) outline(sections []part, offset int) error {
 	a.answer.Outline = []Heading{}
 	size := 0
 	for i := offset; i < len(sections); i++ {
-		size += utf8.RuneCountInString(sections[i].title) + utf8.RuneCountInString(sections[i].locator)
+		title, locator := a.release(sections[i].title), a.release(sections[i].locator)
+		size += utf8.RuneCountInString(title.Text()) + utf8.RuneCountInString(locator.Text())
 		// The first heading is always there, so that each part makes progress.
 		if i-offset == maxHeadings || i > offset && size > maxText {
 			a.answer.Truncated, a.answer.NextOffset = true, i
 			break
 		}
+		a.flags = append(append(a.flags, title.SecurityFlags()...), locator.SecurityFlags()...)
 		a.answer.Outline = append(a.answer.Outline, Heading{
 			Level:   sections[i].level,
-			Title:   a.show(sections[i].title),
-			Locator: a.show(sections[i].locator),
+			Title:   title.Text(),
+			Locator: locator.Text(),
 			Chars:   utf8.RuneCountInString(a.release(join(withSubsections(sections, i))).Text()),
 		})
 	}
