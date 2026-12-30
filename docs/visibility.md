@@ -54,7 +54,7 @@ The sanitizer changes two things in Markdown text: `script` elements, and attrib
 
 - **In prose** it removes them. A `script` tag that is never closed, or that ends with `/>`, loses only the tag, not the text after it.
 - **In code** (code spans, fenced code and indented code) it writes `&lt;` for the `<` of such a tag. Documentation about HTML stays readable.
-- **Everywhere else**, for example in a comment or in a `textarea`, it also writes `&lt;`. It does the same for a tag that Markdown does not read as one: a tag with an empty line inside, or with a backslash before the `<`.
+- **Everywhere else**, for example in a comment or in a `textarea`, it also writes `&lt;`. It does the same for a tag that Markdown does not read as one: a tag with an empty line inside, or with a backslash before the `<`. An empty line inside a `script` tag makes no difference: the element is removed.
 
 All other text stays the same, byte for byte: other HTML, entities, links such as `<https://example.com/a?b=1>` and comparisons such as `a < b`.
 

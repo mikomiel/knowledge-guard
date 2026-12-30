@@ -1,0 +1,6 @@
+{
+  "name": "cli-search-no-result",
+  "cli": { "args": ["search", "--json", "zzyzxqv"], "exit_code": 0, "json": true },
+  "schema": "search",
+  "equals": { "/query": "zzyzxqv", "/results": [] }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "mcp-tool-list",
+  "mcp": { "list_tools": true },
+  "equals": {
+    "/search_knowledge/name": "search_knowledge",
+    "/search_knowledge/annotations/readOnlyHint": true
+  }
+}
