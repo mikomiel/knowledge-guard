@@ -14,6 +14,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
+	"github.com/mikomiel/knowledge-guard/internal/doc"
 	"github.com/mikomiel/knowledge-guard/internal/policy"
 )
 
@@ -28,6 +29,23 @@ type Source struct {
 	Name, Path string
 	// Git means that the documents come from the commit of HEAD.
 	Git bool
+	// Fields are the names in the front matter that the profile changes.
+	Fields doc.Fields
+	// Include and Exclude are patterns, see [Source.Selects].
+	Include, Exclude []string
+}
+
+type profile struct {
+	name, key string
+	node      *yaml.Node
+	fields    doc.Fields
+	used      bool
+}
+
+// A profileRef is the profile key of one source. Its node is nil without one.
+type profileRef struct {
+	name, key string
+	node      *yaml.Node
 }
 
 var sourceName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
@@ -81,9 +99,12 @@ func parse(text []byte, dir string) (*Config, error) {
 		root = root.Content[0]
 	}
 	c := &Config{}
+	var profiles []profile
+	var references []profileRef // one for each source
 	err := readMapping(root, "", map[string]reader{
-		"index":   pathReader(&c.Index, dir),
-		"sources": c.sourcesReader(dir),
+		"index":    pathReader(&c.Index, dir),
+		"profiles": profilesReader(&profiles),
+		"sources":  c.sourcesReader(dir, &references),
 		"policy": mappingReader(map[string]reader{
 			"allow_audiences": listReader(&c.Policy.AllowAudiences),
 			"status":          filterReader(&c.Policy.Status),
@@ -99,6 +120,9 @@ func parse(text []byte, dir string) (*Config, error) {
 	}
 	if len(c.Sources) == 0 {
 		return nil, errors.New("sources: the key is missing")
+	}
+	if err := c.useProfiles(profiles, references); err != nil {
+		return nil, err
 	}
 	index, err := realIndex(c.Index)
 	if err != nil {
@@ -156,7 +180,114 @@ func filterReader(f *policy.Filter) reader {
 	})
 }
 
-func (c *Config) sourcesReader(dir string) reader {
+func profilesReader(to *[]profile) reader {
+	return func(n *yaml.Node, key string) error {
+		n = target(n)
+		if n.Kind != yaml.SequenceNode {
+			return problem(n, key, "must be a list")
+		}
+		for i, item := range n.Content {
+			p := profile{key: fmt.Sprintf("%s[%d]", key, i), node: item}
+			err := readMapping(item, p.key, map[string]reader{
+				"name":   stringReader(&p.name),
+				"fields": fieldsReader(&p.fields),
+			})
+			if err != nil {
+				return err
+			}
+			if p.name == "" {
+				return problem(item, p.key+".name", "the key is missing")
+			}
+			if slices.ContainsFunc(*to, func(other profile) bool { return other.name == p.name }) {
+				return problem(item, p.key+".name", fmt.Sprintf("two profiles have the name %s", p.name))
+			}
+			if len(p.fields) == 0 {
+				return problem(item, p.key+".fields", "must name at least one field")
+			}
+			*to = append(*to, p)
+		}
+		return nil
+	}
+}
+
+func fieldsReader(to *doc.Fields) reader {
+	return func(n *yaml.Node, key string) error {
+		fields, values := doc.Fields{}, map[string]*yaml.Node{}
+		readers := map[string]reader{}
+		for _, field := range doc.FieldNames() {
+			readers[field] = func(n *yaml.Node, key string) error {
+				name, err := text(n, key)
+				if err != nil {
+					return err
+				}
+				if doc.SameName(name, "") {
+					return problem(n, key, "must not be empty")
+				}
+				fields[field], values[field] = name, n
+				return nil
+			}
+		}
+		if err := readMapping(n, key, readers); err != nil {
+			return err
+		}
+		// Two names that look the same would make a key ambiguous.
+		for _, field := range doc.FieldNames() {
+			name, listed := fields[field]
+			if !listed {
+				continue
+			}
+			for _, other := range doc.FieldNames() {
+				if other != field && doc.SameName(name, fields.Name(other)) {
+					return problem(values[field], key+"."+field,
+						fmt.Sprintf("the field %s has the name %q in the front matter too", other, fields.Name(other)))
+				}
+			}
+		}
+		*to = fields
+		return nil
+	}
+}
+
+// useProfiles gives each source the fields of its profile.
+func (c *Config) useProfiles(profiles []profile, references []profileRef) error {
+	for i, r := range references {
+		if r.node == nil {
+			continue
+		}
+		at := slices.IndexFunc(profiles, func(p profile) bool { return p.name == r.name })
+		if at < 0 {
+			return problem(r.node, r.key, fmt.Sprintf("no profile has the name %s", r.name))
+		}
+		profiles[at].used = true
+		c.Sources[i].Fields = profiles[at].fields
+	}
+	for _, p := range profiles {
+		if !p.used {
+			return problem(p.node, p.key, fmt.Sprintf("no source uses the profile %s", p.name))
+		}
+	}
+	return nil
+}
+
+func patternsReader(to *[]string) reader {
+	return func(n *yaml.Node, key string) error {
+		if err := listReader(to)(n, key); err != nil {
+			return err
+		}
+		n = target(n)
+		if len(*to) == 0 {
+			return problem(n, key, "must have at least one pattern")
+		}
+		for i, pattern := range *to {
+			if err := checkPattern(pattern); err != nil {
+				return problem(n.Content[i], fmt.Sprintf("%s[%d]", key, i), err.Error())
+			}
+		}
+		return nil
+	}
+}
+
+func (c *Config) sourcesReader(dir string, references *[]profileRef) reader {
 	return func(n *yaml.Node, key string) error {
 		n = target(n)
 		if n.Kind != yaml.SequenceNode || len(n.Content) == 0 {
@@ -165,10 +296,18 @@ func (c *Config) sourcesReader(dir string) reader {
 		for i, item := range n.Content {
 			key := fmt.Sprintf("%s[%d]", key, i)
 			var s Source
+			var r profileRef
 			err := readMapping(item, key, map[string]reader{
 				"name": stringReader(&s.Name),
 				"path": pathReader(&s.Path, dir),
 				"git":  boolReader(&s.Git),
+				"profile": func(n *yaml.Node, key string) (err error) {
+					r.node, r.key = n, key
+					r.name, err = text(n, key)
+					return err
+				},
+				"include": patternsReader(&s.Include),
+				"exclude": patternsReader(&s.Exclude),
 			})
 			if err != nil {
 				return err
@@ -188,6 +327,7 @@ func (c *Config) sourcesReader(dir string) reader {
 				return problem(item, key+".path", "not a directory")
 			}
 			c.Sources = append(c.Sources, s)
+			*references = append(*references, r)
 		}
 		return nil
 	}
@@ -299,6 +439,17 @@ func (c *Config) Fingerprint() string {
 	}
 	for _, s := range c.Sources {
 		add(s.Name, s.Path, fmt.Sprint(s.Git))
+		var names []string
+		for _, field := range doc.FieldNames() {
+			names = append(names, s.Fields.Name(field))
+		}
+		// A source without these options keeps the bytes of an older version.
+		if len(s.Include)+len(s.Exclude) > 0 || !slices.Equal(names, doc.FieldNames()) {
+			add() // No other group is empty.
+			add(names...)
+			add(slices.Sorted(slices.Values(s.Include))...)
+			add(slices.Sorted(slices.Values(s.Exclude))...)
+		}
 	}
 	add("policy")
 	add(slices.Sorted(slices.Values(c.Policy.AllowAudiences))...)

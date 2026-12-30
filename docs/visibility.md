@@ -14,6 +14,8 @@ Without any configuration, these documents are hidden:
 
 A document without any of these fields is visible. The front matter counts in every kind of document, also in a `.txt` file.
 
+A [profile](configuration.md#profiles) can give a source other names for these fields, for example `visibility` for `audience`. The rules on this page then apply to the value under the new name, and the default name means nothing in that source: a line `audience: crew` no longer hides a document there.
+
 ## Rules
 
 A document is visible only if it passes every rule.

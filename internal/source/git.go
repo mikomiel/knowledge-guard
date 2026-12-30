@@ -17,8 +17,8 @@ import (
 	"github.com/mikomiel/knowledge-guard/internal/config"
 )
 
-func readGit(ctx context.Context, dir string) (string, iter.Seq2[File, error], error) {
-	dir, err := config.RealPath(dir)
+func readGit(ctx context.Context, s config.Source) (string, iter.Seq2[File, error], error) {
+	dir, err := config.RealPath(s.Path)
 	if err != nil {
 		return "", nil, err
 	}
@@ -53,14 +53,14 @@ func readGit(ctx context.Context, dir string) (string, iter.Seq2[File, error], e
 		return "", nil, fmt.Errorf("the path is no directory in the commit %s, but a %s", commit, kind)
 	}
 	return commit, func(yield func(File, error) bool) {
-		if err := readTree(ctx, dir, tree, yield); err != nil {
+		if err := readTree(ctx, s, dir, tree, yield); err != nil {
 			yield(File{}, err)
 		}
 	}, nil
 }
 
 // readTree returns nil when yield wants no more files.
-func readTree(ctx context.Context, dir, tree string, yield func(File, error) bool) error {
+func readTree(ctx context.Context, s config.Source, dir, tree string, yield func(File, error) bool) error {
 	names, err := startGit(ctx, dir, "ls-tree", "-r", "-z", "-l", "--full-tree", tree)
 	if err != nil {
 		return err
@@ -91,7 +91,7 @@ func readTree(ctx context.Context, dir, tree string, yield func(File, error) boo
 			return fmt.Errorf("git ls-tree: unknown output %q", entry)
 		}
 		// 100644 and 100755 are files, 120000 is a symbolic link, 160000 a submodule.
-		if !strings.HasPrefix(fields[0], "100") || !config.IsDocument(path) {
+		if !strings.HasPrefix(fields[0], "100") || !config.IsDocument(path) || !s.Selects(path) {
 			continue
 		}
 		file := File{Path: path, Problem: pathProblem(path)}
