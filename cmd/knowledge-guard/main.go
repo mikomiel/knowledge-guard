@@ -62,8 +62,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case errors.Is(err, errUsage):
 		fmt.Fprintln(stderr, err)
 		return 2
-	case errors.Is(err, search.ErrIndex):
-		err = fmt.Errorf("%w. Run: knowledge-guard index", err)
 	case ctx.Err() != nil:
 		err = errors.New("interrupted")
 	}
@@ -177,6 +175,9 @@ func printAnswer(ctx context.Context, file, query string, stdout io.Writer) erro
 		return err
 	}
 	answer, err := search.New(c.Index, c.Fingerprint(), rules).Search(ctx, query)
+	if errors.Is(err, search.ErrIndex) {
+		return fmt.Errorf("%w. Run: knowledge-guard --config %q index", err, file)
+	}
 	if err != nil {
 		return err
 	}

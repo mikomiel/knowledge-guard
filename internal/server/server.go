@@ -30,7 +30,7 @@ const (
 const (
 	badArguments = `The arguments are not valid. Send {"query": "words or an identifier"}`
 	badQuery     = "The query is not valid. Send a few words or one identifier"
-	badIndex     = "The index is not ready. Run: knowledge-guard index. After a change of the configuration, also start this server again"
+	badIndex     = "The index is not ready. Run knowledge-guard index with the same --config as this server. After a change of the configuration, also start this server again"
 	failed       = "The search failed. The error output of the server has the details"
 )
 

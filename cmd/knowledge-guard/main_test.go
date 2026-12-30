@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -109,6 +110,24 @@ func TestPrintReport(t *testing.T) {
 	}
 	if want := `skipped vault "a\nb.md": bad [2J value` + "\n"; stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", &stderr, want)
+	}
+}
+
+// The message must lead to the index of the configuration in use, and not to the
+// one of knowledge-guard.yaml in the current directory.
+func TestSearchWithoutIndex(t *testing.T) {
+	t.Parallel()
+	config := filepath.Join(filepath.Dir(configuration(t)), "my notes.yaml")
+	if err := os.WriteFile(config, []byte("index: other.db\nsources: [{name: notes, path: .}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr strings.Builder
+	if code := run(t.Context(), []string{"--config", config, "search", "--json", "a"}, &stdout, &stderr); code != 1 {
+		t.Errorf("exit code %d, want 1", code)
+	}
+	want := fmt.Sprintf(". Run: knowledge-guard --config %q index\n", config)
+	if stdout.Len() > 0 || !strings.HasSuffix(stderr.String(), want) {
+		t.Errorf("stdout %q, stderr %q, want the end %q", &stdout, &stderr, want)
 	}
 }
 

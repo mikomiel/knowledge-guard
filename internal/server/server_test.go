@@ -124,7 +124,7 @@ func TestErrors(t *testing.T) {
 		find finder
 		want string
 	}{
-		{"index", broken(fmt.Errorf("%w: %s", search.ErrIndex, detail)), "The index is not ready. Run: knowledge-guard index"},
+		{"index", broken(fmt.Errorf("%w: %s", search.ErrIndex, detail)), "The index is not ready. Run knowledge-guard index with the same --config as this server."},
 		{"query", broken(fmt.Errorf("%w: %s: %q and %s", search.ErrQuery, detail, query, query)), "The query is not valid"},
 		{"other", broken(errors.New(detail)), "The search failed"},
 		{"panic", func(context.Context, string) (search.Answer, error) { panic(detail + query) }, "The search failed"},
