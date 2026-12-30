@@ -19,6 +19,8 @@ var (
 	// linkHandler is a part of a link that HTML reads as a handler with a value.
 	// The name of a real handler has only letters.
 	linkHandler = regexp.MustCompile(`(?i)[/"']on[a-z]*=`)
+	// rawTextName is the start of an element whose content is text for HTML.
+	rawTextName = regexp.MustCompile(`(?i)^<(iframe|noembed|noframes|noscript|style|textarea|title|xmp)\b`)
 )
 
 // sanitizeHTML makes the active HTML of Markdown text inert. Active is a script
@@ -36,11 +38,12 @@ func sanitizeHTML(text string) string {
 	}
 	code := findCode(text, tags, closers)
 	closers = outside(closers, code)
+	verbatim := verbatimEnds{}
 
 	var b strings.Builder
 	pos := 0
 	for _, c := range append(code, span{len(text), len(text)}) {
-		pos = writeProse(&b, text, pos, c.start, &closers)
+		pos = writeProse(&b, text, pos, c.start, &closers, verbatim)
 		if pos < c.end {
 			b.WriteString(text[pos:c.end])
 			pos = c.end
@@ -70,8 +73,8 @@ func escapeActive(text string) string {
 // What Markdown does not read as a tag stays complete, because it can be a
 // sentence: the last step makes it inert.
 // It returns the position after the last byte that it handled, which is after
-// end when a script element ends later.
-func writeProse(b *strings.Builder, text string, pos, end int, closers *[]int) int {
+// end when a script element, a comment or an element such as textarea ends later.
+func writeProse(b *strings.Builder, text string, pos, end int, closers *[]int, verbatim verbatimEnds) int {
 	for pos < end {
 		z := html.NewTokenizer(strings.NewReader(text[pos:end]))
 		for {
@@ -108,9 +111,55 @@ func writeProse(b *strings.Builder, text string, pos, end int, closers *[]int) i
 				}
 			}
 			b.WriteString(raw)
+			// The part after end is code for Markdown, but still a part of this for HTML.
+			if next := verbatim.after(text, pos, kind, raw); next > end {
+				b.WriteString(text[pos:next])
+				return next
+			}
 		}
 	}
 	return pos
+}
+
+// verbatimEnds holds the ends of comments and raw text elements that the text
+// does not have after some position. Without it, many open ones need quadratic time.
+type verbatimEnds map[string]bool
+
+// after returns the end of the comment or of the raw text element that the token
+// before pos opened, or -1.
+func (missing verbatimEnds) after(text string, pos int, kind html.TokenType, raw string) int {
+	var mark string
+	switch kind {
+	case html.CommentToken, html.DoctypeToken:
+		mark = ">"
+		if strings.HasPrefix(raw, "<!--") {
+			mark = "-->"
+		}
+		if strings.HasSuffix(raw, mark) || strings.HasSuffix(raw, "--!>") {
+			return -1
+		}
+	case html.StartTagToken:
+		name := rawTextName.FindString(raw)
+		if name == "" {
+			return -1
+		}
+		mark = "</" + strings.ToLower(name[1:])
+	default:
+		return -1
+	}
+	if missing[mark] {
+		return -1
+	}
+	for i := pos; i+len(mark) <= len(text); i++ {
+		if strings.EqualFold(text[i:i+len(mark)], mark) {
+			if kind == html.StartTagToken {
+				return i
+			}
+			return i + len(mark)
+		}
+	}
+	missing[mark] = true
+	return -1
 }
 
 // nextCloser drops the closers before pos and returns the first one after it.
