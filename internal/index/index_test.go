@@ -1,0 +1,384 @@
+package index_test
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"iter"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mikomiel/knowledge-guard/internal/index"
+	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/knowledge-guard/internal/source"
+)
+
+const (
+	fingerprint = "one"
+	commit      = "0123456789abcdef0123456789abcdef01234567"
+)
+
+type scanFunc func(context.Context, policy.Document) (policy.Verdict, error)
+
+func (f scanFunc) Scan(ctx context.Context, d policy.Document) (policy.Verdict, error) {
+	return f(ctx, d)
+}
+
+func newPolicy(t *testing.T, scanner policy.Scanner) *policy.Policy {
+	t.Helper()
+	p, err := policy.New(policy.Config{Status: policy.Filter{Allow: []string{"active"}}}, scanner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func files(list ...source.File) iter.Seq2[source.File, error] {
+	return func(yield func(source.File, error) bool) {
+		for _, f := range list {
+			if !yield(f, nil) {
+				return
+			}
+		}
+	}
+}
+
+func file(path, text string) source.File { return source.File{Path: path, Text: []byte(text)} }
+
+func mustBuild(t *testing.T, path string, rules *policy.Policy, sources ...index.Source) index.Report {
+	t.Helper()
+	report, err := index.Build(t.Context(), path, fingerprint, rules, sources)
+	if err != nil {
+		t.Fatalf("Build() error = %v", err)
+	}
+	return report
+}
+
+func names(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list []string
+	for _, e := range entries {
+		list = append(list, e.Name())
+	}
+	return list
+}
+
+func TestBuildStoresOnlyVisibleDocuments(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "new", "index.db")
+	scanner := scanFunc(func(_ context.Context, d policy.Document) (policy.Verdict, error) {
+		switch {
+		case strings.Contains(d.Text, "blockme"):
+			return policy.VerdictBlock, nil
+		case strings.Contains(d.Text, "breakscan"):
+			return policy.VerdictPass, errors.New("scanner is away")
+		}
+		return policy.VerdictPass, nil
+	})
+	report := mustBuild(t, path, newPolicy(t, scanner), index.Source{Name: "handbook", Commit: commit, Files: files(
+		file("a.md", "---\nid: doc.a\n---\nvisiblemarker\n\n# One\n\ntext\n"),
+		file("b.md", "---\nid: doc.a\n---\nsecretone\n"),
+		file("audience.md", "---\nid: secrettwo\naliases: [secrettwo]\naudience: board\n---\n# secrettwo\n"),
+		file("status.md", "---\ntitle: secretthree\nstatus: draft\n---\nsecretthree\n"),
+		file("broken.md", "---\ntitle: \"secretfour\n---\nsecretfour\n"),
+		file("encoding.md", "secretfive \xff"),
+		file("blocked.md", "secretsix blockme"),
+		file("failed.md", "secretseven breakscan"),
+		file("with#hash.md", "secreteight"),
+		file("../up.md", "secretnine"),
+		file("<b onclick=x>.md", "secretten"),
+		source.File{Path: "large.md", Problem: "too large"},
+		file("page.rst", "---\naudience: board\n---\nsecreteleven"),
+	)}, index.Source{Name: "vault", Files: files(file("a.TXT", "plain"), file("empty.md", ""))})
+
+	if report.Documents != 3 || report.Sections != 3 {
+		t.Errorf("got %d documents and %d sections, want 3 and 3", report.Documents, report.Sections)
+	}
+	hidden := map[policy.Reason]int{policy.ReasonAudience: 1, policy.ReasonStatus: 1, policy.ReasonScanBlocked: 1}
+	if !maps.Equal(report.Hidden, hidden) {
+		t.Errorf("hidden = %v, want %v", report.Hidden, hidden)
+	}
+	var skipped []string
+	for _, s := range report.Skipped {
+		skipped = append(skipped, s.Path)
+		if s.Source != "handbook" || s.Reason == "" {
+			t.Errorf("skipped %+v", s)
+		}
+	}
+	want := []string{"b.md", "broken.md", "encoding.md", "failed.md", "with#hash.md", "../up.md", "<b onclick=x>.md", "large.md", "page.rst"}
+	if !slices.Equal(skipped, want) {
+		t.Errorf("skipped %q, want %q", skipped, want)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = bytes.ToLower(data)
+	if !bytes.Contains(data, []byte("visiblemarker")) {
+		t.Error("the index does not hold the text of a visible document")
+	}
+	if bytes.Contains(data, []byte("secret")) {
+		t.Error("the index holds the text of a hidden document")
+	}
+	if got := names(t, filepath.Dir(path)); !slices.Equal(got, []string{"index.db"}) {
+		t.Errorf("files after the build: %q", got)
+	}
+	if info, err := os.Stat(path); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v, error %v, want 0600", info.Mode(), err)
+	}
+}
+
+func TestSections(t *testing.T) {
+	t.Parallel()
+	name := "with space, %20 and #.db"
+	if runtime.GOOS != "windows" {
+		name = "?" + name
+	}
+	path := filepath.Join(t.TempDir(), name)
+	text := "\ufeffIntro\x00.\r\n\r\n# One #\r\ntext 1\r\n\r\n   Two\r\nlines\r\n  ===  \r\ntext 2\r\n## Three\r\n\r\nFour\r\n---"
+	mustBuild(t, path, newPolicy(t, nil), index.Source{Name: "vault", Files: files(
+		file("a.md", text), file("b.md", "#\n===\nafter\n"), file("c.md", " \n\n# Only"), file("d.md", "One\rTwo\r\r# Old\rMac\r"))})
+	r, err := index.Open(t.Context(), path, fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	rows, err := r.QueryContext(t.Context(), "SELECT hierarchy, locator, text FROM sections ORDER BY id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got [][3]string
+	for rows.Next() {
+		var row [3]string
+		if err := rows.Scan(&row[0], &row[1], &row[2]); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, row)
+	}
+	want := [][3]string{
+		{`[]`, "", "Intro\x00.\n\n"},
+		{`["One"]`, "one", "text 1\n\n"},
+		{`["Two lines"]`, "two-lines", "text 2\n"},
+		{`["Two lines","Three"]`, "three", "\n"},
+		{`["Two lines","Four"]`, "four", ""},
+		{`[""]`, "section", "===\nafter\n"},
+		{`["Only"]`, "only", ""},
+		{`[]`, "", "One\nTwo\n\n"},
+		{`["Old"]`, "old", "Mac\n"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("sections\n%q, want\n%q", got, want)
+	}
+}
+
+func TestFailedBuildKeepsTheOldIndex(t *testing.T) {
+	t.Parallel()
+	good := file("a.md", "text")
+	for _, test := range []struct {
+		name  string
+		files func(cancel func()) iter.Seq2[source.File, error]
+		want  error
+	}{
+		{"source fails", func(func()) iter.Seq2[source.File, error] {
+			return func(yield func(source.File, error) bool) {
+				_ = yield(good, nil) && yield(source.File{}, os.ErrPermission)
+			}
+		}, os.ErrPermission},
+		{"canceled in the middle", func(cancel func()) iter.Seq2[source.File, error] {
+			return func(yield func(source.File, error) bool) {
+				if yield(good, nil) {
+					cancel()
+					yield(good, nil)
+				}
+			}
+		}, context.Canceled},
+		{"canceled after the last file", func(cancel func()) iter.Seq2[source.File, error] {
+			return func(yield func(source.File, error) bool) {
+				yield(good, nil)
+				cancel()
+			}
+		}, context.Canceled},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "index.db")
+			mustBuild(t, path, newPolicy(t, nil))
+			old, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			report, err := index.Build(ctx, path, fingerprint, newPolicy(t, nil),
+				[]index.Source{{Name: "vault", Files: test.files(cancel)}})
+			if !errors.Is(err, test.want) || !reflect.DeepEqual(report, index.Report{}) {
+				t.Errorf("Build() = %+v, %v, want error %v", report, err, test.want)
+			}
+			if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, old) {
+				t.Errorf("the old index changed, error %v", err)
+			}
+			if got := names(t, filepath.Dir(path)); len(got) != 1 {
+				t.Errorf("files after the build: %q", got)
+			}
+		})
+	}
+}
+
+func TestFailedRenameRemovesTheTemporaryFile(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("the retry on Windows takes seconds")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "index.db")
+	files := func(func(source.File, error) bool) {
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Error(err)
+		}
+	}
+	if _, err := index.Build(t.Context(), path, fingerprint, newPolicy(t, nil), []index.Source{{Name: "vault", Files: files}}); err == nil {
+		t.Error("Build() replaced a directory")
+	}
+	if got := names(t, dir); !slices.Equal(got, []string{"index.db"}) {
+		t.Errorf("files after the build: %q", got)
+	}
+}
+
+func TestBuildReplacesOnlyAnIndex(t *testing.T) {
+	t.Parallel()
+	for text, replaced := range map[string]bool{"": true, "Notes": false, "Notes that are longer than the magic bytes": false} {
+		path := filepath.Join(t.TempDir(), "index.db")
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := index.Build(t.Context(), path, fingerprint, newPolicy(t, nil), nil)
+		if (err == nil) != replaced {
+			t.Errorf("%q: Build() error = %v", text, err)
+		}
+		if data, err := os.ReadFile(path); err != nil || !replaced && string(data) != text {
+			t.Errorf("%q is now %q, error %v", text, data, err)
+		}
+	}
+}
+
+func TestBuildRemovesAbandonedFiles(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	old := time.Now().Add(-25 * time.Hour)
+	for name, changed := range map[string]time.Time{
+		"index.db.123.tmp":    old,
+		"index.db.456.tmp":    time.Now(),
+		"index.db.backup.tmp": old,
+		"index.db..tmp":       old,
+		"other.db.789.tmp":    old,
+	} {
+		name = filepath.Join(dir, name)
+		if err := os.WriteFile(name, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(name, changed, changed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustBuild(t, filepath.Join(dir, "index.db"), newPolicy(t, nil))
+	want := []string{"index.db", "index.db..tmp", "index.db.456.tmp", "index.db.backup.tmp", "other.db.789.tmp"}
+	if got := names(t, dir); !slices.Equal(got, want) {
+		t.Errorf("files after the build: %q, want %q", got, want)
+	}
+}
+
+func TestOpenRefusesAnotherIndex(t *testing.T) {
+	t.Parallel()
+	change := func(statement string) func(*testing.T, string) {
+		return func(t *testing.T, path string) {
+			db, err := sql.Open("sqlite", path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if _, err := db.Exec(statement); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	write := func(text string) func(*testing.T, string) {
+		return func(t *testing.T, path string) {
+			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, test := range []struct {
+		name   string
+		damage func(*testing.T, string)
+		want   string // a part of the error, empty when Open succeeds
+	}{
+		{"same", func(*testing.T, string) {}, ""},
+		{"other configuration", change("UPDATE meta SET fingerprint = 'two'"), "configuration"},
+		{"other word rules", change("UPDATE meta SET words = '0'"), "word rules"},
+		{"other layout", change("DROP TABLE meta; CREATE TABLE meta (layout); INSERT INTO meta VALUES (99)"), "layout 99"},
+		{"empty file", write(""), "no such table"},
+		{"no database", write(strings.Repeat("text ", 1000)), "not a database"},
+		{"missing", func(t *testing.T, path string) {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}, "index.db: "},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "index.db")
+			mustBuild(t, path, newPolicy(t, nil))
+			test.damage(t, path)
+			r, err := index.Open(t.Context(), path, fingerprint)
+			if err == nil {
+				if err := r.Close(); err != nil {
+					t.Error(err)
+				}
+			}
+			if (err == nil) != (test.want == "") || err != nil && !strings.Contains(err.Error(), test.want) {
+				t.Errorf("Open() error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+// The SQLite driver works only with the version of libc that it was made with.
+func TestLibcVersionFitsTheDriver(t *testing.T) {
+	t.Parallel()
+	list := func(format, module string) string {
+		out, err := exec.CommandContext(t.Context(), "go", "list", "-m", "-f", format, module).Output()
+		if err != nil {
+			t.Fatalf("go list %s: %v", module, err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	required, err := os.ReadFile(list("{{.GoMod}}", "modernc.org/sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ""
+	for line := range strings.Lines(string(required)) {
+		if fields := strings.Fields(line); len(fields) >= 2 && fields[0] == "modernc.org/libc" {
+			want = fields[1]
+		}
+	}
+	if got := list("{{.Version}}", "modernc.org/libc"); got != want {
+		t.Errorf("go.mod has modernc.org/libc %s, modernc.org/sqlite needs %q", got, want)
+	}
+}
