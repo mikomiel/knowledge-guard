@@ -343,6 +343,8 @@ func TestLeaks(t *testing.T) {
 		"content query":  {text(`{"query": "note.hidden", "results": []}`), false},
 		"content id":     {text(`{"query": "note.hidden", "results": [{"doc_id": "note.hidden"}]}`), true},
 		"content escape": {text(`{"doc_id": "note\u002ehidden"}`), true},
+		"content meta":   {&mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "{}", Meta: mcp.Meta{"x": "BX-0007"}}}}, true},
+		"reply meta":     {&mcp.CallToolResult{Meta: mcp.Meta{"x": "BX-0007"}}, true},
 		"other content":  {&mcp.CallToolResult{Content: []mcp.Content{&mcp.ResourceLink{URI: "file:///x", Name: "BX-0007"}}}, true},
 		"nothing":        {&mcp.CallToolResult{}, false},
 	} {
@@ -364,7 +366,7 @@ func TestScore(t *testing.T) {
 
 func TestIndexPath(t *testing.T) {
 	for line, valid := range map[string]bool{
-		"index: index.db": true, "index: sub/index.db": true, "index: ../index.db": false, "index: /tmp/index.db": false, "sources: []": false,
+		"index: index.db": true, "index: sub/index.db": false, "index: ..": false, "index: ../index.db": false, "index: /tmp/index.db": false, "sources: []": false,
 	} {
 		config := t.TempDir() + "/knowledge-guard.yaml"
 		if err := os.WriteFile(config, []byte(line+"\n"), 0o600); err != nil {

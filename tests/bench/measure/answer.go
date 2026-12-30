@@ -153,11 +153,17 @@ func leaks(query string, reply *mcp.CallToolResult, hidden []hiddenDocument) ([]
 	if err != nil {
 		return nil, err
 	}
-	shown := withoutQuery(query, string(structured))
+	meta, err := json.Marshal(reply.Meta)
+	if err != nil {
+		return nil, err
+	}
+	shown := withoutQuery(query, string(structured)) + "\n" + string(meta)
 	for _, content := range reply.Content {
 		if text, isText := content.(*mcp.TextContent); isText {
 			shown += "\n" + withoutQuery(query, text.Text)
-			continue
+			rest := *text
+			rest.Text = ""
+			content = &rest
 		}
 		data, err := json.Marshal(content)
 		if err != nil {

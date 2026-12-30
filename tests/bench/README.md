@@ -4,7 +4,9 @@ Two programs measure a build of knowledge-guard against the limits of [issue 3](
 
 ## Run it
 
-From the repository root:
+`measure` needs a program with the commands `index` and `mcp`. The program in this repository does not have them yet: issue 3 adds them. Until then, `go test ./tests/bench/...` checks both programs with small test programs, and `generate` works alone.
+
+From the repository root, with a build that has the commands:
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/knowledge-guard ./cmd/knowledge-guard

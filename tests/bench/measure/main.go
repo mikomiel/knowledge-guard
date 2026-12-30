@@ -171,7 +171,8 @@ func prepare(ctx context.Context, o options) (*measurement, string, error) {
 }
 
 // indexPath reads the line "index: NAME" that the generator writes. The file is
-// deleted before the build, so it must be inside the corpus directory.
+// deleted before the build, so it must be directly in the corpus directory: a
+// subdirectory can be a link to another place.
 func indexPath(config string) (string, error) {
 	data, err := os.ReadFile(config)
 	if err != nil {
@@ -179,12 +180,12 @@ func indexPath(config string) (string, error) {
 	}
 	for line := range strings.Lines(string(data)) {
 		if name, found := strings.CutPrefix(line, "index: "); found {
-			if name = strings.TrimSpace(name); filepath.IsLocal(name) {
+			if name = strings.TrimSpace(name); filepath.IsLocal(name) && filepath.Base(name) == name {
 				return filepath.Join(filepath.Dir(config), name), nil
 			}
 		}
 	}
-	return "", fmt.Errorf("%s has no index path inside its directory", config)
+	return "", fmt.Errorf("%s has no index file directly in its directory", config)
 }
 
 func corpusSize(dir string) (files int, bytes int64, err error) {

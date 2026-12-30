@@ -169,7 +169,7 @@ func (m *measurement) oneProcess(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		values.Milliseconds = append(values.Milliseconds, float64(took.Microseconds())/1000)
+		values.Milliseconds = append(values.Milliseconds, float64(took)/float64(time.Millisecond))
 	}
 	if values.AfterBytes, err = rss(); err != nil {
 		return err
