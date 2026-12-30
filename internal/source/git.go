@@ -18,7 +18,7 @@ import (
 )
 
 func readGit(ctx context.Context, dir string) (string, iter.Seq2[File, error], error) {
-	dir, err := realPath(dir)
+	dir, err := config.RealPath(dir)
 	if err != nil {
 		return "", nil, err
 	}

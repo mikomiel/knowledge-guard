@@ -54,7 +54,8 @@ func Load(file string) (*Config, error) {
 
 // checkReplace refuses an index path where a build would destroy something else.
 func checkReplace(index, file string) error {
-	old, err := os.Stat(index)
+	// A build replaces a link and not its target, so a link is refused too.
+	old, err := os.Lstat(index)
 	if err != nil {
 		return nil // Usually there is no index yet. The build reports other errors.
 	}
@@ -99,6 +100,11 @@ func parse(text []byte, dir string) (*Config, error) {
 	if len(c.Sources) == 0 {
 		return nil, errors.New("sources: the key is missing")
 	}
+	index, err := realIndex(c.Index)
+	if err != nil {
+		return nil, fmt.Errorf("index: %w", err)
+	}
+	c.Index = index
 	for _, s := range c.Sources {
 		if indexesItself(s.Path, c.Index) {
 			return nil, fmt.Errorf("index: the file would be a document of the source %s: use another ending, such as .db", s.Name)
@@ -276,24 +282,6 @@ func IsDocument(path string) bool {
 	return slices.ContainsFunc([]string{".md", ".markdown", ".mdx", ".txt"}, func(ending string) bool {
 		return strings.HasSuffix(path, ending)
 	})
-}
-
-func indexesItself(source, index string) bool {
-	path, err := filepath.Rel(resolved(source), resolved(index))
-	return err == nil && filepath.IsLocal(path) && IsDocument(filepath.ToSlash(path))
-}
-
-// resolved returns the path without symbolic links in the part that exists. A
-// build makes the missing directories of the index.
-func resolved(path string) string {
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		return real
-	}
-	parent := filepath.Dir(path)
-	if parent == path {
-		return path
-	}
-	return filepath.Join(resolved(parent), filepath.Base(path))
 }
 
 // Fingerprint stands for everything in the configuration that decides what is
