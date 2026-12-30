@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"unicode"
 
@@ -18,16 +17,14 @@ func (d *Document) readFrontMatter(raw []byte) error {
 	line, rest := cutLine(raw[d.BodyStart:])
 	if line != "---" {
 		if damagedOpening(raw[d.BodyStart:]) {
-			// An audience below this line would be lost.
-			return errors.New("the opening line is not exactly --- at the start of the file")
+			return errors.New("the first line is like ---, but front matter starts with exactly --- at the start of the file")
 		}
 		return nil
 	}
 	start := len(raw) - len(rest)
 	for {
 		if len(rest) == 0 {
-			// This can be a thematic break, but it can also be a document whose
-			// audience would be lost.
+			// This can also be a thematic break: see damagedOpening.
 			return errors.New("the closing line is missing")
 		}
 		end := len(raw) - len(rest)
@@ -40,56 +37,23 @@ func (d *Document) readFrontMatter(raw []byte) error {
 }
 
 // damagedOpening reports a text that starts with a line like ---, but not with
-// that line. A line such as "--- # note", "----" or "+++" can also be ordinary
-// Markdown, so it counts only when a policy field follows.
+// that line: "--- # note", "----", "+++" or a long dash. This can be a thematic
+// break. But the text below it can also be front matter whose audience would be
+// lost, and nothing tells the two apart in every case.
 func damagedOpening(text []byte) bool {
-	line, rest := cutLine(bytes.TrimLeftFunc(text, invisible))
-	line = withoutInvisible(line)
-	if line == "---" {
+	line, _ := cutLine(bytes.TrimLeftFunc(text, invisible))
+	// White space counts here: "- --all" is a list item.
+	visible := strings.Map(func(r rune) rune {
+		if invisible(r) && !unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, line)
+	if strings.HasPrefix(visible, "---") || strings.HasPrefix(visible, "+++") {
 		return true
 	}
-	onlyDashes := line != "" && strings.TrimFunc(line, func(r rune) bool { return unicode.Is(unicode.Pd, r) }) == ""
-	if !onlyDashes && !strings.HasPrefix(line, "---") && !strings.HasPrefix(line, "+++") {
-		return false
-	}
-	header := rest
-	for len(rest) > 0 {
-		end := len(header) - len(rest)
-		line, rest = cutLine(rest)
-		if clean := withoutInvisible(line); clean == "---" || clean == "..." || clean == "+++" {
-			header = header[:end]
-			break
-		}
-	}
-	return namesPolicyField(header)
-}
-
-// namesPolicyField reports a policy field in the lines after a damaged opening
-// line. They may be no YAML at all, so it also looks at the text before each
-// colon or equals sign.
-func namesPolicyField(header []byte) bool {
-	var documents []yaml.Node
-	if len(header) <= maxFrontMatter && yaml.Load(header, &documents, yaml.WithAllDocuments()) == nil {
-		for i := range documents {
-			n := &documents[i]
-			if n.Kind == yaml.DocumentNode {
-				n = n.Content[0]
-			}
-			if n.Kind != yaml.MappingNode {
-				continue
-			}
-			for i := 0; i < len(n.Content); i += 2 {
-				if policyField(target(n.Content[i]).Value) != "" {
-					return true
-				}
-			}
-		}
-	}
-	parts := strings.FieldsFunc(string(header), func(r rune) bool { return strings.ContainsRune("\n{,", r) })
-	return slices.ContainsFunc(parts, func(part string) bool {
-		end := strings.IndexAny(part, ":=")
-		return end >= 0 && policyField(strings.Trim(part[:end], " \t\"'")) != ""
-	})
+	line = withoutInvisible(line)
+	return line != "" && line != "-" && !strings.ContainsFunc(line, func(r rune) bool { return !unicode.Is(unicode.Pd, r) })
 }
 
 // policyField returns the policy field that key names when case and invisible
