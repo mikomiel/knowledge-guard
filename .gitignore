@@ -1,0 +1,12 @@
+/knowledge-guard
+/coverage.out
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
+.policy-engine/
+.env
+.env.*
+!.env.example
+.estate-identifiers
