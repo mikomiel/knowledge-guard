@@ -44,6 +44,17 @@ def test_a_wheel_holds_the_program_its_licenses_and_true_hashes(tmp_path: Path):
             assert int(size) == len(content)
 
 
+def test_each_license_entry_names_a_file_in_the_licenses_folder(tmp_path: Path):
+    # PEP 639: the entry is relative to the project root, so it has no "licenses/" prefix.
+    info = "knowledge_guard-1.2.3.dist-info"
+    with zipfile.ZipFile(made(tmp_path)) as archive:
+        metadata = archive.read(f"{info}/METADATA").decode()
+        stored = [name for name in archive.namelist() if name.startswith(f"{info}/licenses/")]
+    entries = re.findall("^License-File: (.+)$", metadata, re.M)
+    assert entries == ["LICENSE", "third_party/go/LICENSE"]
+    assert stored == [f"{info}/licenses/{entry}" for entry in entries]
+
+
 def test_windows_gets_its_tag_and_a_program_that_it_can_start(tmp_path: Path):
     script = "knowledge_guard-1.2.3.data/scripts/knowledge-guard"
     # An installer asks for the tag of sysconfig.get_platform(): win-amd64 or win-arm64.
