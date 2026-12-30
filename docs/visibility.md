@@ -44,17 +44,15 @@ A hidden document and a missing document give the same answer: `document not fou
 | Flag | Meaning |
 |---|---|
 | `scan_flagged` | The scanner flagged the document. The text is shown. |
-| `html_sanitized` | The sanitizer changed this text. |
+| `html_sanitized` | The sanitizer made an active HTML tag in this text inert. |
 
 The list is empty when nothing applies.
 
 ## HTML sanitizer
 
-The sanitizer changes two things in Markdown text: `script` elements, and attributes whose name starts with `on`, such as `onclick`.
+The sanitizer looks for two kinds of active tags: a `script` start tag, and a start tag with an attribute whose name starts with `on`, such as `onclick`. It writes `&lt;` for the `<` of such a tag, so that it is no tag any more: `<script>` becomes `&lt;script>`.
 
-- **In prose** it removes them. A `script` tag that is never closed, or that ends with `/>`, loses only the tag, not the text after it.
-- **In code** (code spans, fenced code and indented code) it writes `&lt;` for the `<` of such a tag. Documentation about HTML stays readable.
-- **Everywhere else**, for example in a comment or in a `textarea`, it also writes `&lt;`. It does the same for a tag that Markdown does not read as one: a tag with an empty line inside, or with a backslash before the `<`. An empty line inside a `script` tag makes no difference: the element is removed.
+It does this everywhere: in prose, in code and in comments. It removes nothing, so an example in the documentation stays readable, and the text of a script stays as text.
 
 All other text stays the same, byte for byte: other HTML, entities, links such as `<https://example.com/a?b=1>` and comparisons such as `a < b`.
 
@@ -62,10 +60,7 @@ All other text stays the same, byte for byte: other HTML, entities, links such a
 
 - The text is for a reader that does not render HTML, such as an AI agent. It is not safe for a web page: `javascript:` URLs, iframes and CSS stay in the text. A program that makes a web page from it needs its own sanitizer for the HTML that it renders.
 - The sanitizer reads the text as it is written. It does not find a tag that only a Markdown renderer puts together, for example a tag over two lines of a block quote with a `>` between its parts.
-- Finding code in Markdown is an approximation. In a nested list, the sanitizer can take prose as code. Then it escapes a tag and does not remove it. It can also take code as prose. Then it removes the `script` elements and the `on` attributes of an example.
-- A `<` directly before a letter can look like a tag when a `>` follows anywhere later in the text. If a word between them starts with `on`, the text changes:
-  - Within one paragraph of prose, the word is removed: `x <y and one > z` loses `one`. Write `x < y`.
-  - In code, or over an empty line, no word is lost, but the `<` becomes `&lt;`. This can also change a shell command such as `cat <<EOF`.
-- A link with a part such as `/onclick=` in its address, for example `<https://example.com/onclick=1>`, gets `&lt;` for its `<`. All other links that start with a scheme such as `https:` stay the same. A mail address with `/on` in it gets `&lt;` too. One that starts with `script/`, such as `<script/team@example.com>`, has the form of a script tag and is removed.
+- A `<` directly before a letter can look like a tag when a `>` follows anywhere later in the text. If a word between them starts with `on`, the `<` becomes `&lt;`, for example in `x <y and one > z` or in a shell command such as `cat <<EOF`. No word is lost.
+- A link with a part such as `/onclick=` in its address, for example `<https://example.com/onclick=1>`, gets `&lt;` for its `<`. All other links that start with a scheme such as `https:` stay the same. A mail address with `/on` in it, or one that starts with `script/`, gets `&lt;` too.
 - A `<` without a `>` after it is not a tag and stays. So a program must not join released texts and then treat the result as sanitized.
 - The sanitizer does not find instructions to an AI agent that are hidden in a document. Treat the text of a document as data.
