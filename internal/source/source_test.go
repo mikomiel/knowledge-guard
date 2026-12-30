@@ -28,12 +28,14 @@ func write(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
-// git runs with a configuration of its own.
+// git runs with a configuration of its own, and without the variables of a hook,
+// which could lead it to another repository.
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
+	cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com",
 		"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com")
 	output, err := cmd.CombinedOutput()
@@ -290,6 +292,31 @@ func TestGitMissingObject(t *testing.T) {
 	}
 	_, files := read(t, config.Source{Path: dir, Git: true})
 	check(t, files, map[string]string{"a.md": "!not in the local repository", "b.md": "b"})
+}
+
+// A partial clone knows where a missing object is, and Git would load it.
+func TestGitPartialClone(t *testing.T) {
+	t.Parallel()
+	origin, _ := repository(t, map[string]string{"a.md": "a"})
+	git(t, origin, "config", "uploadpack.allowFilter", "true")
+	dir := filepath.Join(t.TempDir(), "clone")
+	git(t, origin, "clone", "-q", "--no-checkout", "--filter=blob:none", "file://"+filepath.ToSlash(origin), dir)
+	missing := func() string { return git(t, dir, "rev-list", "--objects", "--missing=print", "HEAD") }
+	before := missing()
+	if !strings.Contains(before, "?") {
+		t.Fatal("the clone has all objects")
+	}
+	// Git before 2.45 gives an error for the whole source.
+	if _, files, err := source.Read(t.Context(), config.Source{Path: dir, Git: true}); err == nil {
+		for file, err := range files {
+			if err == nil && file.Problem == "" {
+				t.Errorf("%s has a text", file.Path)
+			}
+		}
+	}
+	if after := missing(); after != before {
+		t.Errorf("objects after the read:\n%s\nbefore:\n%s", after, before)
+	}
 }
 
 func TestGitErrors(t *testing.T) {

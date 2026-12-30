@@ -22,6 +22,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/mikomiel/knowledge-guard/internal/stall"
 )
 
 type options struct {
@@ -32,6 +34,7 @@ type options struct {
 }
 
 func main() {
+	stall.Limit()
 	o := options{
 		// A fixed environment: GOGC, GOMEMLIMIT and similar values would change the result.
 		env: []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.TempDir()},

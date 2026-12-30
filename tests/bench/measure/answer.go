@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io/fs"
 	"regexp"
 	"slices"
 	"strings"
@@ -42,7 +43,8 @@ type answer struct {
 var (
 	resultFields = []string{"confidence", "dense_score", "display_text", "doc_id", "exact_id_match",
 		"hierarchy", "lexical_score", "match_type", "score", "security_flags", "source"}
-	citation = regexp.MustCompile(`^([^:@#]+)(@[0-9a-f]{40})?:([^#]+)(?:#.+)?$`)
+	// The rules of tests/contract: its schema and checkCitations.
+	citation = regexp.MustCompile(`^([a-z0-9][a-z0-9_-]*)(@[0-9a-f]{40})?:([^#\\\x00-\x1f]+)(?:#([\p{L}\p{Nd}]+(?:-[\p{L}\p{Nd}]+)*))?$`)
 )
 
 func parseAnswer(query string, content any) (answer, error) {
@@ -101,7 +103,7 @@ func parseResult(fields map[string]jsontext.Value) (result, error) {
 	switch {
 	case r.DocID == "":
 		err = errors.New("doc_id is empty")
-	case source == nil:
+	case source == nil || source[3] == "." || !fs.ValidPath(source[3]) || source[4] != strings.ToLower(source[4]):
 		err = fmt.Errorf("source %q is not a citation", r.Source)
 	// Of the sources in both corpora, only this one is read from Git.
 	case (source[1] == "handbook") != (source[2] != ""):
@@ -114,6 +116,8 @@ func parseResult(fields map[string]jsontext.Value) (result, error) {
 		err = errors.New("a score is out of range")
 	case !slices.Contains([]string{"lexical", "dense", "hybrid"}, r.MatchType):
 		err = fmt.Errorf("match_type is %q", r.MatchType)
+	case (r.LexicalScore == nil) != (r.MatchType == "dense"), (r.DenseScore == nil) != (r.MatchType == "lexical"):
+		err = fmt.Errorf("the scores do not fit the match_type %s", r.MatchType)
 	case !slices.Contains([]string{"high", "medium", "low"}, r.Confidence):
 		err = fmt.Errorf("confidence is %q", r.Confidence)
 	case len(slices.Compact(flags)) != len(r.SecurityFlags):
@@ -143,11 +147,8 @@ type hiddenDocument struct {
 	Aliases []string `json:"aliases"`
 }
 
-// colon is what stands in a citation between the source and the path.
-var colon = regexp.MustCompile(`(@[0-9a-f]{40})?:`)
-
 // leaks returns the ids of the hidden documents that the reply shows or names
-// in any place, also when the reply breaks the contract.
+// in any place, in upper or lower case, also when the reply breaks the contract.
 func leaks(query string, reply *mcp.CallToolResult, hidden []hiddenDocument) ([]string, error) {
 	structured, err := json.Marshal(reply.StructuredContent)
 	if err != nil {
@@ -171,11 +172,14 @@ func leaks(query string, reply *mcp.CallToolResult, hidden []hiddenDocument) ([]
 		}
 		shown += "\n" + string(data)
 	}
-	shown += "\n" + colon.ReplaceAllString(shown, "/")
+	shown = strings.ToLower(shown)
 	var found []string
 	for _, d := range hidden {
-		names := append([]string{d.DocID, d.Path}, d.Aliases...)
-		if slices.ContainsFunc(names, func(name string) bool { return name != "" && strings.Contains(shown, name) }) {
+		_, path, _ := strings.Cut(d.Path, "/") // An answer writes the source in another way.
+		names := append([]string{d.DocID, path}, d.Aliases...)
+		if slices.ContainsFunc(names, func(name string) bool {
+			return name != "" && strings.Contains(shown, strings.ToLower(name))
+		}) {
 			found = append(found, d.DocID)
 		}
 	}

@@ -2,21 +2,18 @@
 
 This directory describes what a client can expect from a search, on the command line and through MCP. The cases are JSON files, so they do not depend on the language of the program. The runner starts a program and checks its answers from the outside.
 
-`knowledge-guard` has no search command yet. Until it has one, the runner checks the program in [stub](stub/main.go), a test double that returns recorded answers. A green run with the stub proves that the cases and the runner work. It says nothing about the product.
-
 | Path | Content |
 |---|---|
 | [schema/search.schema.json](schema/search.schema.json) | The JSON Schema of a search answer |
 | [cases](cases) | One call and its expectations in each file |
 | [security](security) | The same format, for texts that must not be visible |
 | [contract_test.go](contract_test.go) | The runner |
-| [stub](stub) | The test double and its recorded answers |
 
 [REFERENCE.md](REFERENCE.md) describes the corpus and the reference data. The documents belong to an invented ferry operator.
 
 ## Run it
 
-From the root of the repository, with the stub:
+From the root of the repository, with a build of this checkout:
 
 ```sh
 go test ./tests/contract
@@ -30,12 +27,15 @@ go test ./tests/contract -args -binary=./my-program
 
 A relative path starts at the root of the repository. An empty path is an error. Name only this package, because the tests of other packages do not know the flag.
 
-The program must support these two forms:
+The program must support these three forms:
 
+- `index` builds the index and ends with exit code 0.
 - `search --json QUERY` writes one search answer to stdout.
 - `mcp` serves MCP on stdin and stdout, with the tool `search_knowledge` and its input `{"query": string}`. It ends with exit code 0 when stdin closes.
 
-The runner starts the program in this directory. The environment holds only `PATH`, and `HOME` and `USERPROFILE` with the path of an empty directory. For each case that calls `search_knowledge`, the runner also asks the same query on the command line. Each answer must pass the case, and both must be equal JSON.
+The runner writes a `knowledge-guard.yaml` with the reference configuration of [REFERENCE.md](REFERENCE.md) into an empty temporary directory. There it runs `index` once and then all cases. [Configuration](../../docs/configuration.md) describes the file. The environment holds only `PATH`, and `HOME` and `USERPROFILE` with the path of an empty directory. For each case that calls `search_knowledge`, the runner also asks the same query on the command line. Each answer must pass the case, and both must be equal JSON.
+
+The program reads `corpus/handbook` from the commit of `HEAD`. So the runner stops when this directory has a change that is not committed.
 
 No answer may name a document that `golden/visibility.json` lists as hidden, whatever the query is.
 

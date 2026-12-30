@@ -1,0 +1,12 @@
+{
+  "name": "mcp-search-word-forms",
+  "mcp": { "tool": "search_knowledge", "arguments": { "query": "parking przy przystaniach północnych" } },
+  "schema": "search",
+  "equals": {
+    "/index_incomplete": true,
+    "/results/0/doc_id": "vault/notatki/przystan-polnocna.md",
+    "/results/0/source": "vault:notatki/przystan-polnocna.md#dojazd",
+    "/results/0/match_type": "lexical",
+    "/results/0/dense_score": null
+  }
+}

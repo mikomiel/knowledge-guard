@@ -1,6 +1,6 @@
 # How search compares words
 
-This page describes how search will compare the words of a question with the words of a document. The search command does not exist yet.
+This page describes how search compares the words of a question with the words of a document.
 
 The rules are the same for Polish and English. There is no language setting, and one document can mix both languages.
 

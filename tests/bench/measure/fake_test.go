@@ -17,11 +17,14 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/mikomiel/knowledge-guard/internal/stall"
 )
 
 // The test binary is also the program under test: with FAKE_MODE it behaves
 // like knowledge-guard. FAKE_CONTRACT is the directory of the reference data.
 func TestMain(m *testing.M) {
+	stall.Limit()
 	if mode, isFake := os.LookupEnv("FAKE_MODE"); isFake {
 		if err := fake(mode, os.Args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "fake:", err)
@@ -168,7 +171,9 @@ func fakeAnswer(mode string, rebuilt bool, query string) (map[string]any, error)
 	for _, id := range ids {
 		results = append(results, fakeResult(id, text))
 	}
-	return map[string]any{"query": query, "index_incomplete": mode == "incomplete" && rebuilt, "results": results}, nil
+	// The reference corpus has documents that nobody can read.
+	incomplete := expected != nil || mode == "incomplete" && rebuilt || mode == "incomplete probe" && query == "note.hidden"
+	return map[string]any{"query": query, "index_incomplete": incomplete, "results": results}, nil
 }
 
 func fakeResult(id, text string) map[string]any {

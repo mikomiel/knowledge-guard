@@ -8,6 +8,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -39,6 +40,7 @@ func TestRunWithFakes(t *testing.T) {
 		{"", nil, -1, map[string]string{recall: ok, exact: ok, readers: ok, hidden: ok}},
 		{"leaks", nil, 1, map[string]string{recall: ok, readers: ok, hidden: needsFix}},
 		{"changes", nil, 1, map[string]string{readers: needsFix, hidden: ok}},
+		{"incomplete probe", nil, 2, map[string]string{hidden: failed}},
 		{"incomplete", nil, 2, map[string]string{readers: needsFix, hidden: failed}},
 		{"leaks in the text", nil, 1, map[string]string{recall: ok, readers: ok, hidden: needsFix}},
 		{"leaks in an invalid answer", nil, 1, map[string]string{readers: needsFix, hidden: needsFix}},
@@ -143,6 +145,37 @@ func TestQueryCount(t *testing.T) {
 	}
 	if code, err := run(t.Context(), o, &bytes.Buffer{}, &bytes.Buffer{}); code != 2 || err == nil {
 		t.Errorf("run with one query = %d, %v, want 2 and an error", code, err)
+	}
+}
+
+func TestCheckCommitted(t *testing.T) {
+	contract := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "git", args...)
+		cmd.Dir = contract
+		cmd.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %q: %v\n%s", args, err, output)
+		}
+	}
+	file := filepath.Join(contract, "corpus", "handbook", "a.md")
+	write := func(text string) {
+		t.Helper()
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o700), os.WriteFile(file, []byte(text), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("old")
+	git("init", "-q")
+	git("add", ".")
+	git("-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "test")
+	if err := checkCommitted(t.Context(), contract); err != nil {
+		t.Errorf("committed corpus: %v", err)
+	}
+	write("changed")
+	if err := (&measurement{contract: contract}).searchContract(t.Context()); err == nil || !strings.Contains(err.Error(), "a.md") {
+		t.Errorf("changed corpus: %v, want an error that names a.md", err)
 	}
 }
 
@@ -330,7 +363,14 @@ func TestParseAnswer(t *testing.T) {
 		"short commit":     object(func(_, r map[string]any) { r["source"] = "handbook@12ab:a.md" }),
 		"no commit":        object(func(_, r map[string]any) { r["source"] = "handbook:a.md" }),
 		"commit, no git":   object(func(_, r map[string]any) { r["source"] = "vault@" + commit + ":a.md" }),
+		"backslash":        object(func(_, r map[string]any) { r["source"] = `bench:a\b.md` }),
+		"upper section":    object(func(_, r map[string]any) { r["source"] = "bench:a.md#Part" }),
+		"space in section": object(func(_, r map[string]any) { r["source"] = "bench:a.md#a b" }),
+		"path goes up":     object(func(_, r map[string]any) { r["source"] = "bench:../a.md#part" }),
 		"unknown match":    object(func(_, r map[string]any) { r["match_type"] = "fuzzy" }),
+		"no lexical score": object(func(_, r map[string]any) { r["lexical_score"] = nil }),
+		"one score only":   object(func(_, r map[string]any) { r["match_type"] = "hybrid" }),
+		"wrong score":      object(func(_, r map[string]any) { r["match_type"] = "dense" }),
 		"unknown flag":     object(func(_, r map[string]any) { r["security_flags"] = []string{"other"} }),
 		"duplicate flag":   object(func(_, r map[string]any) { r["security_flags"] = []string{"scan_flagged", "scan_flagged"} }),
 		"unknown trust":    object(func(_, r map[string]any) { r["confidence"] = "" }),
@@ -364,7 +404,9 @@ func TestLeaks(t *testing.T) {
 		"hierarchy":      {one("hierarchy", "A > note.hidden"), true},
 		"unknown field":  {one("more", "BX-0007"), true},
 		"no owner":       {one("display_text", "ADR-0015"), true},
-		"other place":    {one("source", "vault:x/hidden.md"), false},
+		"path alone":     {one("display_text", "see x/hidden.md"), true},
+		"upper case":     {one("display_text", "see NOTE.HIDDEN"), true},
+		"other path":     {one("source", "bench:x/open.md"), false},
 		"content":        {text("see BX-0007"), true},
 		"content query":  {text(`{"query": "note.hidden", "results": []}`), false},
 		"content id":     {text(`{"query": "note.hidden", "results": [{"doc_id": "note.hidden"}]}`), true},

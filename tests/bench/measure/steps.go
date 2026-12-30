@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -69,9 +70,6 @@ func (m *measurement) search(ctx context.Context, s *server, query string, hidde
 	if err != nil {
 		return fail(err)
 	}
-	if a.incomplete {
-		return fail(fmt.Errorf("%w: index_incomplete is true", errInvalid))
-	}
 	return a, shown, took, nil
 }
 
@@ -89,10 +87,19 @@ func (m *measurement) record(leaks []string) {
 	}
 }
 
-// ask sends a query of the generated corpus. An index that lost documents would
-// give good numbers, so a query that must have a result fails without one.
+// searchGenerated searches the generated corpus. An index that lost documents
+// would give good numbers, so an incomplete index fails.
+func (m *measurement) searchGenerated(ctx context.Context, s *server, text string) (answer, time.Duration, error) {
+	a, _, took, err := m.search(ctx, s, text, m.hidden)
+	if err == nil && a.incomplete {
+		err = fmt.Errorf("search %q: %w: index_incomplete is true", text, errInvalid)
+	}
+	return a, took, err
+}
+
+// ask also fails for a query without a result that it must have.
 func (m *measurement) ask(ctx context.Context, s *server, q query) (answer, time.Duration, error) {
-	a, _, took, err := m.search(ctx, s, q.Query, m.hidden)
+	a, took, err := m.searchGenerated(ctx, s, q.Query)
 	if err == nil && len(a.results) == 0 && q.needsResult() {
 		err = fmt.Errorf("search %q (%s): %w: no result", q.Query, q.Kind, errInvalid)
 	}
@@ -339,14 +346,38 @@ func (m *measurement) probeHidden(ctx context.Context) error {
 		names = append(append(names, d.DocID), d.Aliases...)
 	}
 	for _, name := range names[:min(len(names), maxProbes)] {
-		if _, _, _, err := m.search(ctx, s, name, m.hidden); err != nil {
+		if _, _, err := m.searchGenerated(ctx, s, name); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// checkCommitted refuses a changed handbook: the program reads it from the
+// commit, but the questions and golden files belong to the text on the disk.
+func checkCommitted(ctx context.Context, contract string) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "status", "--porcelain", "--", "corpus/handbook")
+	cmd.Dir = contract
+	// Inside a hook, GIT_DIR and others name another repository.
+	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") }),
+		"GIT_OPTIONAL_LOCKS=0")
+	cmd.WaitDelay = time.Second
+	changed, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("git status of the corpus: %w\n%s", err, changed)
+	}
+	if len(changed) > 0 {
+		return fmt.Errorf("commit the change of the corpus first, because the program reads it from the commit:\n%s", changed)
+	}
+	return nil
+}
+
 func (m *measurement) searchContract(ctx context.Context) error {
+	if err := checkCommitted(ctx, m.contract); err != nil {
+		return err
+	}
 	var questions []struct {
 		ID       string   `json:"id"`
 		Question string   `json:"question"`

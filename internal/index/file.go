@@ -6,17 +6,18 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/mikomiel/knowledge-guard/internal/config"
 	"github.com/mikomiel/knowledge-guard/internal/words"
 	_ "modernc.org/sqlite" // the driver "sqlite"
 )
 
-// layout is the version of the tables below and of the text in them. Raise it
-// with every change: a search refuses an index with another layout.
-const layout = 1
+// layout is the version of the tables below and of the text and the metadata in
+// them. Raise it with every change of these, also when internal/doc reads a file
+// in another way: a search refuses an index with another layout.
+const layout = 2
 
 // SQLite writes application_id into the header of the file. It says that the
 // file is an index of this program, whatever its layout is.
@@ -58,8 +59,9 @@ type Reader struct {
 // Open opens the index file at path for one search. Every error is about the
 // index: it is missing, damaged, or made with another fingerprint or program.
 func Open(ctx context.Context, path, fingerprint string) (*Reader, error) {
-	// The error of SQLite does not say that the file is missing.
-	if _, err := os.Stat(path); err != nil {
+	// It also reports a missing file. The error of SQLite does not name it.
+	path, err := config.IndexFile(path)
+	if err != nil {
 		return nil, err
 	}
 	// Nobody changes a finished file, so SQLite needs no locks. Sorting stays in

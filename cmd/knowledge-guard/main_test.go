@@ -1,11 +1,29 @@
 package main
 
 import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mikomiel/knowledge-guard/internal/buildinfo"
+	"github.com/mikomiel/knowledge-guard/internal/index"
+	"github.com/mikomiel/knowledge-guard/internal/policy"
 )
+
+// The test program can also be the real program, for the tests that need a process.
+func TestMain(m *testing.M) {
+	if os.Getenv("KNOWLEDGE_GUARD_TEST_MAIN") == "1" {
+		main()
+	}
+	os.Exit(m.Run())
+}
 
 func TestRun(t *testing.T) {
 	t.Parallel()
@@ -18,15 +36,28 @@ func TestRun(t *testing.T) {
 		stderr string
 	}{
 		{name: "version", args: []string{"--version"}, stdout: "knowledge-guard " + buildinfo.Version() + "\n"},
+		{name: "help", args: []string{"--help"}, stdout: usage + "\n"},
+		{name: "help of index", args: []string{"index", "--help"}, stdout: usage + "\n"},
+		{name: "help of search", args: []string{"search", "-h"}, stdout: usage + "\n"},
+		{name: "help as a query", args: []string{"search", "--json", "a", "--help"}, code: 2, stderr: usage + "\n"},
 		{name: "no arguments", code: 2, stderr: usage + "\n"},
 		{name: "unknown command", args: []string{"serve"}, code: 2, stderr: usage + "\n"},
+		{name: "unknown flag", args: []string{"--conf", "a"}, code: 2, stderr: "flag provided but not defined: -conf\n" + usage + "\n"},
+		{name: "version with a command", args: []string{"--version", "index"}, code: 2, stderr: usage + "\n"},
+		{name: "index with an argument", args: []string{"index", "a"}, code: 2, stderr: usage + "\n"},
+		{name: "mcp with an argument", args: []string{"mcp", "a"}, code: 2, stderr: usage + "\n"},
+		{name: "search without a query", args: []string{"search", "--json"}, code: 2, stderr: usage + "\n"},
+		{name: "search with an empty query", args: []string{"search", "--json", " "}, code: 2, stderr: usage + "\n"},
+		{name: "search with two queries", args: []string{"search", "--json", "a", "b"}, code: 2, stderr: usage + "\n"},
+		{name: "search without --json", args: []string{"search", "a"}, code: 2, stderr: usage + "\n"},
+		{name: "query like a flag", args: []string{"search", "--json", "-a"}, code: 2, stderr: "flag provided but not defined: -a\n" + usage + "\n"},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var stdout, stderr strings.Builder
-			if code := run(tc.args, &stdout, &stderr); code != tc.code {
+			if code := run(t.Context(), tc.args, &stdout, &stderr); code != tc.code {
 				t.Errorf("run() = %d, want %d", code, tc.code)
 			}
 			if got := stdout.String(); got != tc.stdout {
@@ -36,5 +67,143 @@ func TestRun(t *testing.T) {
 				t.Errorf("stderr = %q, want %q", got, tc.stderr)
 			}
 		})
+	}
+}
+
+func TestFailures(t *testing.T) {
+	t.Parallel()
+	missing := filepath.Join(t.TempDir(), "gone.yaml")
+	// The missing file shows that the arguments were accepted.
+	for _, args := range [][]string{{"index"}, {"mcp"}, {"search", "--json", "a"}, {"search", "--json", "--", "-a"}} {
+		var stdout, stderr strings.Builder
+		if code := run(t.Context(), append([]string{"--config", missing}, args...), &stdout, &stderr); code != 1 {
+			t.Errorf("%q: exit code %d, want 1", args, code)
+		}
+		if stdout.Len() > 0 || !strings.HasPrefix(stderr.String(), "knowledge-guard: read the configuration") {
+			t.Errorf("%q: stdout %q, stderr %q", args, &stdout, &stderr)
+		}
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var stdout, stderr strings.Builder
+	code := run(ctx, []string{"--config", configuration(t), "index"}, &stdout, &stderr)
+	if code != 1 || stdout.Len() > 0 || stderr.String() != "knowledge-guard: interrupted\n" {
+		t.Errorf("interrupted build: exit code %d, stdout %q, stderr %q", code, &stdout, &stderr)
+	}
+}
+
+func TestPrintReport(t *testing.T) {
+	t.Parallel()
+	var stdout, stderr strings.Builder
+	err := printReport(index.Report{
+		Documents: 3, Sections: 9,
+		Hidden:  map[policy.Reason]int{policy.ReasonStatus: 2, policy.ReasonAudience: 1},
+		Skipped: []index.Skipped{{Source: "vault", Path: "a\nb.md", Reason: "bad\x1b[2J\nvalue"}},
+	}, 1240*time.Millisecond, &stdout, &stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "documents: 3\nsections: 9\nhidden (audience): 1\nhidden (status): 2\nskipped: 1\ntime: 1.2 s\n"
+	if stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", &stdout, want)
+	}
+	if want := `skipped vault "a\nb.md": bad [2J value` + "\n"; stderr.String() != want {
+		t.Errorf("stderr = %q, want %q", &stderr, want)
+	}
+}
+
+// The message must lead to the index of the configuration in use, and not to the
+// one of knowledge-guard.yaml in the current directory.
+func TestSearchWithoutIndex(t *testing.T) {
+	t.Parallel()
+	config := filepath.Join(filepath.Dir(configuration(t)), "my notes.yaml")
+	if err := os.WriteFile(config, []byte("index: other.db\nsources: [{name: notes, path: .}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr strings.Builder
+	if code := run(t.Context(), []string{"--config", config, "search", "--json", "a"}, &stdout, &stderr); code != 1 {
+		t.Errorf("exit code %d, want 1", code)
+	}
+	want := fmt.Sprintf(". Run: knowledge-guard --config %q index\n", config)
+	if stdout.Len() > 0 || !strings.HasSuffix(stderr.String(), want) {
+		t.Errorf("stdout %q, stderr %q, want the end %q", &stdout, &stderr, want)
+	}
+}
+
+// A text file can limit its audience in the same way as a Markdown file.
+func TestAudienceOfTextFile(t *testing.T) {
+	t.Parallel()
+	config := configuration(t)
+	for name, text := range map[string]string{
+		"board.txt": "---\naudience: [board]\n---\nThe zebra budget.\n",
+		"open.txt":  "The zebra menu.\n",
+	} {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(config), name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var report, answer, stderr strings.Builder
+	if code := run(t.Context(), []string{"--config", config, "index"}, &report, &stderr); code != 0 {
+		t.Fatalf("index: exit code %d, stderr %q", code, &stderr)
+	}
+	if !strings.HasPrefix(report.String(), "documents: 1\nsections: 1\nhidden (audience): 1\ntime: ") {
+		t.Errorf("report = %q", &report)
+	}
+	if code := run(t.Context(), []string{"--config", config, "search", "--json", "zebra"}, &answer, &stderr); code != 0 {
+		t.Fatalf("search: exit code %d, stderr %q", code, &stderr)
+	}
+	if got := answer.String(); !strings.Contains(got, "zebra menu") || strings.Contains(got, "budget") || strings.Contains(got, "board") {
+		t.Errorf("answer = %q", got)
+	}
+}
+
+// configuration has one source and no index file.
+func configuration(t *testing.T) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "knowledge-guard.yaml")
+	if err := os.WriteFile(file, []byte("index: index.db\nsources: [{name: notes, path: .}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// The standard output must hold only MCP messages, and the end of the input
+// ends the program with 0.
+func TestMCPProcess(t *testing.T) {
+	t.Parallel()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), executable, "--config", configuration(t), "mcp")
+	cmd.Env = append(os.Environ(), "KNOWLEDGE_GUARD_TEST_MAIN=1")
+	cmd.Stderr = t.Output()
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).
+		Connect(t.Context(), &mcp.CommandTransport{Command: cmd}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{
+		Name: "search_knowledge", Arguments: map[string]string{"query": "ferry"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.IsError {
+		t.Error("a search without an index gives no error")
+	}
+	if err := client.Close(); err != nil {
+		t.Errorf("end of the session: %v", err)
+	}
+	if code := cmd.ProcessState.ExitCode(); code != 0 {
+		t.Errorf("exit code %d, want 0", code)
+	}
+
+	// A client that goes away in the middle of a message.
+	cmd = exec.CommandContext(t.Context(), executable, "--config", configuration(t), "mcp")
+	cmd.Env = append(os.Environ(), "KNOWLEDGE_GUARD_TEST_MAIN=1")
+	cmd.Stdin = strings.NewReader(`{"jsonrpc"`)
+	if output, err := cmd.CombinedOutput(); err != nil || len(output) > 0 {
+		t.Errorf("half a message: %v, output %q", err, output)
 	}
 }

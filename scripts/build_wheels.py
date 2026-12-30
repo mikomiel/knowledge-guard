@@ -26,7 +26,8 @@ MODULE = "github.com/mikomiel/knowledge-guard"
 SOURCE = "https://github.com/mikomiel/knowledge-guard"
 SUMMARY = "Context-efficient search and reading of Markdown knowledge for AI agents"
 # The licenses of the program, of the Go standard library and of the modules in the program.
-LICENSE_EXPRESSION = "Apache-2.0 AND BSD-3-Clause"
+# BSD-2-Clause comes from the part of musl in modernc.org/libc. SQLite is in the public domain.
+LICENSE_EXPRESSION = "Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND MIT"
 LICENSE_FILES = ("LICENSE*", "COPYING*", "NOTICE*", "PATENTS*")
 # The Linux program is static, so it also runs with musl. Go 1.27 needs macOS 13.
 PLATFORMS = {

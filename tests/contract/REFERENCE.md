@@ -27,7 +27,7 @@ Rules of the data:
 
 ### Change it
 
-The golden files are the expectation, so no program in this repository writes them. After a change of a document, correct its entries by hand or with a CommonMark parser that is not part of the product, and read the result. `go test ./tests/contract/...` compares the entries with the files. It does not find a heading that is missing in the golden data, or a `#` line of a code block that is listed there as a heading.
+The golden files are the expectation, so no program in this repository writes them. After a change of a document, correct its entries by hand or with a CommonMark parser that is not part of the product, and read the result. `go test ./tests/contract/...` compares the entries with the files. It does not find a heading that is missing in the golden data, or a `#` line of a code block that is listed there as a heading. Commit a change of `corpus/handbook` before you run it: the search cases read this source from the commit.
 
 After a change of a document, a question or the visibility, measure the baseline again from the repository root:
 

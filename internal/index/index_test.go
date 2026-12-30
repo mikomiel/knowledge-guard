@@ -367,6 +367,8 @@ func TestOpenRefusesAnotherIndex(t *testing.T) {
 		{"same", func(*testing.T, string) {}, ""},
 		{"other configuration", change("UPDATE meta SET fingerprint = 'two'"), "configuration"},
 		{"other word rules", change("UPDATE meta SET words = '0'"), "word rules"},
+		// It could show a text file whose audience layout 1 did not read.
+		{"older layout", change("UPDATE meta SET layout = 1"), "layout 1"},
 		{"other layout", change("DROP TABLE meta; CREATE TABLE meta (layout); INSERT INTO meta VALUES (99)"), "layout 99"},
 		{"empty file", write(""), "no such table"},
 		{"no database", write(strings.Repeat("text ", 1000)), "not a database"},
