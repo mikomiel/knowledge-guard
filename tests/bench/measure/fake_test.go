@@ -168,7 +168,9 @@ func fakeAnswer(mode string, rebuilt bool, query string) (map[string]any, error)
 	for _, id := range ids {
 		results = append(results, fakeResult(id, text))
 	}
-	return map[string]any{"query": query, "index_incomplete": mode == "incomplete" && rebuilt, "results": results}, nil
+	// The reference corpus has documents that nobody can read.
+	incomplete := expected != nil || mode == "incomplete" && rebuilt
+	return map[string]any{"query": query, "index_incomplete": incomplete, "results": results}, nil
 }
 
 func fakeResult(id, text string) map[string]any {

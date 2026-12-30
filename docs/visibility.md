@@ -1,6 +1,6 @@
 # Visibility
 
-**Status:** the program does not read documents yet. This page describes the policy engine in `internal/policy`. Search, reading and the MCP server will use it. There is no configuration file yet, so this page names no configuration keys.
+**Status:** the program can index and search documents. It has no scanner and no command that reads one document yet. The parts of this page about them describe what `internal/policy` does for later commands. [Configuration](configuration.md) describes the keys of the policy.
 
 One policy decides which documents a reader can see. It fails closed: a document is hidden when the policy does not know a value or cannot read the metadata.
 
@@ -29,7 +29,7 @@ A document is visible only if it passes every rule.
 - The comparison is exact. `Accepted` is not `accepted`.
 - The program knows no values of its own. All allowed values come from the configuration. An empty or repeated value in a list is an error.
 
-The policy decides when a document enters the index and again when text is shown. So a stricter configuration works at once, also with an old index. A document that was kept out of the index appears only after the index is built again.
+The policy decides when a document enters the index and again when text is shown. After a change of the policy, run `index` again: a search refuses an index that was built with another policy. Also start a running MCP server again, because it reads the configuration only at its start.
 
 ## Scan
 
@@ -37,7 +37,7 @@ A scanner can check each document when it is indexed. It can pass, flag or block
 
 ## Hidden and missing documents
 
-A hidden document and a missing document give the same answer: `document not found`. There is one exception: the MCP tool `index_status` may say that the index is incomplete. It gives no paths, titles, reasons or counts. Only local output for the operator shows paths and reasons.
+A hidden document and a missing document give the same answer: `document not found`. There is one exception: an answer may say that the index is incomplete. It gives no paths, titles, reasons or counts. Only local output for the operator shows paths and reasons.
 
 ## Security flags
 

@@ -1,0 +1,10 @@
+{
+  "name": "mcp-search-without-diacritics",
+  "mcp": { "tool": "search_knowledge", "arguments": { "query": "rozklad awaryjny" } },
+  "schema": "search",
+  "equals": {
+    "/query": "rozklad awaryjny",
+    "/results/0/doc_id": "runbook.rozklad-awaryjny",
+    "/results/0/exact_id_match": false
+  }
+}

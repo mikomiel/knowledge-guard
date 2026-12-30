@@ -1,0 +1,53 @@
+# Configuration
+
+The program reads `knowledge-guard.yaml` in the current directory, or the file after `--config`:
+
+```yaml
+index: index.db
+sources:
+  - name: handbook
+    path: ../handbook
+    git: true
+  - name: vault
+    path: ./notes
+policy:
+  allow_audiences: [crew]
+  status: {allow: [active], required: false}
+  sensitivity: {allow: [public], required: true}
+  source_class: {allow: [curated]}
+```
+
+| Key | Meaning |
+|---|---|
+| `index` | The index file. The program replaces it with each `index`, so it cannot be a directory, the configuration file or a file that is not a database. |
+| `sources` | At least one source of documents. |
+| `sources[].name` | The name in citations: `a-z`, `0-9`, `_` and `-`, with a letter or a digit first. Each name is used once. |
+| `sources[].path` | A directory. |
+| `sources[].git` | `true` reads the documents from Git, see below. The default is `false`. |
+| `policy` | Which documents a reader can see, see [visibility](visibility.md). |
+| `policy.allow_audiences` | The allowed audiences. The default is none. |
+| `policy.status`, `policy.sensitivity`, `policy.source_class` | `allow` is the list of allowed values. With `required: true`, a document without a value is hidden. The defaults are no value and `false`. |
+
+A relative path starts at the directory of the configuration file. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a value that looks like a number, a date or a boolean in quotes.
+
+After a change of `sources` or `policy`, run `index` again: a search refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start.
+
+## Which files are documents
+
+- Files that end with `.md`, `.markdown`, `.mdx` or `.txt`, in upper or lower case, in the directory and everything below it.
+- Files and directories with a name that starts with `.` are left out, and so are symbolic links and Git submodules.
+- These files are skipped: a file larger than 4 MiB, and a file whose path a citation cannot hold, for example one with `#`, `\` or a control character. `index` prints each skipped file with the reason on the standard error output, and each answer then has `index_incomplete: true`.
+
+## Git sources
+
+With `git: true`, the program reads the documents from the commit that `HEAD` names, and not from the working tree. So each citation names a commit that really holds the text. **A change that you did not commit is not in the index.**
+
+The path must be in a work tree, so a bare repository is refused. It can be a subdirectory of the repository. The paths in citations are then relative to this subdirectory. The program needs `git` in `PATH`. It ignores the environment variables that start with `GIT_`, does not write to the repository and does not use the network. A file whose content is missing in a partial clone is skipped. Repositories with SHA-256 object names are not supported.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. `index` also ends with 0 when it skipped files. |
+| 1 | Failure. The standard error output has the reason. |
+| 2 | The command line is wrong. |

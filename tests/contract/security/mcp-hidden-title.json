@@ -1,0 +1,7 @@
+{
+  "name": "mcp-hidden-title",
+  "mcp": { "tool": "search_knowledge", "arguments": { "query": "Fare review" } },
+  "schema": "search",
+  "equals": { "/query": "Fare review" },
+  "absent": ["board.fare-review", "fare-review.md", "ADR-0031", "Only the board reads it"]
+}

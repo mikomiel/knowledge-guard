@@ -4,9 +4,7 @@ Two programs measure a build of knowledge-guard against the limits of [issue 3](
 
 ## Run it
 
-`measure` needs a program with the commands `index` and `mcp`. The program in this repository does not have them yet: issue 3 adds them. Until then, `go test ./tests/bench/...` checks both programs with small test programs, and `generate` works alone.
-
-From the repository root, with a build that has the commands:
+From the repository root:
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/knowledge-guard ./cmd/knowledge-guard
@@ -14,7 +12,7 @@ go run ./tests/bench/generate -out /tmp/bench-corpus
 go run ./tests/bench/measure -binary /tmp/knowledge-guard -corpus /tmp/bench-corpus -json /tmp/bench.json
 ```
 
-Use a computer that has no other work. `measure` deletes the index file in the corpus directory and builds it again. Run only one `measure` for a corpus directory at a time.
+Use a computer that has no other work. `measure` deletes the index file in the corpus directory and builds it again. Run only one `measure` for a corpus directory at a time. Commit a change of `tests/contract/corpus/handbook` first: the program reads it from the commit, so with an uncommitted change the two rows of the reference corpus fail.
 
 | Exit code | Meaning |
 |---|---|
@@ -45,10 +43,10 @@ All searches go through the MCP tool `search_knowledge` over standard input and 
 | p95 search latency | The time at the client from the request to the decoded reply, for the same 100 calls, one after the other. A percentile is the nearest rank. The first call counts, and the second table also shows it alone. |
 | PSS of 10 processes | 10 processes answer the 100 queries at the same time. Then, while all of them live, the sum of `Pss` in `/proc/PID/smaps_rollup`. |
 | Readers during a rebuild | 10 processes search in a loop while `index` runs at least twice, and until each reader has 20 answers. The last search of each reader starts after the last rebuild. An answer counts as a difference when it is not equal to the answer from before the rebuild. An invalid answer, `index_incomplete: true`, a timeout or the end of a process counts as an error. |
-| recall@5 | The 40 questions of `tests/contract` on its corpus. The row shows the recall of the baseline minus the measured recall. Results of the same document count once. The JSON file has the rank for each question. |
+| recall@5 | The 40 questions of `tests/contract` on its corpus. This corpus has documents that cannot be read on purpose, so `index_incomplete: true` is right here. The row shows the recall of the baseline minus the measured recall. Results of the same document count once. The JSON file has the rank for each question. |
 | Identifier queries | The first hit for each entry of `golden/identifiers.json`. For an entry with `null`, the answer may not show a hidden document or the identifier. |
-| Section boundaries | Not measured here. The tests of the parser compare them with the golden files. |
-| Hidden documents | Every reply of all rows, also one that breaks the contract, and a search for the identifiers of the hidden documents (at most 200 searches). A reply shows a hidden document when its id, path or alias stands anywhere in the structured content or in the other content. Only the field `query` of a JSON answer may repeat the question. Without a leak, the row says `failed` when a search or a reader failed. |
+| Section boundaries | Not measured here. The tests of `internal/doc` compare them with the golden files. |
+| Hidden documents | Every reply of all rows, also one that breaks the contract, and a search for the identifiers of the hidden documents (at most 200 searches). A reply shows a hidden document when its id, path or alias stands anywhere in the structured content or in the other content, in upper or lower case. Only the field `query` of a JSON answer may repeat the question. Without a leak, the row says `failed` when a search or a reader failed. |
 
 MRR has no limit in issue 3, so it is in the second table. When the program returns only a few results, a document on a later place has no rank and lowers the MRR.
 

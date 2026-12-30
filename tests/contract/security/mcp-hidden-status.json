@@ -1,0 +1,7 @@
+{
+  "name": "mcp-hidden-status",
+  "mcp": { "tool": "search_knowledge", "arguments": { "query": "ADR-0015" } },
+  "schema": "search",
+  "equals": { "/query": "ADR-0015", "/results": [] },
+  "absent": ["decision.paper-tickets", "adr-0015-paper-tickets.md", "Paper tickets at the kiosk"]
+}

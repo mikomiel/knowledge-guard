@@ -38,7 +38,7 @@ const (
 )
 
 var binaryFlag = flag.String("binary", "",
-	"program under test, relative to the root of the repository (default: the stub)")
+	"program under test, relative to the root of the repository (default: a build of this checkout)")
 
 type contractCase struct {
 	Name   string                   `json:"name"`
@@ -69,6 +69,7 @@ type answer struct {
 
 func TestContract(t *testing.T) {
 	program := programUnderTest(t)
+	program.indexCorpus(t)
 	cases := slices.Concat(loadCases(t, "cases"), loadCases(t, "security"))
 	hidden := hiddenDocuments(t)
 	for i := range cases {
@@ -139,11 +140,12 @@ func TestContract(t *testing.T) {
 type program struct {
 	path string
 	home string
+	dir  string // the working directory, with knowledge-guard.yaml and the index
 }
 
 func programUnderTest(t *testing.T) program {
 	t.Helper()
-	p := program{home: t.TempDir()}
+	p := program{home: t.TempDir(), dir: t.TempDir()}
 	given := false
 	flag.Visit(func(f *flag.Flag) { given = given || f.Name == "binary" })
 	if given {
@@ -155,28 +157,74 @@ func programUnderTest(t *testing.T) program {
 		return p
 	}
 
-	// "go test" caches a pass by the files that the test itself reads. It does not see the files that "go build" reads.
-	err := fs.WalkDir(os.DirFS("stub"), ".", func(path string, entry fs.DirEntry, err error) error {
+	for _, path := range []string{"cmd", "internal", "go.mod", "go.sum"} {
+		readForCache(t, filepath.Join("..", "..", path))
+	}
+	p.path = filepath.Join(t.TempDir(), "knowledge-guard")
+	if runtime.GOOS == "windows" {
+		p.path += ".exe"
+	}
+	build := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-o", p.path, "../../cmd/knowledge-guard")
+	build.WaitDelay = time.Second
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build the program: %v\n%s", err, output)
+	}
+	return p
+}
+
+// readForCache reads all files at path. "go test" caches a pass by the files that the test itself
+// reads. It does not see the files that a child process reads.
+func readForCache(t *testing.T, path string) {
+	t.Helper()
+	err := filepath.WalkDir(path, func(file string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
-		_, err = os.ReadFile(filepath.Join("stub", path))
+		_, err = os.ReadFile(file)
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.path = filepath.Join(t.TempDir(), "stub")
-	if runtime.GOOS == "windows" {
-		p.path += ".exe"
+}
+
+// indexCorpus builds the index with the reference configuration of REFERENCE.md.
+func (p program) indexCorpus(t *testing.T) {
+	t.Helper()
+	corpus, err := filepath.Abs("corpus")
+	if err != nil {
+		t.Fatal(err)
 	}
-	build := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-o", p.path, "./stub")
-	build.Env = os.Environ()
-	build.WaitDelay = time.Second
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build the stub: %v\n%s", err, output)
+	readForCache(t, corpus)
+	ctx, cancel := context.WithTimeout(t.Context(), cliLimit)
+	defer cancel()
+
+	// The program reads this source from the commit. With another text on the disk, a pass would
+	// belong to the old text, and "go test" would still show it after the commit.
+	git := exec.CommandContext(ctx, "git", "status", "--porcelain", "--", "corpus/handbook")
+	git.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	git.WaitDelay = time.Second
+	if changed, err := git.CombinedOutput(); err != nil {
+		t.Fatalf("git status of the corpus: %v\n%s", err, changed)
+	} else if len(changed) > 0 {
+		t.Fatalf("commit the change of the corpus first, because the program reads it from the commit:\n%s", changed)
 	}
-	return p
+
+	config := fmt.Sprintf(`index: index.db
+sources:
+  - {name: handbook, path: %q, git: true}
+  - {name: vault, path: %q}
+policy:
+  status: {allow: [active]}
+  sensitivity: {allow: [public]}
+  source_class: {allow: [curated]}
+`, filepath.Join(corpus, "handbook"), filepath.Join(corpus, "vault"))
+	if err := os.WriteFile(filepath.Join(p.dir, "knowledge-guard.yaml"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if output, err := p.command(ctx, "index").CombinedOutput(); err != nil {
+		t.Fatalf("build the index: %v\n%s", err, output)
+	}
 }
 
 // "go test" starts the test in the directory of the package, not in the directory of the caller.
@@ -193,6 +241,7 @@ func fromRepositoryRoot(path string) (string, error) {
 // The program gets an empty home directory, so that the settings of the user cannot change an answer.
 func (p program) command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, p.path, args...)
+	cmd.Dir = p.dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + p.home, "USERPROFILE=" + p.home}
 	cmd.WaitDelay = time.Second
 	return cmd
@@ -529,11 +578,27 @@ func holds(raw []byte, text string) bool {
 }
 
 func TestCheckRefusesChangedAnswers(t *testing.T) {
-	const recorded = "stub/answers/rozklad-awaryjny.json"
+	const recorded = `{
+		"query": "rozkład awaryjny",
+		"index_incomplete": false,
+		"results": [{
+			"doc_id": "runbook.rozklad-awaryjny",
+			"source": "handbook@0123456789abcdef0123456789abcdef01234567:runbooks/rozklad-awaryjny.md#kiedy-zmieniamy-rozkład",
+			"hierarchy": "Rozkład awaryjny > Kiedy zmieniamy rozkład",
+			"display_text": "Decyzję podejmuje dyspozytor dyżurny.",
+			"score": 1.62,
+			"dense_score": 0.81,
+			"lexical_score": 7.4,
+			"match_type": "hybrid",
+			"exact_id_match": false,
+			"confidence": "high",
+			"security_flags": []
+		}]
+	}`
 	tc := contractCase{Schema: "search"}
 	validate := func(t *testing.T, change func(top, result map[string]any)) error {
 		t.Helper()
-		top, result := decodeSearch(t, readFile(t, recorded))
+		top, result := decodeSearch(t, []byte(recorded))
 		change(top, result)
 		document, err := json.Marshal(top)
 		if err != nil {
@@ -564,7 +629,7 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 		})
 	}
 
-	top, result := decodeSearch(t, readFile(t, recorded))
+	top, result := decodeSearch(t, []byte(recorded))
 	if len(top) != 3 || len(result) != 11 {
 		t.Fatalf("the recorded answer has %d and %d fields, want 3 and 11", len(top), len(result))
 	}
@@ -848,7 +913,7 @@ func TestFromRepositoryRoot(t *testing.T) {
 	if _, err := os.Stat(path); err != nil || !filepath.IsAbs(path) {
 		t.Errorf("fromRepositoryRoot() = %q, want the absolute path of go.mod: %v", path, err)
 	}
-	// A script with an unset variable must not test the stub by accident.
+	// A script with an unset variable must not test the build of this checkout by accident.
 	refused(t, "empty path", func() error {
 		_, err := fromRepositoryRoot("")
 		return err
@@ -859,22 +924,20 @@ func TestFromRepositoryRoot(t *testing.T) {
 func TestRunnerImportsNoProductCode(t *testing.T) {
 	t.Parallel()
 	const module = "github.com/mikomiel/knowledge-guard"
-	for _, name := range []string{"contract_test.go", "stub/main.go"} {
-		file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+	file, err := parser.ParseFile(token.NewFileSet(), "contract_test.go", nil, parser.ImportsOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(file.Imports) == 0 {
+		t.Error("no imports found")
+	}
+	for _, spec := range file.Imports {
+		path, err := strconv.Unquote(spec.Path.Value)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(file.Imports) == 0 {
-			t.Errorf("%s: no imports found", name)
-		}
-		for _, spec := range file.Imports {
-			path, err := strconv.Unquote(spec.Path.Value)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if path == module || strings.HasPrefix(path, module+"/") {
-				t.Errorf("%s imports %s", name, path)
-			}
+		if path == module || strings.HasPrefix(path, module+"/") {
+			t.Errorf("the runner imports %s", path)
 		}
 	}
 }

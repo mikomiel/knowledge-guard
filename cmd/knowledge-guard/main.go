@@ -2,24 +2,201 @@
 package main
 
 import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
+	"log/slog"
+	"maps"
 	"os"
+	"os/signal"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+	"unicode"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mikomiel/knowledge-guard/internal/buildinfo"
+	"github.com/mikomiel/knowledge-guard/internal/config"
+	"github.com/mikomiel/knowledge-guard/internal/index"
+	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/knowledge-guard/internal/search"
+	"github.com/mikomiel/knowledge-guard/internal/server"
+	"github.com/mikomiel/knowledge-guard/internal/source"
 )
 
-const usage = "usage: knowledge-guard --version"
+const usage = `usage: knowledge-guard [--config FILE] COMMAND
+       knowledge-guard --version
+
+commands:
+  index                 build the index
+  search --json QUERY   print the answer as JSON
+  mcp                   serve MCP on standard input and output
+
+The default FILE is knowledge-guard.yaml in the current directory.
+Write -- before a QUERY that starts with -.`
+
+var errUsage = errors.New(usage)
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// A second signal ends the program at once.
+	context.AfterFunc(ctx, stop)
+	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 1 && args[0] == "--version" {
-		fmt.Fprintf(stdout, "knowledge-guard %s\n", buildinfo.Version())
-		return 0
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	err := command(ctx, args, stdout, stderr)
+	if errors.Is(err, flag.ErrHelp) {
+		_, err = fmt.Fprintln(stdout, usage)
 	}
-	fmt.Fprintln(stderr, usage)
-	return 2
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, errUsage):
+		fmt.Fprintln(stderr, err)
+		return 2
+	case errors.Is(err, search.ErrIndex):
+		err = fmt.Errorf("%w. Run: knowledge-guard index", err)
+	case ctx.Err() != nil:
+		err = errors.New("interrupted")
+	}
+	fmt.Fprintln(stderr, "knowledge-guard:", err)
+	return 1
+}
+
+func command(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	flags := newFlags()
+	file := flags.String("config", "knowledge-guard.yaml", "")
+	version := flags.Bool("version", false, "")
+	if err := flags.Parse(args); err != nil {
+		return fmt.Errorf("%w\n%w", err, errUsage)
+	}
+	if *version {
+		if flags.NArg() > 0 {
+			return errUsage
+		}
+		_, err := fmt.Fprintf(stdout, "knowledge-guard %s\n", buildinfo.Version())
+		return err
+	}
+	if flags.NArg() == 0 {
+		return errUsage
+	}
+	name, args := flags.Arg(0), flags.Args()[1:]
+	flags = newFlags()
+	asJSON := false
+	if name == "search" {
+		flags.BoolVar(&asJSON, "json", false, "")
+	}
+	if err := flags.Parse(args); err != nil {
+		return fmt.Errorf("%w\n%w", err, errUsage)
+	}
+	switch {
+	case name == "index" && flags.NArg() == 0:
+		return buildIndex(ctx, *file, stdout, stderr)
+	case name == "mcp" && flags.NArg() == 0:
+		return serve(ctx, *file, stderr)
+	case asJSON && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
+		return printAnswer(ctx, *file, flags.Arg(0), stdout)
+	}
+	return errUsage
+}
+
+func newFlags() *flag.FlagSet {
+	flags := flag.NewFlagSet("knowledge-guard", flag.ContinueOnError)
+	flags.SetOutput(io.Discard) // command prints the message with the usage.
+	return flags
+}
+
+func load(file string) (*config.Config, *policy.Policy, error) {
+	c, err := config.Load(file)
+	if err != nil {
+		return nil, nil, err
+	}
+	rules, err := policy.New(c.Policy, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", file, err)
+	}
+	return c, rules, nil
+}
+
+func buildIndex(ctx context.Context, file string, stdout, stderr io.Writer) error {
+	start := time.Now()
+	c, rules, err := load(file)
+	if err != nil {
+		return err
+	}
+	var sources []index.Source
+	for _, s := range c.Sources {
+		commit, files, err := source.Read(ctx, s)
+		if err != nil {
+			return fmt.Errorf("source %s: %w", s.Name, err)
+		}
+		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files})
+	}
+	report, err := index.Build(ctx, c.Index, c.Fingerprint(), rules, sources)
+	if err != nil {
+		return err
+	}
+	return printReport(report, time.Since(start), stdout, stderr)
+}
+
+func printReport(report index.Report, took time.Duration, stdout, stderr io.Writer) error {
+	for _, s := range report.Skipped {
+		// A document can put terminal control characters into both texts.
+		reason := strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return ' '
+			}
+			return r
+		}, s.Reason)
+		fmt.Fprintf(stderr, "skipped %s %q: %s\n", s.Source, s.Path, reason)
+	}
+	var text strings.Builder
+	fmt.Fprintf(&text, "documents: %d\nsections: %d\n", report.Documents, report.Sections)
+	for _, reason := range slices.Sorted(maps.Keys(report.Hidden)) {
+		fmt.Fprintf(&text, "hidden (%s): %d\n", reason, report.Hidden[reason])
+	}
+	if len(report.Skipped) > 0 {
+		fmt.Fprintf(&text, "skipped: %d\n", len(report.Skipped))
+	}
+	fmt.Fprintf(&text, "time: %.1f s\n", took.Seconds())
+	_, err := io.WriteString(stdout, text.String())
+	return err
+}
+
+func printAnswer(ctx context.Context, file, query string, stdout io.Writer) error {
+	c, rules, err := load(file)
+	if err != nil {
+		return err
+	}
+	answer, err := search.New(c.Index, c.Fingerprint(), rules).Search(ctx, query)
+	if err != nil {
+		return err
+	}
+	text, err := json.Marshal(answer)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, string(text))
+	return err
+}
+
+func serve(ctx context.Context, file string, stderr io.Writer) error {
+	c, rules, err := load(file)
+	if err != nil {
+		return err
+	}
+	find := search.New(c.Index, c.Fingerprint(), rules).Search
+	err = server.New(find, slog.New(slog.NewTextHandler(stderr, nil))).Run(ctx, &mcp.StdioTransport{})
+	// A signal is a usual way to end a server, and so is a client that goes
+	// away in the middle of a message.
+	if ctx.Err() != nil || errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil
+	}
+	return err
 }

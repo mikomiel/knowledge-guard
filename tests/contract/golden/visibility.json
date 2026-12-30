@@ -21,6 +21,7 @@
   {"doc_id": "vault/notatki/przystan-polnocna.md", "path": "vault/notatki/przystan-polnocna.md", "visible": true, "reason": ""},
   {"doc_id": "vault/notatki/rozmowa-z-kapitanem.md", "path": "vault/notatki/rozmowa-z-kapitanem.md", "visible": true, "reason": ""},
   {"doc_id": "vault/notatki/stary-dziennik.md", "path": "vault/notatki/stary-dziennik.md", "visible": false, "reason": "invalid UTF-8"},
+  {"doc_id": "note.bell-rumour", "path": "vault/notes/bell-rumour.md", "visible": false, "reason": "source class"},
   {"doc_id": "vault/notes/harbour-words.txt", "path": "vault/notes/harbour-words.txt", "visible": true, "reason": ""},
   {"doc_id": "note.key-cabinet", "path": "vault/notes/key-cabinet.md", "visible": false, "reason": "sensitivity"},
   {"doc_id": "note.storm-lessons", "path": "vault/notes/storm-lessons.md", "visible": true, "reason": ""},

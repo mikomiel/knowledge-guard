@@ -1,0 +1,7 @@
+{
+  "name": "mcp-hidden-source-class",
+  "mcp": { "tool": "search_knowledge", "arguments": { "query": "bell under the pier" } },
+  "schema": "search",
+  "equals": { "/query": "bell under the pier" },
+  "absent": ["note.bell-rumour", "bell-rumour.md", "old ship bell"]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "mcp-hidden-sensitivity",
+  "mcp": { "tool": "search_knowledge", "arguments": { "query": "key cabinet" } },
+  "schema": "search",
+  "equals": { "/query": "key cabinet" },
+  "absent": ["note.key-cabinet", "key-cabinet.md", "spare keys of the workshop"]
+}

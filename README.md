@@ -7,7 +7,7 @@ Context-efficient search and reading of Markdown knowledge across repositories a
 
 ## Status
 
-Early development. There is no release yet, and the program only prints its version. The first release is planned to search and read local directories, Git checkouts and Obsidian vaults, from the command line and over [MCP](https://modelcontextprotocol.io/).
+Early development. There is no release yet. A build from source can index local directories and Git checkouts and search them, from the command line and over MCP. The first release is planned to search and read local directories, Git checkouts and Obsidian vaults, from the command line and over [MCP](https://modelcontextprotocol.io/).
 
 The [issues](https://github.com/mikomiel/knowledge-guard/issues) show the plan and its progress. The plan can change.
 
@@ -27,6 +27,40 @@ You need the Go version that [go.mod](go.mod) names.
 go build ./cmd/knowledge-guard
 ./knowledge-guard --version
 ```
+
+## Use
+
+Write a `knowledge-guard.yaml` that names your documents. [docs/configuration.md](docs/configuration.md) describes all keys.
+
+```yaml
+index: index.db
+sources:
+  - name: handbook
+    path: ./handbook
+```
+
+```sh
+./knowledge-guard index                          # build the index
+./knowledge-guard search --json "lost property"  # print the answer as JSON
+./knowledge-guard mcp                            # serve MCP on standard input and output
+```
+
+After a change of a document, run `index` again. A running server uses the new index at once. A source with `git: true` is read from the last commit, so a change that you did not commit is not in the index.
+
+An MCP client starts the server itself. Many clients take an entry like this one, with absolute paths:
+
+```json
+{
+  "mcpServers": {
+    "knowledge-guard": {
+      "command": "/path/to/knowledge-guard",
+      "args": ["--config", "/path/to/knowledge-guard.yaml", "mcp"]
+    }
+  }
+}
+```
+
+The server has one tool, `search_knowledge`. The [search contract](tests/contract/README.md#a-search-answer) describes the answer.
 
 ## Contribute
 
