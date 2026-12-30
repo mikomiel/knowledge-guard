@@ -15,6 +15,8 @@ func TestSanitizeKeepsHarmlessText(t *testing.T) {
 		"",
 		"Rozkład awaryjny: zażółć gęślą jaźń.",
 		"See <https://example.com/a?b=1> and <crew@example.com>.",
+		"<https://example.com/onboarding>, <https://one.example/on/off?on=1#on> and <crew/one@example.com>",
+		"<https://example.com/onsale?x=1> `<https://example.com/onboarding>`",
 		"if a < b && c > d, or a<b, or 1<2",
 		"&lt;script&gt; &amp; &copy; &#60;",
 		"<DIV Class='a'  id=b\n title=\"x > y\">text</DIV ><br/><img src=a.png alt=''>",
@@ -51,6 +53,9 @@ func TestSanitize(t *testing.T) {
 		{"many unclosed scripts", "<script><script>a<script>", "a"},
 		{"unfinished close tag", "a <script> b </script", "a  b </script"},
 		{"close tag in code does not close", "The <script> tag ends with `</script>`.", "The  tag ends with `</script>`."},
+		{"self-closing script in svg", `<svg><script href="a"/><text>b</text></svg> c <script>x</script>`, `<svg><text>b</text></svg> c `},
+		{"self-closing script keeps code below", "<script src=\"a\"/>\n\n`<b onclick=x>`\n\n<script>x</script>", "\n\n`&lt;b onclick=x>`\n\n"},
+		{"self-closing script in a list", "- <script src=\"a\"/>\n\n`<b onclick=x>` <script>x</script>", "- \n\n`&lt;b onclick=x>` "},
 		{"script in svg", "<svg><script>x</script></svg>", "<svg></svg>"},
 
 		// Attributes in prose.
@@ -72,6 +77,11 @@ func TestSanitize(t *testing.T) {
 		{"unknown handler and element", `<x-y onanything=1>`, `<x-y>`},
 		{"in prose of a sentence", "Text with <b onclick=x>bold</b> words, a < b.", "Text with <b>bold</b> words, a < b."},
 		{"backtick in an attribute", "<a title=\"`\" onclick=x> and ` b", "<a title=\"`\"> and ` b"},
+
+		// A link loses nothing. One that HTML could run becomes inert.
+		{"handler in a link", "<https:/onclick=x>", "&lt;https:/onclick=x>"},
+		{"handler after quotes in a link", `<https:/a="b"ONCLICK=x>`, `&lt;https:/a="b"ONCLICK=x>`},
+		{"handler after a link in quotes", `<https:/a="b>" onclick=x>`, `<https:/a="b>">`},
 
 		// Markdown sees no tag, so no word is lost.
 		{"blank line in a tag", "Stop when speed <v0. Open only one gate.\n \n> Crew: keep clear.", "Stop when speed &lt;v0. Open only one gate.\n \n> Crew: keep clear."},
@@ -227,6 +237,7 @@ func FuzzSanitize(f *testing.F) {
 		"<script>`</script>`", "<img/src=\"x\"/onerror='y'>",
 		"```\n<script>\n```\n<b onclick=x>", "> - ~~~\n>   <svg onload=x>\n",
 		"<!-- <script> --!><textarea><b onclick=x>", "    <script>\n\n<script\n>x</script >",
+		"<https://example.com/onboarding>", "<ab:/onclick=x>", "<ab:/a='b'onclick=x>", "<svg><script/>a<script>b</script>",
 		"<math><![CDATA[<b onclick=x>]]>", "<a b=`c` onclick=\"`\">`",
 	} {
 		f.Add(seed)
@@ -278,8 +289,15 @@ func checkInert(t *testing.T, in, out string, node *html.Node) {
 		t.Errorf("script element in %q, from %q", out, in)
 	}
 	for _, attr := range node.Attr {
-		if strings.HasPrefix(strings.ToLower(attr.Key), "on") {
+		// A link such as <https://example.com/on> has parts that look like attributes. They cannot run anything
+		// without a value, or with a name that is not only letters.
+		link := autolink.MatchString("<"+node.Data+">") && (attr.Val == "" || strings.ContainsFunc(attr.Key, notLetter))
+		if strings.HasPrefix(strings.ToLower(attr.Key), "on") && !link {
 			t.Errorf("attribute %s in %q, from %q", attr.Key, out, in)
 		}
 	}
+}
+
+func notLetter(r rune) bool {
+	return r < 'A' || r > 'z' || r > 'Z' && r < 'a'
 }

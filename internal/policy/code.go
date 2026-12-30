@@ -72,7 +72,8 @@ func findCode(text string, tags []tag, closers []int) []span {
 		body := trimListMarkers(line)
 		if !indented && body[0] == '<' && isScript(body[1:]) {
 			// A script at the start of a line is an HTML block: it has no Markdown code inside.
-			if next, ok := nextCloser(&closers, pos); ok {
+			start := pos + strings.LastIndex(text[pos:end], body)
+			if next, ok := nextCloser(&closers, pos); ok && !selfClosing(text, start, tags) {
 				closeBlock(pos)
 				pos = lineEnd(text, next)
 				continue
@@ -102,6 +103,12 @@ func findCode(text string, tags []tag, closers []int) []span {
 	}
 	closeBlock(len(text))
 	return code
+}
+
+// selfClosing reports whether the tag at start ends with "/>".
+func selfClosing(text string, start int, tags []tag) bool {
+	i, found := slices.BinarySearchFunc(tags, start, func(t tag, pos int) int { return t.start - pos })
+	return found && tags[i].end > 0 && text[tags[i].end-2] == '/'
 }
 
 func lineEnd(text string, pos int) int {

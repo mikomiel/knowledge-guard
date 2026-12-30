@@ -1,10 +1,20 @@
 package policy
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
+)
+
+var (
+	// autolink is a complete Markdown link such as <https://example.com/on/a>.
+	// HTML reads it as a tag, and each part of the path as an attribute.
+	autolink = regexp.MustCompile("(?i)^<(?:[a-z][a-z0-9+.-]{1,31}:[^\\x00-\\x20\\x7f<>]*|[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+)>$")
+	// linkHandler is a part of a link that HTML reads as a handler with a value.
+	// The name of a real handler has only letters.
+	linkHandler = regexp.MustCompile(`(?i)[/"']on[a-z]*=`)
 )
 
 // sanitizeHTML makes the active HTML of Markdown text inert. Active is a script
@@ -76,14 +86,20 @@ func writeProse(b *strings.Builder, text string, pos, end int, closers *[]int) i
 					continue
 				}
 				if isScript(raw[1:]) {
-					if next, ok := nextCloser(closers, pos); ok {
+					// In SVG, "/>" ends the element. Elsewhere it does not, but
+					// to keep a script as text is better than to lose other text.
+					next, ok := 0, false
+					if kind == html.StartTagToken {
+						next, ok = nextCloser(closers, pos)
+					}
+					if ok {
 						pos = next + strings.IndexByte(text[next:], '>') + 1
 						break // The tokenizer is still inside the element: start a new one.
 					}
 					z.NextIsNotRawText()
 					continue
 				}
-				if !hasBlankLine(raw) {
+				if !hasBlankLine(raw) && !autolink.MatchString(raw) {
 					raw = stripHandlers(raw)
 				}
 			}
@@ -257,7 +273,12 @@ func findTags(text string) (tags []tag, closers []int) {
 			switch {
 			case isLetter(text[i+1]):
 				a := after[inTagName]
-				tags = append(tags, tag{i, a.end, a.active || a.closed && isScript(text[i+1:])})
+				active := a.active || a.closed && isScript(text[i+1:])
+				if active && a.end > 0 {
+					link := text[i:a.end]
+					active = !autolink.MatchString(link) || linkHandler.MatchString(link)
+				}
+				tags = append(tags, tag{i, a.end, active})
 			case text[i+1] == '/' && i < lastAngle && isScript(text[i+2:]):
 				closers = append(closers, i)
 			}
