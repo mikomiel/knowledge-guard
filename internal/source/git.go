@@ -18,6 +18,10 @@ import (
 )
 
 func readGit(ctx context.Context, dir string) (string, iter.Seq2[File, error], error) {
+	dir, err := realPath(dir)
+	if err != nil {
+		return "", nil, err
+	}
 	place, err := gitLine(ctx, dir, "rev-parse", "--is-inside-work-tree", "--show-prefix")
 	if errors.Is(err, exec.ErrNotFound) {
 		return "", nil, errors.New("the program git is missing: a source with git: true needs it")
@@ -42,6 +46,12 @@ func readGit(ctx context.Context, dir string) (string, iter.Seq2[File, error], e
 	if err != nil {
 		return "", nil, fmt.Errorf("the directory is not in the commit %s: %w", commit, err)
 	}
+	// For a submodule, the name stands for a commit of another repository.
+	if kind, err := gitLine(ctx, dir, "cat-file", "-t", tree); err != nil {
+		return "", nil, fmt.Errorf("read the directory in the commit %s: %w", commit, err)
+	} else if kind != "tree" {
+		return "", nil, fmt.Errorf("the path is no directory in the commit %s, but a %s", commit, kind)
+	}
 	return commit, func(yield func(File, error) bool) {
 		if err := readTree(ctx, dir, tree, yield); err != nil {
 			yield(File{}, err)
@@ -63,6 +73,10 @@ func readTree(ctx context.Context, dir, tree string, yield func(File, error) boo
 	defer objects.stop()
 
 	for {
+		// The output of ls-tree can still be in the buffer after a cancel.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		entry, err := names.output.ReadString(0)
 		if err == io.EOF && entry == "" {
 			return names.wait()

@@ -152,6 +152,50 @@ func TestMissingDirectory(t *testing.T) {
 	}
 }
 
+func TestLinkInThePathOfTheSource(t *testing.T) {
+	t.Parallel()
+	secret, _ := repository(t, map[string]string{"docs/secret.md": "secret"})
+	checkout, _ := repository(t, map[string]string{"real/docs/a.md": "a"})
+	outside := t.TempDir()
+	for link, target := range map[string]string{
+		filepath.Join(checkout, "docs"):    filepath.Join(secret, "docs"),
+		filepath.Join(checkout, "parent"):  secret,
+		filepath.Join(checkout, "inside"):  filepath.Join("real", "docs"),
+		filepath.Join(outside, "good"):     filepath.Join(checkout, "real"),
+		filepath.Join(outside, "relative"): "good/../real/docs",
+		filepath.Join(outside, "bad"):      filepath.Join(checkout, "docs"),
+		filepath.Join(outside, "loop"):     "loop",
+	} {
+		if err := os.Symlink(target, link); err != nil {
+			t.Skip(err)
+		}
+	}
+	commitAll(t, checkout)
+
+	for _, git := range []bool{false, true} {
+		for _, path := range []string{
+			filepath.Join(checkout, "docs"), filepath.Join(checkout, "parent", "docs"), filepath.Join(checkout, "inside"),
+			filepath.Join(outside, "bad"), filepath.Join(outside, "loop"),
+		} {
+			_, files, err := source.Read(t.Context(), config.Source{Path: path, Git: git})
+			if err == nil {
+				for file, last := range files {
+					if err = last; err == nil {
+						t.Errorf("%s, git %t: file %q", path, git, file.Path)
+					}
+				}
+			}
+			if err == nil || !strings.Contains(err.Error(), "link") {
+				t.Errorf("%s, git %t: error = %v, want one about a link", path, git, err)
+			}
+		}
+		for _, path := range []string{filepath.Join(outside, "good", "docs"), filepath.Join(outside, "relative")} {
+			_, files := read(t, config.Source{Path: path, Git: git})
+			check(t, files, map[string]string{"a.md": "a"})
+		}
+	}
+}
+
 func TestDirectoryReplacedByLink(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -252,8 +296,14 @@ func TestGitErrors(t *testing.T) {
 	t.Parallel()
 	empty := t.TempDir()
 	git(t, empty, "init", "-q")
-	untracked, _ := repository(t, map[string]string{"a.md": "a"})
+	untracked, first := repository(t, map[string]string{"a.md": "a"})
+	// A submodule that was not loaded, with a commit that is in this repository.
+	git(t, untracked, "update-index", "--add", "--cacheinfo", "160000,"+first+",module")
+	git(t, untracked, "commit", "-q", "-m", "module")
 	write(t, untracked, map[string]string{"new/a.md": "a"})
+	if err := os.Mkdir(filepath.Join(untracked, "module"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	sha256 := t.TempDir()
 	git(t, sha256, "init", "-q", "--object-format=sha256")
 	commitAll(t, sha256)
@@ -267,6 +317,7 @@ func TestGitErrors(t *testing.T) {
 		{"no repository", t.TempDir(), "not a git repository"},
 		{"no commit", empty, "has no commit"},
 		{"directory without a commit", filepath.Join(untracked, "new"), "not in the commit"},
+		{"submodule", filepath.Join(untracked, "module"), "no directory in the commit"},
 		{"SHA-256", sha256, "SHA-256"},
 		{"core.bare", filepath.Join(bare, "docs"), "not in a Git work tree"},
 		{"core.worktree", filepath.Join(moved, "docs"), "not in a Git work tree"},
@@ -337,5 +388,24 @@ func TestStop(t *testing.T) {
 		if !errors.Is(last, context.Canceled) {
 			t.Errorf("git %t: last error = %v, want %v", s.Git, last, context.Canceled)
 		}
+	}
+
+	// These files need no reply from Git, only the list of names.
+	names, _ := repository(t, map[string]string{"a#.md": "a", "b#.md": "b", "c#.md": "c"})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	_, sequence, err := source.Read(ctx, config.Source{Path: names, Git: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, err := range sequence {
+		cancel()
+		if err == nil {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("%d files, want 1 before the end of the context", count)
 	}
 }

@@ -279,17 +279,21 @@ func IsDocument(path string) bool {
 }
 
 func indexesItself(source, index string) bool {
-	path, err := filepath.Rel(resolved(source), filepath.Join(resolved(filepath.Dir(index)), filepath.Base(index)))
+	path, err := filepath.Rel(resolved(source), resolved(index))
 	return err == nil && filepath.IsLocal(path) && IsDocument(filepath.ToSlash(path))
 }
 
-// resolved returns the path without symbolic links. A path that is not there
-// stays as it is: no source can hold it.
+// resolved returns the path without symbolic links in the part that exists. A
+// build makes the missing directories of the index.
 func resolved(path string) string {
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		return real
 	}
-	return path
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path
+	}
+	return filepath.Join(resolved(parent), filepath.Base(path))
 }
 
 // Fingerprint stands for everything in the configuration that decides what is

@@ -9,6 +9,7 @@ import (
 	"iter"
 	"os"
 	pathpkg "path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -32,10 +33,104 @@ func Read(ctx context.Context, s config.Source) (commit string, files iter.Seq2[
 	return "", readDirectory(ctx, s.Path), nil
 }
 
+// realPath returns the path without links. It refuses a link that lies in a Git
+// checkout: a commit could put it there and lead the program to other files.
+// The user made the other links, for example one from the home directory.
+func realPath(path string) (string, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	const root = string(filepath.Separator)
+	split := func(path string) []string {
+		return strings.FieldsFunc(path, func(r rune) bool { return r < utf8.RuneSelf && os.IsPathSeparator(uint8(r)) })
+	}
+	volume := filepath.VolumeName(path)
+	real, parts := volume+root, split(path[len(volume):])
+	for links := 0; len(parts) > 0; {
+		part := parts[0]
+		parts = parts[1:]
+		if part == "." || part == ".." { // Only the target of a link has these.
+			real = filepath.Join(real, part)
+			continue
+		}
+		next := filepath.Join(real, part)
+		info, err := os.Lstat(next)
+		if err != nil {
+			return "", err
+		}
+		if info.IsDir() {
+			real = next
+			continue
+		}
+		// This can also be a Windows junction, which has no mode of its own.
+		target, err := os.Readlink(next)
+		if err != nil {
+			return "", fmt.Errorf("%s is not a directory", next)
+		}
+		if inCheckout(real) {
+			return "", fmt.Errorf("%s is a link in a Git checkout: write the path of the directory that you mean", next)
+		}
+		if links++; links > 100 {
+			return "", fmt.Errorf("%s: too many links", next)
+		}
+		volume := filepath.VolumeName(target)
+		if filepath.IsAbs(target) {
+			real = volume + root
+		}
+		parts = slices.Concat(split(target[len(volume):]), parts)
+	}
+	return real, nil
+}
+
+func inCheckout(dir string) bool {
+	for {
+		// Any error but a missing file could hide a checkout.
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); !errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
+}
+
+// openRoot checks the path after the open, so that no link can come in between.
+func openRoot(dir string) (*os.Root, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkRoot(root, dir); err != nil {
+		root.Close() // It was only read.
+		return nil, err
+	}
+	return root, nil
+}
+
+func checkRoot(root *os.Root, dir string) error {
+	opened, err := root.Stat(".")
+	if err != nil {
+		return err
+	}
+	real, err := realPath(dir)
+	if err != nil {
+		return err
+	}
+	if info, err := os.Lstat(real); err != nil {
+		return err
+	} else if !os.SameFile(info, opened) {
+		return errors.New("the directory was replaced while it was opened")
+	}
+	return nil
+}
+
 func readDirectory(ctx context.Context, dir string) iter.Seq2[File, error] {
 	return func(yield func(File, error) bool) {
 		// A root refuses a path that leaves the directory, also through a link.
-		root, err := os.OpenRoot(dir)
+		root, err := openRoot(dir)
 		if err != nil {
 			yield(File{}, err)
 			return

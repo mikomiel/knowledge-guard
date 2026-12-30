@@ -129,12 +129,14 @@ func TestIndexInsideSource(t *testing.T) {
 		}
 	}
 
-	file := write(t, "index: link/index.md\nsources: [{name: a, path: docs}]\n")
-	if err := os.Symlink("docs", filepath.Join(filepath.Dir(file), "link")); err != nil {
-		t.Skip(err)
-	}
-	if _, err := config.Load(file); err == nil {
-		t.Error("Load() accepts an index file that is in the source through a link")
+	for _, index := range []string{"link/index.md", "link/new/deep/index.md"} {
+		file := write(t, "index: "+index+"\nsources: [{name: a, path: docs}]\n")
+		if err := os.Symlink("docs", filepath.Join(filepath.Dir(file), "link")); err != nil {
+			t.Skip(err)
+		}
+		if _, err := config.Load(file); err == nil {
+			t.Errorf("Load() accepts the index file %s that is in the source through a link", index)
+		}
 	}
 }
 
