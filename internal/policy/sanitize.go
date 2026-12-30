@@ -10,8 +10,10 @@ import (
 
 var (
 	// autolink is a complete Markdown link such as <https://example.com/on/a>.
-	// HTML reads it as a tag, and each part of the path as an attribute.
-	autolink = regexp.MustCompile("(?i)^<(?:[a-z][a-z0-9+.-]{1,31}:[^\\x00-\\x20\\x7f<>]*|[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+)>$")
+	// HTML reads it as a tag, and each part of the path as an attribute. The
+	// colon belongs to the tag name, so an autolink is never a script. A mail
+	// address is not here: <script/src=a@example.com> has the form of one.
+	autolink = regexp.MustCompile(`(?i)^<[a-z][a-z0-9+.-]{1,31}:[^\x00-\x20\x7f<>]*>$`)
 	// linkHandler is a part of a link that HTML reads as a handler with a value.
 	// The name of a real handler has only letters.
 	linkHandler = regexp.MustCompile(`(?i)[/"']on[a-z]*=`)

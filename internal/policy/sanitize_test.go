@@ -15,7 +15,7 @@ func TestSanitizeKeepsHarmlessText(t *testing.T) {
 		"",
 		"Rozkład awaryjny: zażółć gęślą jaźń.",
 		"See <https://example.com/a?b=1> and <crew@example.com>.",
-		"<https://example.com/onboarding>, <https://one.example/on/off?on=1#on> and <crew/one@example.com>",
+		"<https://example.com/onboarding> and <https://one.example/on/off?on=1#on>",
 		"<https://example.com/onsale?x=1> `<https://example.com/onboarding>`",
 		"if a < b && c > d, or a<b, or 1<2",
 		"&lt;script&gt; &amp; &copy; &#60;",
@@ -79,6 +79,8 @@ func TestSanitize(t *testing.T) {
 		{"backtick in an attribute", "<a title=\"`\" onclick=x> and ` b", "<a title=\"`\"> and ` b"},
 
 		// A link loses nothing. One that HTML could run becomes inert.
+		{"script like a mail address", "<script/src=x@example.com>a</script>b", "b"},
+		{"script like a mail address in code", "`<script/src=x@example.com>`", "`&lt;script/src=x@example.com>`"},
 		{"handler in a link", "<https:/onclick=x>", "&lt;https:/onclick=x>"},
 		{"handler after quotes in a link", `<https:/a="b"ONCLICK=x>`, `&lt;https:/a="b"ONCLICK=x>`},
 		{"handler after a link in quotes", `<https:/a="b>" onclick=x>`, `<https:/a="b>">`},
@@ -237,7 +239,7 @@ func FuzzSanitize(f *testing.F) {
 		"<script>`</script>`", "<img/src=\"x\"/onerror='y'>",
 		"```\n<script>\n```\n<b onclick=x>", "> - ~~~\n>   <svg onload=x>\n",
 		"<!-- <script> --!><textarea><b onclick=x>", "    <script>\n\n<script\n>x</script >",
-		"<https://example.com/onboarding>", "<ab:/onclick=x>", "<ab:/a='b'onclick=x>", "<svg><script/>a<script>b</script>",
+		"<https://example.com/onboarding>", "<ab:/onclick=x>", "<script/src=x@example.com>a</script>", "<script:/a>b</script>", "<ab:/a='b'onclick=x>", "<svg><script/>a<script>b</script>",
 		"<math><![CDATA[<b onclick=x>]]>", "<a b=`c` onclick=\"`\">`",
 	} {
 		f.Add(seed)
