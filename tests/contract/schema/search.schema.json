@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Search answer",
+  "description": "The answer to one search. The command line and the MCP tool search_knowledge return the same object.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["query", "index_incomplete", "results"],
+  "properties": {
+    "query": {
+      "description": "The query as the caller wrote it.",
+      "type": "string"
+    },
+    "index_incomplete": {
+      "description": "True when a part of the documents is not in the index, so that a result can be missing.",
+      "type": "boolean"
+    },
+    "results": {
+      "description": "The hits, best first. Empty when nothing matches, never null.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/result" }
+    }
+  },
+  "$defs": {
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "doc_id",
+        "source",
+        "hierarchy",
+        "display_text",
+        "score",
+        "dense_score",
+        "lexical_score",
+        "match_type",
+        "exact_id_match",
+        "confidence",
+        "security_flags"
+      ],
+      "properties": {
+        "doc_id": {
+          "description": "The id from the front matter. Without one, the name of the source, a slash and the relative path.",
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "description": "The citation. source@commit:path#section for a git source, with the full commit of 40 lower-case hexadecimal digits. source:path#section for a source without git. #section is absent for text before the first heading. The pattern checks only a part of this: it accepts capitals and symbols outside ASCII in #section, and a path with '..'. Both are wrong.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*(@[0-9a-f]{40})?:[^/#\\\\\\x00-\\x1f][^#\\\\\\x00-\\x1f]*(#[^\\x00-/:-`{-\\x7f]+(-[^\\x00-/:-`{-\\x7f]+)*)?$"
+        },
+        "hierarchy": {
+          "description": "The headings above the text, outermost first, joined with ' > '. Empty for text before the first heading.",
+          "type": "string"
+        },
+        "display_text": {
+          "description": "A snippet of the section, 1 to 400 characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "score": {
+          "description": "Orders the results of one answer, higher is better. 0 or more, with no fixed upper bound. Do not compare it between answers.",
+          "type": "number",
+          "minimum": 0
+        },
+        "dense_score": {
+          "description": "Similarity of the vectors, 0 to 1. Null when the search had no vectors for this hit.",
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "lexical_score": {
+          "description": "Score of the word search, 0 or more, with no fixed upper bound. Null when the lexical part did not find the hit.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "match_type": {
+          "description": "The part of the search that found the hit. hybrid means both parts.",
+          "enum": ["lexical", "dense", "hybrid"]
+        },
+        "exact_id_match": {
+          "description": "True only when the query holds an identifier that this document owns. A document that only mentions the identifier has false.",
+          "type": "boolean"
+        },
+        "confidence": {
+          "description": "A coarse class for the reader: high, medium or low.",
+          "enum": ["high", "medium", "low"]
+        },
+        "security_flags": {
+          "description": "Warnings about the text. scan_flagged: a scan found a suspicious text. html_sanitized: an active HTML tag was made inert. Empty when nothing applies.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["scan_flagged", "html_sanitized"] }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "match_type": { "const": "lexical" } } },
+          "then": {
+            "properties": {
+              "dense_score": { "type": "null" },
+              "lexical_score": { "type": "number" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "match_type": { "const": "dense" } } },
+          "then": {
+            "properties": {
+              "dense_score": { "type": "number" },
+              "lexical_score": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "match_type": { "const": "hybrid" } } },
+          "then": {
+            "properties": {
+              "dense_score": { "type": "number" },
+              "lexical_score": { "type": "number" }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
