@@ -18,6 +18,10 @@ import (
 // with every change: a search refuses an index with another layout.
 const layout = 1
 
+// SQLite writes application_id into the header of the file. It says that the
+// file is an index of this program, whatever its layout is.
+const applicationID = 0x4b474958 // "KGIX"
+
 // The rowid of terms is sections.id. The table terms has no content, so it holds
 // the positions of the words but no second copy of the text. Its columns have
 // the terms of internal/words with a space between them. head is the title of

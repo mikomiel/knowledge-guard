@@ -276,6 +276,42 @@ func TestBuildReplacesOnlyAnIndex(t *testing.T) {
 	}
 }
 
+func TestBuildKeepsAnotherDatabase(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "index.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec("CREATE TABLE meta (layout); INSERT INTO meta VALUES (1)")
+	if err := errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
+	}
+	old, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := index.Build(t.Context(), path, fingerprint, newPolicy(t, nil), nil); err == nil {
+		t.Error("Build() replaced the database of another program")
+	}
+	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, old) {
+		t.Errorf("the database changed, error %v", err)
+	}
+}
+
+// Two ids must not become the same id in an answer.
+func TestIDWithActiveTag(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "index.db")
+	report := mustBuild(t, path, newPolicy(t, nil), index.Source{Name: "vault", Files: files(
+		file("tag.md", "---\nid: '<script>'\n---\ntext\n"),
+		file("escaped.md", "---\nid: '&lt;script>'\n---\ntext\n"),
+	)})
+	if report.Documents != 1 || len(report.Skipped) != 1 || report.Skipped[0].Path != "tag.md" {
+		t.Errorf("report %+v, want only tag.md skipped", report)
+	}
+}
+
 func TestBuildRemovesAbandonedFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

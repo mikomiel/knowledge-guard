@@ -333,12 +333,12 @@ func TestLongDocument(t *testing.T) {
 
 func TestQueryTerms(t *testing.T) {
 	t.Parallel()
-	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault("a.md", "pump\n"))
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault("a.md", "pump ADR-0031\n"))
 	var query strings.Builder
 	for i := range 63 {
 		fmt.Fprintf(&query, "zz%d ", i)
 	}
-	for add, want := range map[string]int{"pump": 1, "zz63 pump": 0} {
+	for add, want := range map[string]int{"pump": 1, "zz63 pump": 0, "ADR-0007": 0, "ADR-0031 pump": 1} {
 		if got := mustSearch(t, s, query.String()+add).Results; len(got) != want {
 			t.Errorf("63 other words and %q: %d results, want %d", add, len(got), want)
 		}
@@ -478,9 +478,16 @@ func TestReleasedText(t *testing.T) {
 func TestSearchDuringReplacement(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "index.db")
-	corpus := vault("a.md", "# Pump\n\nChange the pump.\n", "b.md", "# Berth\n\nThe pump of the berth.\n")
-	s := build(t, path, corpus)
-	want := mustSearch(t, s, "change the pump")
+	corpora := []index.Source{
+		vault("a.md", "# Pump\n\nChange the pump.\n", "b.md", "# Berth\n\nThe pump of the berth.\n"),
+		vault("c.md", "# Pump\n\nDo not change the pump.\n", "b.md", "# Berth\n\nNo pump at this berth.\n"),
+	}
+	s := build(t, path, corpora[1])
+	other := mustSearch(t, s, "change the pump")
+	want := mustSearch(t, build(t, path, corpora[0]), "change the pump")
+	if len(want.Results) != 2 || len(other.Results) != 2 || reflect.DeepEqual(want, other) {
+		t.Fatalf("the answers are not different: %+v and %+v", want, other)
+	}
 
 	done := make(chan struct{})
 	var readers sync.WaitGroup
@@ -488,8 +495,8 @@ func TestSearchDuringReplacement(t *testing.T) {
 		readers.Go(func() {
 			for {
 				got, err := s.Search(t.Context(), "change the pump")
-				if err != nil || !reflect.DeepEqual(got, want) {
-					t.Errorf("Search() = %+v, %v, want %+v", got, err, want)
+				if err != nil || !reflect.DeepEqual(got, want) && !reflect.DeepEqual(got, other) {
+					t.Errorf("Search() = %+v, %v, want %+v or %+v", got, err, want, other)
 					return
 				}
 				select {
@@ -500,8 +507,8 @@ func TestSearchDuringReplacement(t *testing.T) {
 			}
 		})
 	}
-	for range 20 {
-		if _, err := index.Build(t.Context(), path, fingerprint, newPolicy(t), []index.Source{corpus}); err != nil {
+	for i := range 20 {
+		if _, err := index.Build(t.Context(), path, fingerprint, newPolicy(t), corpora[1-i%2:2-i%2]); err != nil {
 			t.Errorf("Build() error = %v", err)
 		}
 	}

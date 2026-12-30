@@ -31,12 +31,14 @@ func queryParts(query string) []part {
 	}
 	for _, field := range strings.Fields(query) {
 		terms := words.Terms(field)
-		terms = terms[:min(len(terms), left)]
 		if strings.ContainsFunc(field, unicode.IsDigit) {
-			add(terms)
+			// The start of a code is another code, so it counts only as a whole.
+			if len(terms) <= left {
+				add(terms)
+			}
 			continue
 		}
-		for i := range terms {
+		for i := range terms[:min(len(terms), left)] {
 			add(terms[i : i+1])
 		}
 	}

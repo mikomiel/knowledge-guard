@@ -62,7 +62,7 @@ func write(ctx context.Context, file, fingerprint string, rules *policy.Policy, 
 		return Report{}, err
 	}
 	defer tx.Rollback() // It does nothing after the commit.
-	if _, err := tx.ExecContext(ctx, schema); err != nil {
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d;", applicationID)+schema); err != nil {
 		return Report{}, err
 	}
 
@@ -145,6 +145,13 @@ func (w *writer) add(ctx context.Context, s Source, file source.File) (problem s
 		return "the path cannot be cited", nil
 	}
 	docID := cmp.Or(d.ID, s.Name+"/"+file.Path)
+	// An answer must name the id that the document has, and not a changed one.
+	if released, err = w.rules.Release(meta, admission.Flagged, docID); err != nil {
+		return "", err
+	}
+	if released.Text() != docID {
+		return "the id has an active HTML tag", nil
+	}
 	if owner, exists := w.owners[docID]; exists {
 		return fmt.Sprintf("the document %s has the same id %q", owner, docID), nil
 	}

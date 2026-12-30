@@ -2,7 +2,9 @@
 package index
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -83,8 +85,8 @@ func Build(ctx context.Context, path, fingerprint string, rules *policy.Policy, 
 	return report, nil
 }
 
-// checkOld refuses to replace a file with other content, for example after a
-// mistake in the configuration.
+// checkOld refuses to replace a file that is not an index, also a database of
+// another program, for example after a mistake in the configuration.
 func checkOld(path string) error {
 	file, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -95,12 +97,13 @@ func checkOld(path string) error {
 	}
 	defer file.Close() // It was only read.
 	const magic = "SQLite format 3\x00"
-	start := make([]byte, len(magic))
-	n, err := io.ReadFull(file, start)
+	const idAt = 68 // https://www.sqlite.org/fileformat2.html
+	header := make([]byte, idAt+4)
+	n, err := io.ReadFull(file, header)
 	if n == 0 && err == io.EOF {
 		return nil // Nothing is lost.
 	}
-	if err != nil || string(start) != magic {
+	if err != nil || !bytes.HasPrefix(header, []byte(magic)) || binary.BigEndian.Uint32(header[idAt:]) != applicationID {
 		return fmt.Errorf("%s is not an index: remove the file or choose another path", path)
 	}
 	return nil
