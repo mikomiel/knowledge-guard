@@ -11,9 +11,11 @@ import (
 var (
 	// autolink is a complete Markdown link such as <https://example.com/on/a>.
 	// HTML reads it as a tag, and each part of the path as an attribute. The
-	// colon belongs to the tag name, so an autolink is never a script. A mail
-	// address is not here: <script/src=a@example.com> has the form of one.
+	// colon belongs to the tag name, so an autolink is never a script.
 	autolink = regexp.MustCompile(`(?i)^<[a-z][a-z0-9+.-]{1,31}:[^\x00-\x20\x7f<>]*>$`)
+	// mailLink has the form of a Markdown mail address. It is not always harmless:
+	// <img/onerror=a@example.com> has this form too, so it loses nothing but is escaped.
+	mailLink = regexp.MustCompile("(?i)^<[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+>$")
 	// linkHandler is a part of a link that HTML reads as a handler with a value.
 	// The name of a real handler has only letters.
 	linkHandler = regexp.MustCompile(`(?i)[/"']on[a-z]*=`)
@@ -101,7 +103,7 @@ func writeProse(b *strings.Builder, text string, pos, end int, closers *[]int) i
 					z.NextIsNotRawText()
 					continue
 				}
-				if !hasBlankLine(raw) && !autolink.MatchString(raw) {
+				if !hasBlankLine(raw) && !autolink.MatchString(raw) && !mailLink.MatchString(raw) {
 					raw = stripHandlers(raw)
 				}
 			}

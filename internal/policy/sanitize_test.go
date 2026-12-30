@@ -81,6 +81,8 @@ func TestSanitize(t *testing.T) {
 		// A link loses nothing. One that HTML could run becomes inert.
 		{"script like a mail address", "<script/src=x@example.com>a</script>b", "b"},
 		{"script like a mail address in code", "`<script/src=x@example.com>`", "`&lt;script/src=x@example.com>`"},
+		{"mail address", "Ask <crew/one@example.com>.", "Ask &lt;crew/one@example.com>."},
+		{"handler like a mail address", "<img/onerror=x@example.com>", "&lt;img/onerror=x@example.com>"},
 		{"handler in a link", "<https:/onclick=x>", "&lt;https:/onclick=x>"},
 		{"handler after quotes in a link", `<https:/a="b"ONCLICK=x>`, `&lt;https:/a="b"ONCLICK=x>`},
 		{"handler after a link in quotes", `<https:/a="b>" onclick=x>`, `<https:/a="b>">`},
