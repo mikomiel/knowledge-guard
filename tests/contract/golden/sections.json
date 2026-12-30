@@ -1,0 +1,133 @@
+{
+  "documents": [
+    {"doc_id": "board.fare-review", "path": "handbook/board/fare-review.md", "bytes": 417, "sha256": "2f09ef7b489cfce7d1fd7d588c39c1f777cecb02da5c012c29cc401aec7069e6", "body_start": 102, "sections": [
+      {"level": 1, "title": "Fare review", "hierarchy": ["Fare review"], "locator": "fare-review", "start": 103, "own_end": 185, "end": 417},
+      {"level": 2, "title": "Proposal", "hierarchy": ["Fare review", "Proposal"], "locator": "proposal", "start": 185, "own_end": 313, "end": 313},
+      {"level": 2, "title": "Expected effect", "hierarchy": ["Fare review", "Expected effect"], "locator": "expected-effect", "start": 313, "own_end": 417, "end": 417}
+    ]},
+    {"doc_id": "crew.canteen-duty", "path": "handbook/crew/canteen-duty.md", "bytes": 250, "sha256": "231ce1cd1acce6004adc0005e19e67e3332270b472b313ccc433c6d664048724", "body_start": 80, "sections": [
+      {"level": 1, "title": "Canteen duty", "hierarchy": ["Canteen duty"], "locator": "canteen-duty", "start": 81, "own_end": 169, "end": 250},
+      {"level": 2, "title": "Money", "hierarchy": ["Canteen duty", "Money"], "locator": "money", "start": 169, "own_end": 250, "end": 250}
+    ]},
+    {"doc_id": "crew.dyzury-zalogi", "path": "handbook/crew/dyzury-zalogi.md", "bytes": 416, "sha256": "10c64129bbe6014b705d44ad533f359b3a458165f192c71083c90231e0f6c5be", "body_start": 103, "sections": [
+      {"level": 1, "title": "Dyżury załogi", "hierarchy": ["Dyżury załogi"], "locator": "dyżury-załogi", "start": 104, "own_end": 194, "end": 416},
+      {"level": 2, "title": "Zamiana dyżuru", "hierarchy": ["Dyżury załogi", "Zamiana dyżuru"], "locator": "zamiana-dyżuru", "start": 194, "own_end": 299, "end": 299},
+      {"level": 2, "title": "Dyżur nocny", "hierarchy": ["Dyżury załogi", "Dyżur nocny"], "locator": "dyżur-nocny", "start": 299, "own_end": 416, "end": 416}
+    ]},
+    {"doc_id": "decision.signal-relay", "path": "handbook/decisions/adr-0007-signal-relay.md", "bytes": 1070, "sha256": "8bcc8dbd20d2853325976939a00cbf0130485a5e126804a862d7a57cba928b5a", "body_start": 125, "sections": [
+      {"level": 1, "title": "Signal relay on the pier", "hierarchy": ["Signal relay on the pier"], "locator": "signal-relay-on-the-pier", "start": 126, "own_end": 247, "end": 1070},
+      {"level": 2, "title": "Context", "hierarchy": ["Signal relay on the pier", "Context"], "locator": "context", "start": 247, "own_end": 468, "end": 468},
+      {"level": 2, "title": "Decision", "hierarchy": ["Signal relay on the pier", "Decision"], "locator": "decision", "start": 468, "own_end": 690, "end": 690},
+      {"level": 2, "title": "Consequences", "hierarchy": ["Signal relay on the pier", "Consequences"], "locator": "consequences", "start": 690, "own_end": 901, "end": 901},
+      {"level": 2, "title": "Rejected options", "hierarchy": ["Signal relay on the pier", "Rejected options"], "locator": "rejected-options", "start": 901, "own_end": 1070, "end": 1070}
+    ]},
+    {"doc_id": "decision.paper-tickets", "path": "handbook/decisions/adr-0015-paper-tickets.md", "bytes": 423, "sha256": "d15fc2d18aecfffcfc88f0ba6b7ec7098d8b837ce50f618b3b4f1f28a41dcd9d", "body_start": 106, "sections": [
+      {"level": 1, "title": "Paper tickets at the kiosk", "hierarchy": ["Paper tickets at the kiosk"], "locator": "paper-tickets-at-the-kiosk", "start": 107, "own_end": 192, "end": 423},
+      {"level": 2, "title": "Decision", "hierarchy": ["Paper tickets at the kiosk", "Decision"], "locator": "decision", "start": 192, "own_end": 334, "end": 334},
+      {"level": 2, "title": "Why it ended", "hierarchy": ["Paper tickets at the kiosk", "Why it ended"], "locator": "why-it-ended", "start": 334, "own_end": 423, "end": 423}
+    ]},
+    {"doc_id": "guide.bilety-i-ulgi", "path": "handbook/guides/bilety-i-ulgi.md", "bytes": 847, "sha256": "0fe42dc4a2a5805f76a5a488bf5a670a06e6564ff4c4b270ad17f6fde9a184db", "body_start": 68, "sections": [
+      {"level": 1, "title": "Bilety i ulgi", "hierarchy": ["Bilety i ulgi"], "locator": "bilety-i-ulgi", "start": 69, "own_end": 214, "end": 847},
+      {"level": 2, "title": "Ulgi", "hierarchy": ["Bilety i ulgi", "Ulgi"], "locator": "ulgi", "start": 214, "own_end": 511, "end": 511},
+      {"level": 2, "title": "Rowery i bagaż", "hierarchy": ["Bilety i ulgi", "Rowery i bagaż"], "locator": "rowery-i-bagaż", "start": 511, "own_end": 693, "end": 693},
+      {"level": 2, "title": "Zwroty", "hierarchy": ["Bilety i ulgi", "Zwroty"], "locator": "zwroty", "start": 693, "own_end": 847, "end": 847}
+    ]},
+    {"doc_id": "guide.error-codes", "path": "handbook/guides/error-codes.md", "bytes": 877, "sha256": "e6fdb43067cf5e9e0560b8f436c469aa2e8dc697fd419dbeba991af92a82e8c7", "body_start": 130, "sections": [
+      {"level": 1, "title": "Error codes on the bridge display", "hierarchy": ["Error codes on the bridge display"], "locator": "error-codes-on-the-bridge-display", "start": 131, "own_end": 306, "end": 877},
+      {"level": 2, "title": "E3307", "hierarchy": ["Error codes on the bridge display", "E3307"], "locator": "e3307", "start": 306, "own_end": 483, "end": 483},
+      {"level": 2, "title": "E4012", "hierarchy": ["Error codes on the bridge display", "E4012"], "locator": "e4012", "start": 483, "own_end": 715, "end": 715},
+      {"level": 2, "title": "Codes without an entry", "hierarchy": ["Error codes on the bridge display", "Codes without an entry"], "locator": "codes-without-an-entry", "start": 715, "own_end": 877, "end": 877}
+    ]},
+    {"doc_id": "handbook/guides/getting-started.md", "path": "handbook/guides/getting-started.md", "bytes": 717, "sha256": "2ac333ab33cce85aa15d21086804fd3183ec864bf28de567e0ddb2f1e6146de6", "body_start": 0, "sections": [
+      {"level": 1, "title": "Getting started at Kestrel Ferries", "hierarchy": ["Getting started at Kestrel Ferries"], "locator": "getting-started-at-kestrel-ferries", "start": 0, "own_end": 112, "end": 717},
+      {"level": 2, "title": "Day one", "hierarchy": ["Getting started at Kestrel Ferries", "Day one"], "locator": "day-one", "start": 112, "own_end": 254, "end": 342},
+      {"level": 3, "title": "What to bring", "hierarchy": ["Getting started at Kestrel Ferries", "Day one", "What to bring"], "locator": "what-to-bring", "start": 254, "own_end": 342, "end": 342},
+      {"level": 2, "title": "Day two", "hierarchy": ["Getting started at Kestrel Ferries", "Day two"], "locator": "day-two", "start": 342, "own_end": 475, "end": 567},
+      {"level": 3, "title": "What to bring", "hierarchy": ["Getting started at Kestrel Ferries", "Day two", "What to bring"], "locator": "what-to-bring-2", "start": 475, "own_end": 567, "end": 567},
+      {"level": 2, "title": "Questions", "hierarchy": ["Getting started at Kestrel Ferries", "Questions"], "locator": "questions", "start": 567, "own_end": 717, "end": 717}
+    ]},
+    {"doc_id": "handbook/guides/placeholder.md", "path": "handbook/guides/placeholder.md", "bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "body_start": 0, "sections": []},
+    {"doc_id": "runbook.oblodzenie-przystani", "path": "handbook/runbooks/oblodzenie-przystani.md", "bytes": 901, "sha256": "25b1657134ec8f0960f41cb21e9ffd650029bc4039e1a42ddf6629b67e8ffc60", "body_start": 89, "sections": [
+      {"level": 1, "title": "Oblodzenie przystani", "hierarchy": ["Oblodzenie przystani"], "locator": "oblodzenie-przystani", "start": 91, "own_end": 263, "end": 901},
+      {"level": 2, "title": "Przed świtem", "hierarchy": ["Oblodzenie przystani", "Przed świtem"], "locator": "przed-świtem", "start": 263, "own_end": 430, "end": 430},
+      {"level": 2, "title": "Odladzanie trapu", "hierarchy": ["Oblodzenie przystani", "Odladzanie trapu"], "locator": "odladzanie-trapu", "start": 430, "own_end": 678, "end": 678},
+      {"level": 2, "title": "Zamknięcie przystani", "hierarchy": ["Oblodzenie przystani", "Zamknięcie przystani"], "locator": "zamknięcie-przystani", "start": 678, "own_end": 901, "end": 901}
+    ]},
+    {"doc_id": "runbook.pump-replacement", "path": "handbook/runbooks/pump-replacement.md", "bytes": 1008, "sha256": "e3deb20d732f0925a8eff50a6cb7af06f62040c4786b6de7883be2930792c783", "body_start": 104, "sections": [
+      {"level": 1, "title": "Replace the bilge pump", "hierarchy": ["Replace the bilge pump"], "locator": "replace-the-bilge-pump", "start": 105, "own_end": 328, "end": 1008},
+      {"level": 2, "title": "Parts", "hierarchy": ["Replace the bilge pump", "Parts"], "locator": "parts", "start": 328, "own_end": 462, "end": 462},
+      {"level": 2, "title": "Steps", "hierarchy": ["Replace the bilge pump", "Steps"], "locator": "steps", "start": 462, "own_end": 475, "end": 894},
+      {"level": 3, "title": "Stop the water", "hierarchy": ["Replace the bilge pump", "Steps", "Stop the water"], "locator": "stop-the-water", "start": 475, "own_end": 594, "end": 594},
+      {"level": 3, "title": "Swap the unit", "hierarchy": ["Replace the bilge pump", "Steps", "Swap the unit"], "locator": "swap-the-unit", "start": 594, "own_end": 730, "end": 730},
+      {"level": 3, "title": "Test under load", "hierarchy": ["Replace the bilge pump", "Steps", "Test under load"], "locator": "test-under-load", "start": 730, "own_end": 894, "end": 894},
+      {"level": 2, "title": "After the work", "hierarchy": ["Replace the bilge pump", "After the work"], "locator": "after-the-work", "start": 894, "own_end": 1008, "end": 1008}
+    ]},
+    {"doc_id": "runbook.rozklad-awaryjny", "path": "handbook/runbooks/rozklad-awaryjny.md", "bytes": 1321, "sha256": "5e26fda1ad754ae03e6132f411f1b176ad7d80aff98dcd6928436094308fb184", "body_start": 103, "sections": [
+      {"level": 1, "title": "Rozkład awaryjny", "hierarchy": ["Rozkład awaryjny"], "locator": "rozkład-awaryjny", "start": 104, "own_end": 312, "end": 1321},
+      {"level": 2, "title": "Kiedy zmieniamy rozkład", "hierarchy": ["Rozkład awaryjny", "Kiedy zmieniamy rozkład"], "locator": "kiedy-zmieniamy-rozkład", "start": 312, "own_end": 603, "end": 603},
+      {"level": 2, "title": "Kolejność działań", "hierarchy": ["Rozkład awaryjny", "Kolejność działań"], "locator": "kolejność-działań", "start": 603, "own_end": 629, "end": 1128},
+      {"level": 3, "title": "Powiadomienie załogi", "hierarchy": ["Rozkład awaryjny", "Kolejność działań", "Powiadomienie załogi"], "locator": "powiadomienie-załogi", "start": 629, "own_end": 799, "end": 949},
+      {"level": 4, "title": "Brak odpowiedzi", "hierarchy": ["Rozkład awaryjny", "Kolejność działań", "Powiadomienie załogi", "Brak odpowiedzi"], "locator": "brak-odpowiedzi", "start": 799, "own_end": 949, "end": 949},
+      {"level": 3, "title": "Powiadomienie pasażerów", "hierarchy": ["Rozkład awaryjny", "Kolejność działań", "Powiadomienie pasażerów"], "locator": "powiadomienie-pasażerów", "start": 949, "own_end": 1128, "end": 1128},
+      {"level": 2, "title": "Powrót do zwykłego kursowania", "hierarchy": ["Rozkład awaryjny", "Powrót do zwykłego kursowania"], "locator": "powrót-do-zwykłego-kursowania", "start": 1128, "own_end": 1321, "end": 1321}
+    ]},
+    {"doc_id": "runbook.signal-relay-fault", "path": "handbook/runbooks/signal-relay-fault.md", "bytes": 1235, "sha256": "d156d11e8cbef0696e3f1c2709c93b8aff3dc44ffa50b1e19bcdbca3ad51e633", "body_start": 83, "sections": [
+      {"level": 1, "title": "Berth lights stay red", "hierarchy": ["Berth lights stay red"], "locator": "berth-lights-stay-red", "start": 84, "own_end": 353, "end": 1235},
+      {"level": 2, "title": "Check the link", "hierarchy": ["Berth lights stay red", "Check the link"], "locator": "check-the-link", "start": 353, "own_end": 623, "end": 623},
+      {"level": 2, "title": "Read the log", "hierarchy": ["Berth lights stay red", "Read the log"], "locator": "read-the-log", "start": 623, "own_end": 908, "end": 908},
+      {"level": 2, "title": "Restart the box", "hierarchy": ["Berth lights stay red", "Restart the box"], "locator": "restart-the-box", "start": 908, "own_end": 1235, "end": 1235}
+    ]},
+    {"doc_id": "service.departure-board", "path": "handbook/services/departure-board.md", "bytes": 391, "sha256": "5f429b68509f82a81b6ddf1c75fa20954ca6d14e89f91e450f61c85047193692", "body_start": 77, "sections": [
+      {"level": 1, "title": "New departure board", "hierarchy": ["New departure board"], "locator": "new-departure-board", "start": 78, "own_end": 190, "end": 391},
+      {"level": 2, "title": "Idea", "hierarchy": ["New departure board", "Idea"], "locator": "idea", "start": 190, "own_end": 311, "end": 311},
+      {"level": 2, "title": "Open questions", "hierarchy": ["New departure board", "Open questions"], "locator": "open-questions", "start": 311, "own_end": 391, "end": 391}
+    ]},
+    {"doc_id": "service.passenger-counter", "path": "handbook/services/passenger-counter.mdx", "bytes": 681, "sha256": "5ba8df01f6958bf9b67fcee3eaa5c6beec2092de09698783205ca514ca185f57", "body_start": 78, "sections": [
+      {"level": 1, "title": "Passenger counter", "hierarchy": ["Passenger counter"], "locator": "passenger-counter", "start": 79, "own_end": 336, "end": 681},
+      {"level": 2, "title": "Daily reset", "hierarchy": ["Passenger counter", "Daily reset"], "locator": "daily-reset", "start": 336, "own_end": 497, "end": 497},
+      {"level": 2, "title": "Wrong numbers", "hierarchy": ["Passenger counter", "Wrong numbers"], "locator": "wrong-numbers", "start": 497, "own_end": 681, "end": 681}
+    ]},
+    {"doc_id": "service.signal-relay", "path": "handbook/services/signal-relay.md", "bytes": 780, "sha256": "3be1398608fa06fe23d97930cf3ef645d82bd70181e6436b8962c07b7b058b95", "body_start": 102, "sections": [
+      {"level": 1, "title": "Relay box service", "hierarchy": ["Relay box service"], "locator": "relay-box-service", "start": 103, "own_end": 251, "end": 780},
+      {"level": 2, "title": "Settings in signal-relay.toml", "hierarchy": ["Relay box service", "Settings in signal-relay.toml"], "locator": "settings-in-signal-relay-toml", "start": 251, "own_end": 533, "end": 533},
+      {"level": 2, "title": "Monitoring", "hierarchy": ["Relay box service", "Monitoring"], "locator": "monitoring", "start": 533, "own_end": 658, "end": 658},
+      {"level": 2, "title": "Owners", "hierarchy": ["Relay box service", "Owners"], "locator": "owners", "start": 658, "own_end": 780, "end": 780}
+    ]},
+    {"doc_id": "service.ticket-gate", "path": "handbook/services/ticket-gate.md", "bytes": 748, "sha256": "c4701b601ba52d09f31bfc4e39b1a7d83cb5503acf240cb4bc214a0e31828ac1", "body_start": 97, "sections": [
+      {"level": 1, "title": "Ticket gate", "hierarchy": ["Ticket gate"], "locator": "ticket-gate", "start": 168, "own_end": 304, "end": 748},
+      {"level": 2, "title": "Release v2.14.0", "hierarchy": ["Ticket gate", "Release v2.14.0"], "locator": "release-v2-14-0", "start": 304, "own_end": 446, "end": 446},
+      {"level": 2, "title": "Release notes for older versions", "hierarchy": ["Ticket gate", "Release notes for older versions"], "locator": "release-notes-for-older-versions", "start": 446, "own_end": 623, "end": 623},
+      {"level": 2, "title": "Power cut", "hierarchy": ["Ticket gate", "Power cut"], "locator": "power-cut", "start": 623, "own_end": 748, "end": 748}
+    ]},
+    {"doc_id": "vault/guides/getting-started.md", "path": "vault/guides/getting-started.md", "bytes": 563, "sha256": "eba7f8dc2d6509505460fdcbff7dfc5ebc271c09e1e07bffdea91d5e12937aa7", "body_start": 0, "sections": [
+      {"level": 1, "title": "Getting started with the vault", "hierarchy": ["Getting started with the vault"], "locator": "getting-started-with-the-vault", "start": 0, "own_end": 142, "end": 563},
+      {"level": 2, "title": "Links between notes", "hierarchy": ["Getting started with the vault", "Links between notes"], "locator": "links-between-notes", "start": 142, "own_end": 330, "end": 330},
+      {"level": 2, "title": "Tags", "hierarchy": ["Getting started with the vault", "Tags"], "locator": "tags", "start": 330, "own_end": 407, "end": 407},
+      {"level": 2, "title": "Clean up", "hierarchy": ["Getting started with the vault", "Clean up"], "locator": "clean-up", "start": 407, "own_end": 563, "end": 563}
+    ]},
+    {"doc_id": "vault/notatki/przystan-polnocna.md", "path": "vault/notatki/przystan-polnocna.md", "bytes": 722, "sha256": "ad59a084bf7ce096842dc26c70c6f59768cecc02d7c586d4be9d2ffd4101edb2", "body_start": 39, "sections": [
+      {"level": 1, "title": "Przystań Północna", "hierarchy": ["Przystań Północna"], "locator": "przystań-północna", "start": 40, "own_end": 199, "end": 722},
+      {"level": 2, "title": "Dojazd", "hierarchy": ["Przystań Północna", "Dojazd"], "locator": "dojazd", "start": 199, "own_end": 370, "end": 370},
+      {"level": 2, "title": "Poczekalnia", "hierarchy": ["Przystań Północna", "Poczekalnia"], "locator": "poczekalnia", "start": 370, "own_end": 558, "end": 558},
+      {"level": 2, "title": "Powiązane notatki", "hierarchy": ["Przystań Północna", "Powiązane notatki"], "locator": "powiązane-notatki", "start": 558, "own_end": 722, "end": 722}
+    ]},
+    {"doc_id": "vault/notatki/rozmowa-z-kapitanem.md", "path": "vault/notatki/rozmowa-z-kapitanem.md", "bytes": 532, "sha256": "619d2075720f0cf9ba6965a05b2613e9294853d135659d909ed197562a9e1286", "body_start": 0, "sections": []},
+    {"doc_id": "vault/notes/harbour-words.txt", "path": "vault/notes/harbour-words.txt", "bytes": 446, "sha256": "438c3f0d2ae15d3688a082e8d9112b8dada2a612798b83e2572db4496aa40411", "body_start": 0, "sections": []},
+    {"doc_id": "note.key-cabinet", "path": "vault/notes/key-cabinet.md", "bytes": 223, "sha256": "501d6c964ae71b0a395dec5130f3828e37f7bbee2412fe4226c61a8ae6e657da", "body_start": 72, "sections": [
+      {"level": 1, "title": "Key cabinet", "hierarchy": ["Key cabinet"], "locator": "key-cabinet", "start": 73, "own_end": 223, "end": 223}
+    ]},
+    {"doc_id": "note.storm-lessons", "path": "vault/notes/storm-lessons.md", "bytes": 646, "sha256": "10765e06da9a51a95323ea776ff2cde162569916985425c1f394a460ec68747d", "body_start": 89, "sections": [
+      {"level": 1, "title": "Lessons from the October storm", "hierarchy": ["Lessons from the October storm"], "locator": "lessons-from-the-october-storm", "start": 90, "own_end": 228, "end": 646},
+      {"level": 2, "title": "What went well", "hierarchy": ["Lessons from the October storm", "What went well"], "locator": "what-went-well", "start": 228, "own_end": 339, "end": 433},
+      {"level": 4, "title": "Volunteers", "hierarchy": ["Lessons from the October storm", "What went well", "Volunteers"], "locator": "volunteers", "start": 339, "own_end": 433, "end": 433},
+      {"level": 2, "title": "What we change", "hierarchy": ["Lessons from the October storm", "What we change"], "locator": "what-we-change", "start": 433, "own_end": 646, "end": 646}
+    ]},
+    {"doc_id": "note.winter-fuel", "path": "vault/notes/winter-fuel.md", "bytes": 203, "sha256": "c425fdfb7d68c1f4138b160d987b96cf4195ccaa2eec8d361ca10089b9bb0a92", "body_start": 68, "sections": [
+      {"level": 1, "title": "Winter fuel", "hierarchy": ["Winter fuel"], "locator": "winter-fuel", "start": 69, "own_end": 203, "end": 203}
+    ]}
+  ],
+  "unreadable": [
+    {"path": "handbook/runbooks/lost-property.md", "bytes": 224, "sha256": "6535457dbae1ea35ac15a08cde3897552216f53147f47b09023432eab1a09d7e", "reason": "malformed front matter"},
+    {"path": "vault/notatki/stary-dziennik.md", "bytes": 95, "sha256": "b6f58e306d7ac982bf5b66f10be3b62828cbb14f6888d72477b4afdf10c6710c", "reason": "invalid UTF-8"}
+  ]
+}
