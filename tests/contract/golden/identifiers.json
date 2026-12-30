@@ -1,0 +1,11 @@
+[
+  {"identifier": "ADR-0007", "kind": "decision", "doc_id": "decision.signal-relay"},
+  {"identifier": "ADR-0015", "kind": "decision", "doc_id": null},
+  {"identifier": "ADR-0031", "kind": "decision", "doc_id": null},
+  {"identifier": "KF-PUMP-12", "kind": "equipment", "doc_id": "runbook.pump-replacement"},
+  {"identifier": "KF-GATE-03", "kind": "equipment", "doc_id": "service.ticket-gate"},
+  {"identifier": "E3307", "kind": "error", "doc_id": "guide.error-codes"},
+  {"identifier": "E4012", "kind": "error", "doc_id": "guide.error-codes"},
+  {"identifier": "v2.14.0", "kind": "version", "doc_id": "service.ticket-gate"},
+  {"identifier": "signal-relay.toml", "kind": "file", "doc_id": "service.signal-relay"}
+]
