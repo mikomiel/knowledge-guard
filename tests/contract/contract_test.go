@@ -70,6 +70,10 @@ type answer struct {
 func TestContract(t *testing.T) {
 	program := programUnderTest(t)
 	cases := slices.Concat(loadCases(t, "cases"), loadCases(t, "security"))
+	hidden := hiddenDocuments(t)
+	for i := range cases {
+		cases[i].Absent = slices.Concat(cases[i].Absent, hidden)
+	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), sessionLimit)
 	defer cancel()
@@ -88,41 +92,38 @@ func TestContract(t *testing.T) {
 	compared := 0
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
-			var got answer
-			var err error
 			if tc.CLI != nil {
-				got, err = program.callCLI(ctx, *tc.CLI)
-			} else {
-				got, err = client.call(ctx, *tc.MCP)
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := tc.check(got); err != nil {
-				t.Errorf("%v\nanswer: %s", err, bytes.Join(got.received, []byte("\n")))
-			}
-		})
-
-		if tc.MCP == nil || tc.MCP.Tool != searchTool {
-			continue
-		}
-		compared++
-		t.Run(tc.Name+"-equals-cli", func(t *testing.T) {
-			query, ok := tc.MCP.Arguments["query"].(string)
-			if !ok {
-				t.Fatal("the case has no query")
+				got, err := program.callCLI(ctx, *tc.CLI)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := tc.check(got); err != nil {
+					t.Error(err)
+				}
+				return
 			}
 			fromMCP, err := client.call(ctx, *tc.MCP)
 			if err != nil {
 				t.Fatal(err)
 			}
+			if tc.MCP.Tool != searchTool {
+				if err := tc.check(fromMCP); err != nil {
+					t.Error(err)
+				}
+				return
+			}
+			query, ok := tc.MCP.Arguments["query"].(string)
+			if !ok {
+				t.Fatal("the case has no query")
+			}
 			fromCLI, err := program.callCLI(ctx, cliCall{Args: []string{"search", "--json", query}, JSON: true})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := equalJSON(fromMCP.document, fromCLI.document); err != nil {
-				t.Errorf("compare MCP with the command line: %v", err)
+			if err := tc.checkBoth(fromMCP, fromCLI); err != nil {
+				t.Error(err)
 			}
+			compared++
 		})
 	}
 	if compared == 0 {
@@ -332,6 +333,34 @@ func loadCases(t *testing.T, directory string) []contractCase {
 	return cases
 }
 
+// hiddenDocuments returns the ids and paths that no answer may hold, whatever the query is.
+func hiddenDocuments(t *testing.T) []string {
+	t.Helper()
+	var documents []struct {
+		DocID   string `json:"doc_id"`
+		Path    string `json:"path"`
+		Visible bool   `json:"visible"`
+	}
+	if err := json.Unmarshal(readFile(t, "golden/visibility.json"), &documents); err != nil {
+		t.Fatal(err)
+	}
+	var hidden []string
+	for _, d := range documents {
+		if d.Visible {
+			continue
+		}
+		if d.DocID == "" || d.Path == "" {
+			t.Fatal("golden/visibility.json: a hidden document has no id or no path")
+		}
+		_, path, _ := strings.Cut(d.Path, "/") // An answer writes the source in another way.
+		hidden = append(hidden, d.DocID, path)
+	}
+	if len(hidden) == 0 {
+		t.Fatal("golden/visibility.json names no hidden document")
+	}
+	return hidden
+}
+
 func parseCase(data []byte, security bool) (contractCase, error) {
 	var tc contractCase
 	if err := json.Unmarshal(data, &tc, json.RejectUnknownMembers(true)); err != nil {
@@ -385,6 +414,24 @@ func (tc contractCase) check(got answer) error {
 			problems = append(problems, fmt.Errorf("the answer holds %q", text))
 		}
 	}
+	if err := errors.Join(problems...); err != nil {
+		return fmt.Errorf("%w\nanswer: %s", err, bytes.Join(got.received, []byte("\n")))
+	}
+	return nil
+}
+
+// checkBoth compares two answers to one query. Each must also be right on its own, because a leak can be outside the JSON.
+func (tc contractCase) checkBoth(fromMCP, fromCLI answer) error {
+	var problems []error
+	if err := tc.check(fromMCP); err != nil {
+		problems = append(problems, fmt.Errorf("MCP: %w", err))
+	}
+	if err := tc.check(fromCLI); err != nil {
+		problems = append(problems, fmt.Errorf("command line: %w", err))
+	}
+	if err := equalJSON(fromMCP.document, fromCLI.document); err != nil {
+		problems = append(problems, fmt.Errorf("compare MCP with the command line: %w", err))
+	}
 	return errors.Join(problems...)
 }
 
@@ -414,7 +461,7 @@ func checkCitations(document any) error {
 		citation, _ := value.(string)
 		_, target, _ := strings.Cut(citation, ":")
 		path, section, _ := strings.Cut(target, "#")
-		if !fs.ValidPath(path) {
+		if path == "." || !fs.ValidPath(path) {
 			return fmt.Errorf("%q: the path is not a clean relative path", citation)
 		}
 		if strings.ContainsFunc(section, func(r rune) bool {
@@ -537,7 +584,7 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 		{"source", "vault:a.md#"}, {"source", "vault:a.md#Pier"}, {"source", "vault:a.md#-pier"},
 		{"source", "vault:a.md#pier-"}, {"source", "vault:a.md#two words"}, {"source", "vault:a.md#a#b"},
 		{"source", "vault:a.md#Łódź"}, {"source", "vault:a.md#a\u2014b"}, {"source", "vault:a.md#a\u00a0b"},
-		{"source", "vault:../a.md"}, {"source", "vault:a/../b.md"},
+		{"source", "vault:."}, {"source", "vault:.#pier"}, {"source", "vault:../a.md"}, {"source", "vault:a/../b.md"},
 		{"hierarchy", nil},
 		{"display_text", 7}, {"display_text", ""}, {"display_text", strings.Repeat("ż", 401)},
 		{"score", -0.1}, {"score", nil},
@@ -600,6 +647,34 @@ func TestCheckRefusesUnexpectedAnswers(t *testing.T) {
 		tc := contractCase{Equals: map[jsontext.Pointer]any{"/results": []any{}}}
 		return tc.check(answer{document: []byte(`{"results": null}`)})
 	})
+}
+
+func TestCheckBoth(t *testing.T) {
+	t.Parallel()
+	const document = `{"query": "a", "results": []}`
+	tc := contractCase{Equals: map[jsontext.Pointer]any{"/query": "a"}, Absent: []string{"secret.md"}}
+	received := func(document string, texts ...string) answer {
+		got := answer{document: []byte(document), received: [][]byte{[]byte(document)}}
+		for _, text := range texts {
+			got.received = append(got.received, []byte(text))
+		}
+		return got
+	}
+	clean := received(document)
+	if err := tc.checkBoth(clean, clean); err != nil {
+		t.Errorf("checkBoth() = %v, want nil", err)
+	}
+	for _, tt := range []struct {
+		name             string
+		fromMCP, fromCLI answer
+	}{
+		{"text only in a message of the server", received(document, "secret.md"), clean},
+		{"text only on stderr", clean, received(document, "secret.md")},
+		{"both wrong in the same way", received(`{"query": "", "results": []}`), received(`{"query": "", "results": []}`)},
+		{"different answers", clean, received(`{"query": "a", "results": [1]}`)},
+	} {
+		refused(t, tt.name, func() error { return tc.checkBoth(tt.fromMCP, tt.fromCLI) })
+	}
 }
 
 func TestEqualJSON(t *testing.T) {

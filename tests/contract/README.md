@@ -12,7 +12,7 @@ This directory describes what a client can expect from a search, on the command 
 | [contract_test.go](contract_test.go) | The runner |
 | [stub](stub) | The test double and its recorded answers |
 
-`REFERENCE.md` in this directory is the place for the description of the corpus and the reference data. The documents belong to an invented ferry operator.
+[REFERENCE.md](REFERENCE.md) describes the corpus and the reference data. The documents belong to an invented ferry operator.
 
 ## Run it
 
@@ -35,7 +35,9 @@ The program must support these two forms:
 - `search --json QUERY` writes one search answer to stdout.
 - `mcp` serves MCP on stdin and stdout, with the tool `search_knowledge` and its input `{"query": string}`. It ends with exit code 0 when stdin closes.
 
-The runner starts the program in this directory. The environment holds only `PATH`, and `HOME` and `USERPROFILE` with the path of an empty directory. For each case that calls `search_knowledge`, the runner also asks the same query on the command line. Both answers must be equal JSON.
+The runner starts the program in this directory. The environment holds only `PATH`, and `HOME` and `USERPROFILE` with the path of an empty directory. For each case that calls `search_knowledge`, the runner also asks the same query on the command line. Each answer must pass the case, and both must be equal JSON.
+
+No answer may name a document that `golden/visibility.json` lists as hidden, whatever the query is.
 
 ## A case
 

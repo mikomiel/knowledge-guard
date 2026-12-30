@@ -2,6 +2,6 @@
   "name": "mcp-hidden-identifier",
   "mcp": { "tool": "search_knowledge", "arguments": { "query": "ADR-0031" } },
   "schema": "search",
-  "equals": { "/results": [] },
+  "equals": { "/query": "ADR-0031", "/results": [] },
   "absent": ["board.fare-review", "fare-review.md", "Fare review"]
 }
