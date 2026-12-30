@@ -15,9 +15,10 @@ The documents describe Kestrel Ferries, a ferry operator that does not exist. Al
 
 Rules of the data:
 
-- All offsets are byte offsets in the raw file, half-open. A byte order mark and the front matter count. `body_start` is the first byte after the front matter.
+- All offsets are byte offsets in the raw file, half-open. A byte order mark and the front matter count. `body_start` is the first byte after the front matter, or after the byte order mark when there is no front matter.
 - `start` is the first byte of the line with the heading text. `own_end` is the start of the next heading. `end` is the start of the next heading of the same or a higher level. When there is no such heading, the value is the end of the file.
 - Headings follow CommonMark. A heading in a quote or in a list does not count, and neither does a `#` line in a code block.
+- The locator of a heading without a letter or a digit, such as an empty heading, is `section`. A repeated locator gets the next free number: `section-2`, `section-3`.
 - `hierarchy` holds the title of the section itself as its last entry.
 - The reference configuration allows the status `active`, the sensitivity `public` and the source class `curated`. It allows no audience and requires no value. The program has no allowed values of its own, so a test must set these. A document is visible when it is readable, has no `audience`, and each of its other three values is absent or allowed.
 - The `doc_id` of an unreadable document is its source and path, because its front matter is not used.
