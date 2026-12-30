@@ -32,6 +32,8 @@ A relative path starts at the directory of the configuration file. A link in the
 
 After a change of `sources` or `policy`, run `index` again: a search refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start.
 
+The configuration file has no settings for [MCP over HTTP](http.md). Its address, token and origins come from flags and from the environment variable `KNOWLEDGE_GUARD_TOKEN`.
+
 ## Which files are documents
 
 - Files that end with `.md`, `.markdown`, `.mdx` or `.txt`, in upper or lower case, in the directory and everything below it. For a source without `git: true`, this includes a submodule or another checkout below the directory.
@@ -49,6 +51,6 @@ The path must be in a work tree, so a bare repository is refused. It can be a su
 
 | Code | Meaning |
 |---|---|
-| 0 | Success. `index` also ends with 0 when it skipped files. |
+| 0 | Success. `index` also ends with 0 when it skipped files, and `mcp` when a signal ends it. |
 | 1 | Failure. The standard error output has the reason. |
 | 2 | The command line is wrong. |

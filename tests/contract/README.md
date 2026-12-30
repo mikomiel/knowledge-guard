@@ -27,13 +27,16 @@ go test ./tests/contract -args -binary=./my-program
 
 A relative path starts at the root of the repository. An empty path is an error. Name only this package, because the tests of other packages do not know the flag.
 
-The program must support these three forms:
+The program must support these four forms:
 
 - `index` builds the index and ends with exit code 0.
 - `search --json QUERY` writes one search answer to stdout.
 - `mcp` serves MCP on stdin and stdout, with the tool `search_knowledge` and its input `{"query": string}`. It ends with exit code 0 when stdin closes.
+- `mcp --http 127.0.0.1:0` serves the same over streamable HTTP at the path `/mcp`, for callers with the token of the environment variable `KNOWLEDGE_GUARD_TOKEN`. It writes one line to stderr that ends with `address=` and the real address, such as `address=127.0.0.1:49152`. It ends with exit code 0 after an interrupt.
 
-The runner writes a `knowledge-guard.yaml` with the reference configuration of [REFERENCE.md](REFERENCE.md) into an empty temporary directory. There it runs `index` once and then all cases. [Configuration](../../docs/configuration.md) describes the file. The environment holds only `PATH`, and `HOME` and `USERPROFILE` with the path of an empty directory. For each case that calls `search_knowledge`, the runner also asks the same query on the command line. Each answer must pass the case, and both must be equal JSON.
+The runner writes a `knowledge-guard.yaml` with the reference configuration of [REFERENCE.md](REFERENCE.md) into an empty temporary directory. There it runs `index` once and then all cases. [Configuration](../../docs/configuration.md) describes the file. The environment holds only `PATH`, `HOME` and `USERPROFILE` with the path of an empty directory, and for HTTP the token. For each case that calls `search_knowledge`, the runner also asks the same query on the command line. Each answer must pass the case, and both must be equal JSON.
+
+The runner then runs all MCP cases a second time over HTTP, with a random token. It also sends requests with no token, a wrong token and two tokens, and each must get status 401. The token must not occur in the head or the body of any HTTP answer, on stdout or on stderr.
 
 The program reads `corpus/handbook` from the commit of `HEAD`. So the runner stops when this directory has a change that is not committed.
 

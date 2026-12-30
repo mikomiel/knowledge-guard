@@ -60,6 +60,8 @@ An MCP client starts the server itself. Many clients take an entry like this one
 }
 ```
 
+The server can also answer many clients over HTTP, with a token: see [MCP over HTTP](docs/http.md).
+
 The server has one tool, `search_knowledge`. The [search contract](tests/contract/README.md#a-search-answer) describes the answer.
 
 ## Contribute
