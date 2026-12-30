@@ -169,7 +169,7 @@ func fakeAnswer(mode string, rebuilt bool, query string) (map[string]any, error)
 		results = append(results, fakeResult(id, text))
 	}
 	// The reference corpus has documents that nobody can read.
-	incomplete := expected != nil || mode == "incomplete" && rebuilt
+	incomplete := expected != nil || mode == "incomplete" && rebuilt || mode == "incomplete probe" && query == "note.hidden"
 	return map[string]any{"query": query, "index_incomplete": incomplete, "results": results}, nil
 }
 

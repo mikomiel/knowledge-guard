@@ -12,7 +12,7 @@ Without any configuration, these documents are hidden:
 - a document with a status, a sensitivity or a source class
 - a document whose front matter cannot be read
 
-A document without any of these fields is visible.
+A document without any of these fields is visible. The front matter counts in every kind of document, also in a `.txt` file.
 
 ## Rules
 

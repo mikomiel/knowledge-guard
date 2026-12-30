@@ -112,6 +112,33 @@ func TestPrintReport(t *testing.T) {
 	}
 }
 
+// A text file can limit its audience in the same way as a Markdown file.
+func TestAudienceOfTextFile(t *testing.T) {
+	t.Parallel()
+	config := configuration(t)
+	for name, text := range map[string]string{
+		"board.txt": "---\naudience: [board]\n---\nThe zebra budget.\n",
+		"open.txt":  "The zebra menu.\n",
+	} {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(config), name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var report, answer, stderr strings.Builder
+	if code := run(t.Context(), []string{"--config", config, "index"}, &report, &stderr); code != 0 {
+		t.Fatalf("index: exit code %d, stderr %q", code, &stderr)
+	}
+	if !strings.HasPrefix(report.String(), "documents: 1\nsections: 1\nhidden (audience): 1\ntime: ") {
+		t.Errorf("report = %q", &report)
+	}
+	if code := run(t.Context(), []string{"--config", config, "search", "--json", "zebra"}, &answer, &stderr); code != 0 {
+		t.Fatalf("search: exit code %d, stderr %q", code, &stderr)
+	}
+	if got := answer.String(); !strings.Contains(got, "zebra menu") || strings.Contains(got, "budget") || strings.Contains(got, "board") {
+		t.Errorf("answer = %q", got)
+	}
+}
+
 // configuration has one source and no index file.
 func configuration(t *testing.T) string {
 	t.Helper()

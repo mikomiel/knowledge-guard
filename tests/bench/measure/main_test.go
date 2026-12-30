@@ -40,6 +40,7 @@ func TestRunWithFakes(t *testing.T) {
 		{"", nil, -1, map[string]string{recall: ok, exact: ok, readers: ok, hidden: ok}},
 		{"leaks", nil, 1, map[string]string{recall: ok, readers: ok, hidden: needsFix}},
 		{"changes", nil, 1, map[string]string{readers: needsFix, hidden: ok}},
+		{"incomplete probe", nil, 2, map[string]string{hidden: failed}},
 		{"incomplete", nil, 2, map[string]string{readers: needsFix, hidden: failed}},
 		{"leaks in the text", nil, 1, map[string]string{recall: ok, readers: ok, hidden: needsFix}},
 		{"leaks in an invalid answer", nil, 1, map[string]string{readers: needsFix, hidden: needsFix}},
@@ -153,6 +154,7 @@ func TestCheckCommitted(t *testing.T) {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), "git", args...)
 		cmd.Dir = contract
+		cmd.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %q: %v\n%s", args, err, output)
 		}
@@ -361,6 +363,9 @@ func TestParseAnswer(t *testing.T) {
 		"short commit":     object(func(_, r map[string]any) { r["source"] = "handbook@12ab:a.md" }),
 		"no commit":        object(func(_, r map[string]any) { r["source"] = "handbook:a.md" }),
 		"commit, no git":   object(func(_, r map[string]any) { r["source"] = "vault@" + commit + ":a.md" }),
+		"backslash":        object(func(_, r map[string]any) { r["source"] = `bench:a\b.md` }),
+		"upper section":    object(func(_, r map[string]any) { r["source"] = "bench:a.md#Part" }),
+		"space in section": object(func(_, r map[string]any) { r["source"] = "bench:a.md#a b" }),
 		"path goes up":     object(func(_, r map[string]any) { r["source"] = "bench:../a.md#part" }),
 		"unknown match":    object(func(_, r map[string]any) { r["match_type"] = "fuzzy" }),
 		"no lexical score": object(func(_, r map[string]any) { r["lexical_score"] = nil }),

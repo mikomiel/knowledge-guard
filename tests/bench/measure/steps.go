@@ -87,14 +87,19 @@ func (m *measurement) record(leaks []string) {
 	}
 }
 
-// ask sends a query of the generated corpus. An index that lost documents would
-// give good numbers, so an incomplete index fails, and so does a query without
-// a result that it must have.
-func (m *measurement) ask(ctx context.Context, s *server, q query) (answer, time.Duration, error) {
-	a, _, took, err := m.search(ctx, s, q.Query, m.hidden)
+// searchGenerated searches the generated corpus. An index that lost documents
+// would give good numbers, so an incomplete index fails.
+func (m *measurement) searchGenerated(ctx context.Context, s *server, text string) (answer, time.Duration, error) {
+	a, _, took, err := m.search(ctx, s, text, m.hidden)
 	if err == nil && a.incomplete {
-		err = fmt.Errorf("search %q: %w: index_incomplete is true", q.Query, errInvalid)
+		err = fmt.Errorf("search %q: %w: index_incomplete is true", text, errInvalid)
 	}
+	return a, took, err
+}
+
+// ask also fails for a query without a result that it must have.
+func (m *measurement) ask(ctx context.Context, s *server, q query) (answer, time.Duration, error) {
+	a, took, err := m.searchGenerated(ctx, s, q.Query)
 	if err == nil && len(a.results) == 0 && q.needsResult() {
 		err = fmt.Errorf("search %q (%s): %w: no result", q.Query, q.Kind, errInvalid)
 	}
@@ -341,7 +346,7 @@ func (m *measurement) probeHidden(ctx context.Context) error {
 		names = append(append(names, d.DocID), d.Aliases...)
 	}
 	for _, name := range names[:min(len(names), maxProbes)] {
-		if _, _, _, err := m.search(ctx, s, name, m.hidden); err != nil {
+		if _, _, err := m.searchGenerated(ctx, s, name); err != nil {
 			return err
 		}
 	}
@@ -355,7 +360,9 @@ func checkCommitted(ctx context.Context, contract string) error {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "status", "--porcelain", "--", "corpus/handbook")
 	cmd.Dir = contract
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	// Inside a hook, GIT_DIR and others name another repository.
+	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") }),
+		"GIT_OPTIONAL_LOCKS=0")
 	cmd.WaitDelay = time.Second
 	changed, err := cmd.CombinedOutput()
 	if err != nil {

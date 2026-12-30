@@ -18,7 +18,7 @@ var (
 
 // Document is the metadata and the outline of one file. A field that the front
 // matter does not have is empty. An audience, status, sensitivity or source
-// class that is present is never empty: ParseMarkdown refuses such a document.
+// class that is present is never empty: such a document is refused.
 type Document struct {
 	ID, Title                        string
 	Aliases, Audience                []string
@@ -46,11 +46,7 @@ func ParseMarkdown(raw []byte) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw = unifyLineEnds(raw)
-	if err := d.readFrontMatter(raw); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrFrontMatter, err)
-	}
-	d.Sections = sections(raw, d.BodyStart)
+	d.Sections = sections(unifyLineEnds(raw), d.BodyStart)
 	if d.Title == "" {
 		first := slices.IndexFunc(d.Sections, func(s Section) bool { return s.Level == 1 })
 		if first >= 0 {
@@ -60,12 +56,17 @@ func ParseMarkdown(raw []byte) (*Document, error) {
 	return d, nil
 }
 
-// ParseText reads a plain text document. It has no front matter and no sections.
+// ParseText reads a plain text document. It has no sections. Its front matter
+// counts like that of Markdown, because an audience in it must not be lost.
 func ParseText(raw []byte) (*Document, error) {
 	if !utf8.Valid(raw) {
 		return nil, fmt.Errorf("%w at byte %d", ErrEncoding, invalidAt(raw))
 	}
-	return &Document{BodyStart: len(raw) - len(bytes.TrimPrefix(raw, byteOrderMark))}, nil
+	d := &Document{BodyStart: len(raw) - len(bytes.TrimPrefix(raw, byteOrderMark))}
+	if err := d.readFrontMatter(unifyLineEnds(raw)); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrFrontMatter, err)
+	}
+	return d, nil
 }
 
 func invalidAt(raw []byte) int {

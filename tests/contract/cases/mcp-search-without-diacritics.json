@@ -1,10 +1,10 @@
 {
   "name": "mcp-search-without-diacritics",
-  "mcp": { "tool": "search_knowledge", "arguments": { "query": "rozklad awaryjny" } },
+  "mcp": { "tool": "search_knowledge", "arguments": { "query": "lopata powloke" } },
   "schema": "search",
   "equals": {
-    "/query": "rozklad awaryjny",
-    "/results/0/doc_id": "runbook.rozklad-awaryjny",
+    "/query": "lopata powloke",
+    "/results/0/doc_id": "runbook.oblodzenie-przystani",
     "/results/0/exact_id_match": false
   }
 }

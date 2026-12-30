@@ -189,8 +189,10 @@ func TestFrontMatterErrors(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got, err := doc.ParseMarkdown([]byte(tc.raw)); got != nil || !errors.Is(err, doc.ErrFrontMatter) {
-				t.Errorf("document %+v, error %v, want ErrFrontMatter", got, err)
+			for name, parse := range map[string]func([]byte) (*doc.Document, error){"Markdown": doc.ParseMarkdown, "text": doc.ParseText} {
+				if got, err := parse([]byte(tc.raw)); got != nil || !errors.Is(err, doc.ErrFrontMatter) {
+					t.Errorf("%s: document %+v, error %v, want ErrFrontMatter", name, got, err)
+				}
 			}
 		})
 	}
@@ -211,12 +213,17 @@ func TestEncoding(t *testing.T) {
 }
 
 func TestParseText(t *testing.T) {
-	got, err := doc.ParseText([]byte("\ufeff---\nid: a\n---\n# T\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := (doc.Document{BodyStart: 3}); !reflect.DeepEqual(*got, want) {
-		t.Errorf("got %+v, want %+v", *got, want)
+	for raw, want := range map[string]doc.Document{
+		"\ufeff# T\n": {BodyStart: 3},
+		"\ufeff---\nid: a\naudience: [board]\n---\n# T\n": {ID: "a", Audience: []string{"board"}, BodyStart: 35},
+	} {
+		got, err := doc.ParseText([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(*got, want) {
+			t.Errorf("got %+v, want %+v", *got, want)
+		}
 	}
 }
 

@@ -202,7 +202,9 @@ func (p program) indexCorpus(t *testing.T) {
 	// The program reads this source from the commit. With another text on the disk, a pass would
 	// belong to the old text, and "go test" would still show it after the commit.
 	git := exec.CommandContext(ctx, "git", "status", "--porcelain", "--", "corpus/handbook")
-	git.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	// Inside a hook, GIT_DIR and others name another repository.
+	git.Env = append(slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") }),
+		"GIT_OPTIONAL_LOCKS=0")
 	git.WaitDelay = time.Second
 	if changed, err := git.CombinedOutput(); err != nil {
 		t.Fatalf("git status of the corpus: %v\n%s", err, changed)

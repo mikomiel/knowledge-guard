@@ -43,7 +43,8 @@ type answer struct {
 var (
 	resultFields = []string{"confidence", "dense_score", "display_text", "doc_id", "exact_id_match",
 		"hierarchy", "lexical_score", "match_type", "score", "security_flags", "source"}
-	citation = regexp.MustCompile(`^([^:@#]+)(@[0-9a-f]{40})?:([^#]+)(?:#.+)?$`)
+	// The rules of tests/contract: its schema and checkCitations.
+	citation = regexp.MustCompile(`^([a-z0-9][a-z0-9_-]*)(@[0-9a-f]{40})?:([^#\\\x00-\x1f]+)(?:#([\p{L}\p{Nd}]+(?:-[\p{L}\p{Nd}]+)*))?$`)
 )
 
 func parseAnswer(query string, content any) (answer, error) {
@@ -102,7 +103,7 @@ func parseResult(fields map[string]jsontext.Value) (result, error) {
 	switch {
 	case r.DocID == "":
 		err = errors.New("doc_id is empty")
-	case source == nil || source[3] == "." || !fs.ValidPath(source[3]):
+	case source == nil || source[3] == "." || !fs.ValidPath(source[3]) || source[4] != strings.ToLower(source[4]):
 		err = fmt.Errorf("source %q is not a citation", r.Source)
 	// Of the sources in both corpora, only this one is read from Git.
 	case (source[1] == "handbook") != (source[2] != ""):
