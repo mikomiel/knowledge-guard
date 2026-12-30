@@ -1,0 +1,10 @@
+{
+  "name": "mcp-search-by-identifier",
+  "mcp": { "tool": "search_knowledge", "arguments": { "query": "ADR-0007" } },
+  "schema": "search",
+  "equals": {
+    "/query": "ADR-0007",
+    "/results/0/doc_id": "decision.signal-relay",
+    "/results/0/exact_id_match": true
+  }
+}

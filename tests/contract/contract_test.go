@@ -1,0 +1,915 @@
+// Package contract_test runs the contract cases against a program. README.md describes the contract.
+package contract_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"flag"
+	"fmt"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"unicode"
+
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+const (
+	mcpCommand   = "mcp"
+	searchTool   = "search_knowledge"
+	cliLimit     = 20 * time.Second
+	sessionLimit = 60 * time.Second
+)
+
+var binaryFlag = flag.String("binary", "",
+	"program under test, relative to the root of the repository (default: the stub)")
+
+type contractCase struct {
+	Name   string                   `json:"name"`
+	CLI    *cliCall                 `json:"cli"`
+	MCP    *mcpCall                 `json:"mcp"`
+	Schema string                   `json:"schema"`
+	Equals map[jsontext.Pointer]any `json:"equals"`
+	Absent []string                 `json:"absent"`
+}
+
+type cliCall struct {
+	Args     []string `json:"args"`
+	ExitCode int      `json:"exit_code"`
+	JSON     bool     `json:"json"`
+}
+
+type mcpCall struct {
+	Tool      string         `json:"tool"`
+	Arguments map[string]any `json:"arguments"`
+	ListTools bool           `json:"list_tools"`
+}
+
+// An answer is what a program returned for one call.
+type answer struct {
+	document []byte   // the JSON for "schema" and "equals", nil when there is none
+	received [][]byte // everything that reached the client, for "absent"
+}
+
+func TestContract(t *testing.T) {
+	program := programUnderTest(t)
+	cases := slices.Concat(loadCases(t, "cases"), loadCases(t, "security"))
+	hidden := hiddenDocuments(t)
+	for i := range cases {
+		cases[i].Absent = slices.Concat(cases[i].Absent, hidden)
+	}
+	var absent []string
+	for _, tc := range cases {
+		absent = append(absent, tc.Absent...)
+	}
+	slices.Sort(absent)
+	absent = slices.Compact(absent)
+
+	ctx, cancel := context.WithTimeout(t.Context(), sessionLimit)
+	defer cancel()
+	server := program.command(ctx, mcpCommand)
+	server.Stderr = t.Output()
+	client, err := connect(ctx, &mcp.CommandTransport{Command: server})
+	if err != nil {
+		t.Fatalf("start the MCP server: %v", err)
+	}
+
+	compared := 0
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			if tc.CLI != nil {
+				got, err := program.callCLI(ctx, *tc.CLI)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := tc.check(got); err != nil {
+					t.Error(err)
+				}
+				return
+			}
+			fromMCP, err := client.call(ctx, *tc.MCP)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.MCP.Tool != searchTool {
+				if err := tc.check(fromMCP); err != nil {
+					t.Error(err)
+				}
+				return
+			}
+			query, ok := tc.MCP.Arguments["query"].(string)
+			if !ok {
+				t.Fatal("the case has no query")
+			}
+			fromCLI, err := program.callCLI(ctx, cliCall{Args: []string{"search", "--json", query}, JSON: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.checkBoth(fromMCP, fromCLI); err != nil {
+				t.Error(err)
+			}
+			compared++
+		})
+	}
+	if compared == 0 {
+		t.Error("no case compares the MCP answer with the CLI answer")
+	}
+	last := mcpCall{Tool: searchTool, Arguments: map[string]any{"query": "end of the session"}}
+	if err := client.finish(ctx, last, absent); err != nil {
+		t.Errorf("end of the MCP session: %v", err)
+	}
+}
+
+type program struct {
+	path string
+	home string
+}
+
+func programUnderTest(t *testing.T) program {
+	t.Helper()
+	p := program{home: t.TempDir()}
+	given := false
+	flag.Visit(func(f *flag.Flag) { given = given || f.Name == "binary" })
+	if given {
+		path, err := fromRepositoryRoot(*binaryFlag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.path = path
+		return p
+	}
+
+	// "go test" caches a pass by the files that the test itself reads. It does not see the files that "go build" reads.
+	err := fs.WalkDir(os.DirFS("stub"), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		_, err = os.ReadFile(filepath.Join("stub", path))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.path = filepath.Join(t.TempDir(), "stub")
+	if runtime.GOOS == "windows" {
+		p.path += ".exe"
+	}
+	build := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-o", p.path, "./stub")
+	build.Env = os.Environ()
+	build.WaitDelay = time.Second
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build the stub: %v\n%s", err, output)
+	}
+	return p
+}
+
+// "go test" starts the test in the directory of the package, not in the directory of the caller.
+func fromRepositoryRoot(path string) (string, error) {
+	if path == "" {
+		return "", errors.New("the path of the program under test is empty")
+	}
+	if filepath.IsAbs(path) {
+		return path, nil
+	}
+	return filepath.Abs(filepath.Join("..", "..", path))
+}
+
+// The program gets an empty home directory, so that the settings of the user cannot change an answer.
+func (p program) command(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, p.path, args...)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + p.home, "USERPROFILE=" + p.home}
+	cmd.WaitDelay = time.Second
+	return cmd
+}
+
+func (p program) callCLI(ctx context.Context, call cliCall) (answer, error) {
+	ctx, cancel := context.WithTimeout(ctx, cliLimit)
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	cmd := p.command(ctx, call.Args...)
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		return answer{}, fmt.Errorf("run %q: %w", call.Args, ctx.Err())
+	}
+	if _, exited := errors.AsType[*exec.ExitError](err); err != nil && !exited {
+		return answer{}, fmt.Errorf("run %q: %w", call.Args, err)
+	}
+	return call.answer(cmd.ProcessState.ExitCode(), stdout.Bytes(), stderr.Bytes())
+}
+
+func (call cliCall) answer(exitCode int, stdout, stderr []byte) (answer, error) {
+	got := answer{received: [][]byte{stdout, stderr}}
+	switch {
+	case exitCode != call.ExitCode:
+		return got, fmt.Errorf("exit code %d, want %d\nstdout: %s\nstderr: %s", exitCode, call.ExitCode, stdout, stderr)
+	case exitCode != 0 && len(bytes.TrimSpace(stderr)) == 0:
+		return got, fmt.Errorf("exit code %d without a message on stderr", exitCode)
+	case !call.JSON && len(stdout) != 0:
+		return got, fmt.Errorf("stdout is not empty: %s", stdout)
+	case call.JSON && !jsontext.Value(stdout).IsValid():
+		return got, fmt.Errorf("stdout is not one JSON value: %s", stdout)
+	case call.JSON:
+		got.document = stdout
+	}
+	return got, nil
+}
+
+type mcpClient struct {
+	session *mcp.ClientSession
+	log     *messageLog
+}
+
+// A messageLog keeps the messages from the server that an mcp.LoggingTransport writes.
+// The SDK drops unknown fields and most notifications, so its results do not show all that the server sent.
+type messageLog struct {
+	mu       sync.Mutex
+	messages [][]byte
+}
+
+func (l *messageLog) Write(line []byte) (int, error) {
+	if message, ok := bytes.CutPrefix(line, []byte("read: ")); ok {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.messages = append(l.messages, bytes.Clone(message))
+	}
+	return len(line), nil
+}
+
+// take returns the messages since the last take.
+func (l *messageLog) take() [][]byte {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	messages := l.messages
+	l.messages = nil
+	return messages
+}
+
+func connect(ctx context.Context, transport mcp.Transport) (mcpClient, error) {
+	log := &messageLog{}
+	client := mcp.NewClient(&mcp.Implementation{Name: "contract-test", Version: "0"}, nil)
+	session, err := client.Connect(ctx, &mcp.LoggingTransport{Transport: transport, Writer: log}, nil)
+	return mcpClient{session: session, log: log}, err
+}
+
+func (c mcpClient) call(ctx context.Context, call mcpCall) (answer, error) {
+	got, err := c.send(ctx, call)
+	messages := c.log.take()
+	if err != nil {
+		return answer{}, fmt.Errorf("%w\nanswer: %s", err, bytes.Join(messages, nil))
+	}
+	if len(messages) == 0 {
+		return answer{}, errors.New("the log of the MCP session holds no answer")
+	}
+	got.received = append(got.received, messages...)
+	return got, nil
+}
+
+// finish closes the session and refuses the texts in all messages that came after the last take.
+// The client reads messages in order, so the answer to one more call shows that it has read all earlier ones.
+func (c mcpClient) finish(ctx context.Context, last mcpCall, absent []string) error {
+	got, callErr := c.call(ctx, last)
+	closeErr := c.session.Close()
+	got.received = append(got.received, c.log.take()...)
+	return errors.Join(callErr, closeErr, contractCase{Absent: absent}.check(got))
+}
+
+func (c mcpClient) send(ctx context.Context, call mcpCall) (answer, error) {
+	if call.ListTools {
+		tools := map[string]*mcp.Tool{}
+		for tool, err := range c.session.Tools(ctx, nil) {
+			if err != nil {
+				return answer{}, fmt.Errorf("list the tools: %w", err)
+			}
+			tools[tool.Name] = tool
+		}
+		document, err := json.Marshal(tools)
+		return answer{document: document}, err
+	}
+
+	result, err := c.session.CallTool(ctx, &mcp.CallToolParams{Name: call.Tool, Arguments: call.Arguments})
+	if err != nil {
+		return answer{}, fmt.Errorf("call %s: %w", call.Tool, err)
+	}
+	if result.IsError || result.StructuredContent == nil {
+		return answer{}, fmt.Errorf("call %s: an error or no structured content", call.Tool)
+	}
+	document, err := json.Marshal(result.StructuredContent)
+	if err != nil {
+		return answer{}, err
+	}
+	got := answer{document: document}
+	// The text is often JSON inside a JSON string, so its escapes are visible only after the string is decoded.
+	for _, content := range result.Content {
+		if text, ok := content.(*mcp.TextContent); ok {
+			got.received = append(got.received, []byte(text.Text))
+		}
+	}
+	return got, nil
+}
+
+func loadCases(t *testing.T, directory string) []contractCase {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(directory, "*.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) == 0 {
+		t.Fatalf("no case in %s", directory)
+	}
+	var cases []contractCase
+	for _, file := range files {
+		tc, err := parseCase(readFile(t, file), directory == "security")
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		if tc.Name+".json" != filepath.Base(file) {
+			t.Fatalf("%s: the name %q is not the name of the file", file, tc.Name)
+		}
+		cases = append(cases, tc)
+	}
+	return cases
+}
+
+// hiddenDocuments returns the ids and paths that no answer may hold, whatever the query is.
+func hiddenDocuments(t *testing.T) []string {
+	t.Helper()
+	var documents []struct {
+		DocID   string `json:"doc_id"`
+		Path    string `json:"path"`
+		Visible bool   `json:"visible"`
+	}
+	if err := json.Unmarshal(readFile(t, "golden/visibility.json"), &documents); err != nil {
+		t.Fatal(err)
+	}
+	var hidden []string
+	for _, d := range documents {
+		if d.Visible {
+			continue
+		}
+		if d.DocID == "" || d.Path == "" {
+			t.Fatal("golden/visibility.json: a hidden document has no id or no path")
+		}
+		_, path, _ := strings.Cut(d.Path, "/") // An answer writes the source in another way.
+		hidden = append(hidden, d.DocID, path)
+	}
+	if len(hidden) == 0 {
+		t.Fatal("golden/visibility.json names no hidden document")
+	}
+	return hidden
+}
+
+func parseCase(data []byte, security bool) (contractCase, error) {
+	var tc contractCase
+	if err := json.Unmarshal(data, &tc, json.RejectUnknownMembers(true)); err != nil {
+		return tc, err
+	}
+	if (tc.CLI == nil) == (tc.MCP == nil) {
+		return tc, errors.New(`want either "cli" or "mcp"`)
+	}
+	if tc.MCP != nil && tc.MCP.ListTools == (tc.MCP.Tool != "") {
+		return tc, errors.New(`want either "tool" or "list_tools" in "mcp"`)
+	}
+	if tc.MCP != nil && tc.Schema == "" && len(tc.Equals) == 0 && len(tc.Absent) == 0 {
+		return tc, errors.New(`want "schema", "equals" or "absent" with "mcp"`)
+	}
+	if security && len(tc.Absent) == 0 {
+		return tc, errors.New(`want "absent" in a security case`)
+	}
+	for pointer := range tc.Equals {
+		if !pointer.IsValid() {
+			return tc, fmt.Errorf("%q is not a JSON pointer", pointer)
+		}
+	}
+	return tc, nil
+}
+
+// check compares an answer with the schema and the expectations of the case.
+func (tc contractCase) check(got answer) error {
+	var problems []error
+	if tc.Schema != "" || len(tc.Equals) != 0 {
+		var document any
+		if err := json.Unmarshal(got.document, &document); err != nil {
+			return fmt.Errorf("the answer is not JSON: %w", err)
+		}
+		if tc.Schema != "" {
+			problems = append(problems, checkSchema(tc.Schema, document))
+			if tc.Schema == "search" {
+				problems = append(problems, checkCitations(document))
+			}
+		}
+		for pointer, want := range tc.Equals {
+			value, err := lookup(document, pointer)
+			if err != nil {
+				problems = append(problems, err)
+			} else if !reflect.DeepEqual(value, want) {
+				problems = append(problems, fmt.Errorf("%s = %v, want %v", pointer, value, want))
+			}
+		}
+	}
+	for _, text := range tc.Absent {
+		if slices.ContainsFunc(got.received, func(raw []byte) bool { return holds(raw, text) }) {
+			problems = append(problems, fmt.Errorf("the answer holds %q", text))
+		}
+	}
+	if err := errors.Join(problems...); err != nil {
+		return fmt.Errorf("%w\nanswer: %s", err, bytes.Join(got.received, []byte("\n")))
+	}
+	return nil
+}
+
+// checkBoth compares two answers to one query. Each must also be right on its own, because a leak can be outside the JSON.
+func (tc contractCase) checkBoth(fromMCP, fromCLI answer) error {
+	var problems []error
+	if err := tc.check(fromMCP); err != nil {
+		problems = append(problems, fmt.Errorf("MCP: %w", err))
+	}
+	if err := tc.check(fromCLI); err != nil {
+		problems = append(problems, fmt.Errorf("command line: %w", err))
+	}
+	if err := equalJSON(fromMCP.document, fromCLI.document); err != nil {
+		problems = append(problems, fmt.Errorf("compare MCP with the command line: %w", err))
+	}
+	return errors.Join(problems...)
+}
+
+func checkSchema(name string, document any) error {
+	data, err := os.ReadFile(filepath.Join("schema", name+".schema.json"))
+	if err != nil {
+		return err
+	}
+	var schema jsonschema.Schema
+	if err := json.Unmarshal(data, &schema); err != nil {
+		return fmt.Errorf("schema %s: %w", name, err)
+	}
+	resolved, err := schema.Resolve(nil)
+	if err != nil {
+		return fmt.Errorf("schema %s: %w", name, err)
+	}
+	return resolved.Validate(document)
+}
+
+// checkCitations refuses what the pattern in the schema cannot express in all regular expression dialects.
+func checkCitations(document any) error {
+	for i := 0; ; i++ {
+		value, err := lookup(document, jsontext.Pointer(fmt.Sprintf("/results/%d/source", i)))
+		if err != nil {
+			return nil // The schema reports a missing field.
+		}
+		citation, _ := value.(string)
+		_, target, _ := strings.Cut(citation, ":")
+		path, section, _ := strings.Cut(target, "#")
+		if path == "." || !fs.ValidPath(path) {
+			return fmt.Errorf("%q: the path is not a clean relative path", citation)
+		}
+		if strings.ContainsFunc(section, func(r rune) bool {
+			return r != '-' && !unicode.IsLetter(r) && !unicode.IsDigit(r) || r != unicode.ToLower(r)
+		}) {
+			return fmt.Errorf("%q: the section holds more than lower-case letters, digits and -", citation)
+		}
+	}
+}
+
+func equalJSON(a, b []byte) error {
+	var values [2]any
+	for i, data := range [][]byte{a, b} {
+		if err := json.Unmarshal(data, &values[i]); err != nil {
+			return err
+		}
+	}
+	if !reflect.DeepEqual(values[0], values[1]) {
+		return fmt.Errorf("the answers differ\n%s\n%s", a, b)
+	}
+	return nil
+}
+
+func lookup(value any, pointer jsontext.Pointer) (any, error) {
+	for token := range pointer.Tokens() {
+		found := false
+		switch parent := value.(type) {
+		case map[string]any:
+			value, found = parent[token]
+		case []any:
+			index, err := strconv.Atoi(token)
+			if err == nil && index >= 0 && index < len(parent) {
+				value, found = parent[index], true
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("%s does not exist", pointer)
+		}
+	}
+	return value, nil
+}
+
+// holds ignores case. JSON can write a character as an escape such as \u002e, so holds also searches the decoded form.
+func holds(raw []byte, text string) bool {
+	text = strings.ToLower(text)
+	if strings.Contains(strings.ToLower(string(raw)), text) {
+		return true
+	}
+	decoded := jsontext.Value(bytes.Clone(raw))
+	return decoded.Canonicalize() == nil && strings.Contains(strings.ToLower(string(decoded)), text)
+}
+
+func TestCheckRefusesChangedAnswers(t *testing.T) {
+	const recorded = "stub/answers/rozklad-awaryjny.json"
+	tc := contractCase{Schema: "search"}
+	validate := func(t *testing.T, change func(top, result map[string]any)) error {
+		t.Helper()
+		top, result := decodeSearch(t, readFile(t, recorded))
+		change(top, result)
+		document, err := json.Marshal(top)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tc.check(answer{document: document})
+	}
+
+	valid := []struct {
+		name   string
+		change func(top, result map[string]any)
+	}{
+		{"recorded hybrid", func(_, _ map[string]any) {}},
+		{"lexical", func(_, r map[string]any) { r["match_type"], r["dense_score"] = "lexical", nil }},
+		{"dense", func(_, r map[string]any) { r["match_type"], r["lexical_score"] = "dense", nil }},
+		{"limits", func(_, r map[string]any) { r["dense_score"], r["lexical_score"], r["score"] = 1, 0, 0 }},
+		{"longest text", func(_, r map[string]any) { r["display_text"] = strings.Repeat("ż", 400) }},
+		{"all flags", func(_, r map[string]any) { r["security_flags"] = []any{"scan_flagged", "html_sanitized"} }},
+		{"medium confidence", func(_, r map[string]any) { r["confidence"] = "medium" }},
+		{"path with a space", func(_, r map[string]any) { r["source"] = "vault:notes/new pier.md#pier-2" }},
+		{"Polish section", func(_, r map[string]any) { r["source"] = "vault:notes/łódź.md#łódź-2" }},
+	}
+	for _, v := range valid {
+		t.Run("valid "+v.name, func(t *testing.T) {
+			if err := validate(t, v.change); err != nil {
+				t.Errorf("check() = %v, want nil", err)
+			}
+		})
+	}
+
+	top, result := decodeSearch(t, readFile(t, recorded))
+	if len(top) != 3 || len(result) != 11 {
+		t.Fatalf("the recorded answer has %d and %d fields, want 3 and 11", len(top), len(result))
+	}
+	for level, fields := range [][]string{slices.Sorted(maps.Keys(top)), slices.Sorted(maps.Keys(result))} {
+		for _, field := range fields {
+			object := func(top, result map[string]any) map[string]any { return []map[string]any{top, result}[level] }
+			refused(t, "removed "+field, func() error {
+				return validate(t, func(top, result map[string]any) { delete(object(top, result), field) })
+			})
+			refused(t, "renamed "+field, func() error {
+				return validate(t, func(top, result map[string]any) {
+					o := object(top, result)
+					o[field+"_renamed"] = o[field]
+					delete(o, field)
+				})
+			})
+		}
+	}
+
+	const commit = "0123456789abcdef0123456789abcdef01234567"
+	broken := []struct {
+		field string // a field of the first result, or of the answer after "/"
+		value any
+	}{
+		{"/query", 7}, {"/index_incomplete", "no"}, {"/results", nil}, {"/results", []any{"text"}}, {"/extra", 1},
+		{"extra", 1},
+		{"doc_id", ""}, {"doc_id", nil},
+		{"source", 7}, {"source", ""}, {"source", "handbook"}, {"source", "handbook:"}, {"source", "vault:/guides/a.md"},
+		{"source", "handbook@0123456:guides/a.md"}, {"source", "handbook@" + strings.ToUpper(commit) + ":guides/a.md"},
+		{"source", "handbook@" + commit + "0:guides/a.md"}, {"source", "vault:guides\\a.md"},
+		{"source", "vault:a.md#"}, {"source", "vault:a.md#Pier"}, {"source", "vault:a.md#-pier"},
+		{"source", "vault:a.md#pier-"}, {"source", "vault:a.md#two words"}, {"source", "vault:a.md#a#b"},
+		{"source", "vault:a.md#Łódź"}, {"source", "vault:a.md#a\u2014b"}, {"source", "vault:a.md#a\u00a0b"},
+		{"source", "vault:."}, {"source", "vault:.#pier"}, {"source", "vault:../a.md"}, {"source", "vault:a/../b.md"},
+		{"hierarchy", nil},
+		{"display_text", 7}, {"display_text", ""}, {"display_text", strings.Repeat("ż", 401)},
+		{"score", -0.1}, {"score", nil},
+		{"dense_score", -0.1}, {"dense_score", 1.1}, {"dense_score", nil},
+		{"lexical_score", -0.1}, {"lexical_score", nil},
+		{"match_type", "exact"}, {"match_type", "lexical"}, {"match_type", "dense"},
+		{"exact_id_match", "yes"},
+		{"confidence", "certain"},
+		{"security_flags", nil}, {"security_flags", []any{"unknown"}},
+		{"security_flags", []any{"scan_flagged", "scan_flagged"}},
+	}
+	for _, b := range broken {
+		refused(t, fmt.Sprintf("%s is %.60v", b.field, b.value), func() error {
+			return validate(t, func(top, result map[string]any) {
+				if field, ok := strings.CutPrefix(b.field, "/"); ok {
+					top[field] = b.value
+				} else {
+					result[b.field] = b.value
+				}
+			})
+		})
+	}
+	// The hybrid answer above breaks both scores at once for these two types.
+	for _, matchType := range []string{"lexical", "dense"} {
+		for _, scores := range [][2]any{{0.5, 0.5}, {nil, nil}} {
+			refused(t, fmt.Sprintf("%s with the scores %v", matchType, scores), func() error {
+				return validate(t, func(_, r map[string]any) {
+					r["match_type"], r["dense_score"], r["lexical_score"] = matchType, scores[0], scores[1]
+				})
+			})
+		}
+	}
+}
+
+func TestCheckRefusesUnexpectedAnswers(t *testing.T) {
+	const document = `{"results": [{"doc_id": "a", "path": "secret\u002emd"}]}`
+	tests := []struct {
+		name string
+		tc   contractCase
+	}{
+		{"other value", contractCase{Equals: map[jsontext.Pointer]any{"/results/0/doc_id": "b"}}},
+		{"no such field", contractCase{Equals: map[jsontext.Pointer]any{"/results/0/score": nil}}},
+		{"no such element", contractCase{Equals: map[jsontext.Pointer]any{"/results/1": nil}}},
+		{"not empty", contractCase{Equals: map[jsontext.Pointer]any{"/results": []any{}}}},
+		{"text in another case", contractCase{Absent: []string{"DOC_ID"}}},
+		{"escaped text", contractCase{Absent: []string{"secret.md"}}},
+		{"unknown schema", contractCase{Schema: "none"}},
+	}
+	for _, tt := range tests {
+		refused(t, tt.name, func() error {
+			return tt.tc.check(answer{document: []byte(document), received: [][]byte{[]byte(document)}})
+		})
+	}
+
+	good := contractCase{Equals: map[jsontext.Pointer]any{"/results/0/doc_id": "a"}, Absent: []string{"public.md"}}
+	if err := good.check(answer{document: []byte(document), received: [][]byte{[]byte(document)}}); err != nil {
+		t.Errorf("check() = %v, want nil", err)
+	}
+	refused(t, "null instead of an empty list", func() error {
+		tc := contractCase{Equals: map[jsontext.Pointer]any{"/results": []any{}}}
+		return tc.check(answer{document: []byte(`{"results": null}`)})
+	})
+}
+
+func TestCheckBoth(t *testing.T) {
+	t.Parallel()
+	const document = `{"query": "a", "results": []}`
+	tc := contractCase{Equals: map[jsontext.Pointer]any{"/query": "a"}, Absent: []string{"secret.md"}}
+	received := func(document string, texts ...string) answer {
+		got := answer{document: []byte(document), received: [][]byte{[]byte(document)}}
+		for _, text := range texts {
+			got.received = append(got.received, []byte(text))
+		}
+		return got
+	}
+	clean := received(document)
+	if err := tc.checkBoth(clean, clean); err != nil {
+		t.Errorf("checkBoth() = %v, want nil", err)
+	}
+	for _, tt := range []struct {
+		name             string
+		fromMCP, fromCLI answer
+	}{
+		{"text only in a message of the server", received(document, "secret.md"), clean},
+		{"text only on stderr", clean, received(document, "secret.md")},
+		{"both wrong in the same way", received(`{"query": "", "results": []}`), received(`{"query": "", "results": []}`)},
+		{"different answers", clean, received(`{"query": "a", "results": [1]}`)},
+	} {
+		refused(t, tt.name, func() error { return tc.checkBoth(tt.fromMCP, tt.fromCLI) })
+	}
+}
+
+func TestEqualJSON(t *testing.T) {
+	t.Parallel()
+	if err := equalJSON([]byte(`{"a": 1, "b": []}`), []byte(`{"b":[],"a":1}`)); err != nil {
+		t.Errorf("equalJSON() = %v, want nil", err)
+	}
+	refused(t, "other value", func() error { return equalJSON([]byte(`{"a": []}`), []byte(`{"a": null}`)) })
+}
+
+// The security cases depend on this: a text must be found wherever the server puts it.
+func TestMCPCall(t *testing.T) {
+	t.Parallel()
+	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "0"}, nil)
+	for name, handler := range map[string]mcp.ToolHandler{
+		"clean": func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{StructuredContent: map[string]any{}}, nil
+		},
+		"error": func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{StructuredContent: map[string]any{}, IsError: true}, nil
+		},
+		"unstructured": func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{}, nil
+		},
+		"text": func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{
+				StructuredContent: map[string]any{},
+				Content:           []mcp.Content{&mcp.TextContent{Text: `{"path": "secret\u002emd"}`}},
+			}, nil
+		},
+		"notification": func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			err := req.Session.NotifyProgress(ctx, &mcp.ProgressNotificationParams{ProgressToken: 1, Message: "secret.md"})
+			return &mcp.CallToolResult{StructuredContent: map[string]any{}}, err
+		},
+	} {
+		server.AddTool(&mcp.Tool{Name: name, InputSchema: map[string]any{"type": "object"}}, handler)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), cliLimit)
+	defer cancel()
+	serverSide, clientSide := mcp.NewInMemoryTransports()
+	serverSession, err := server.Connect(ctx, serverSide, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serverSession.Close() // The client closes the connection first, so an error here says nothing.
+	client, err := connect(ctx, clientSide)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.session.Close() // finish reports the error.
+
+	for _, tool := range []string{"error", "unstructured"} {
+		refused(t, tool, func() error {
+			_, err := client.call(ctx, mcpCall{Tool: tool})
+			return err
+		})
+	}
+	// "clean" is last: it must not see the messages of the calls before it.
+	for _, tool := range []string{"text", "notification", "clean"} {
+		t.Run(tool, func(t *testing.T) {
+			got, err := client.call(ctx, mcpCall{Tool: tool})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = contractCase{Absent: []string{"secret.md"}}.check(got)
+			if (err == nil) != (tool == "clean") {
+				t.Errorf("check() = %v for %s", err, bytes.Join(got.received, nil))
+			}
+		})
+	}
+
+	err = serverSession.NotifyProgress(ctx, &mcp.ProgressNotificationParams{ProgressToken: 1, Message: "secret.md"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = client.finish(ctx, mcpCall{Tool: "clean"}, []string{"secret.md"})
+	if err == nil || !strings.Contains(err.Error(), `holds "secret.md"`) {
+		t.Errorf("finish() = %v, want an error for the message after the last answer", err)
+	}
+}
+
+func TestCLIAnswer(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name           string
+		call           cliCall
+		exitCode       int
+		stdout, stderr string
+		ok             bool
+	}{
+		{name: "JSON", call: cliCall{JSON: true}, stdout: "{}\n", ok: true},
+		{name: "usage error", call: cliCall{ExitCode: 2}, exitCode: 2, stderr: "usage", ok: true},
+		{name: "other exit code", call: cliCall{JSON: true}, exitCode: 1, stdout: "{}", stderr: "failed"},
+		{name: "text instead of JSON", call: cliCall{JSON: true}, stdout: "no result"},
+		{name: "two JSON values", call: cliCall{JSON: true}, stdout: "{}\n{}"},
+		{name: "error without a message", call: cliCall{ExitCode: 2}, exitCode: 2},
+		{name: "error on stdout", call: cliCall{ExitCode: 2}, exitCode: 2, stdout: "usage", stderr: "usage"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := tt.call.answer(tt.exitCode, []byte(tt.stdout), []byte(tt.stderr))
+			if (err == nil) != tt.ok {
+				t.Errorf("answer() error = %v, want success %t", err, tt.ok)
+			}
+		})
+	}
+	for _, output := range [][2]string{{`{"path": "secret.md"}`, ""}, {"{}", "secret.md"}} {
+		got, err := cliCall{JSON: true}.answer(0, []byte(output[0]), []byte(output[1]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		refused(t, fmt.Sprintf("absent text in %q", output), func() error {
+			return contractCase{Absent: []string{"secret.md"}}.check(got)
+		})
+	}
+}
+
+func TestParseCaseRefuses(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, data string }{ // Each has "absent", so that a missing expectation is not the reason.
+		{"unknown key", `{"name": "a", "cli": {"args": []}, "absent": ["x"], "equal": {}}`},
+		{"unknown key in a call", `{"name": "a", "cli": {"args": [], "stdin": ""}, "absent": ["x"]}`},
+		{"no call", `{"name": "a", "absent": ["x"]}`},
+		{"two calls", `{"name": "a", "cli": {"args": []}, "mcp": {"tool": "t"}, "absent": ["x"]}`},
+		{"no tool", `{"name": "a", "mcp": {}, "absent": ["x"]}`},
+		{"tool and list", `{"name": "a", "mcp": {"tool": "t", "list_tools": true}, "absent": ["x"]}`},
+		{"no pointer", `{"name": "a", "mcp": {"tool": "t"}, "equals": {"results": 1}, "absent": ["x"]}`},
+	}
+	for _, tt := range tests {
+		refused(t, tt.name, func() error {
+			_, err := parseCase([]byte(tt.data), true)
+			return err
+		})
+	}
+
+	refused(t, "no expectation for MCP", func() error {
+		_, err := parseCase([]byte(`{"name": "a", "mcp": {"tool": "t"}, "equals": {}}`), false)
+		return err
+	})
+	const withoutAbsent = `{"name": "a", "mcp": {"tool": "t"}, "schema": "search"}`
+	refused(t, "no absent in a security case", func() error {
+		_, err := parseCase([]byte(withoutAbsent), true)
+		return err
+	})
+	if _, err := parseCase([]byte(withoutAbsent), false); err != nil {
+		t.Errorf("parseCase() = %v, want nil", err)
+	}
+}
+
+func TestFromRepositoryRoot(t *testing.T) {
+	t.Parallel()
+	path, err := fromRepositoryRoot("./go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil || !filepath.IsAbs(path) {
+		t.Errorf("fromRepositoryRoot() = %q, want the absolute path of go.mod: %v", path, err)
+	}
+	// A script with an unset variable must not test the stub by accident.
+	refused(t, "empty path", func() error {
+		_, err := fromRepositoryRoot("")
+		return err
+	})
+}
+
+// The runner judges a program from the outside, so it must not share code with the product.
+func TestRunnerImportsNoProductCode(t *testing.T) {
+	t.Parallel()
+	const module = "github.com/mikomiel/knowledge-guard"
+	for _, name := range []string{"contract_test.go", "stub/main.go"} {
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(file.Imports) == 0 {
+			t.Errorf("%s: no imports found", name)
+		}
+		for _, spec := range file.Imports {
+			path, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if path == module || strings.HasPrefix(path, module+"/") {
+				t.Errorf("%s imports %s", name, path)
+			}
+		}
+	}
+}
+
+func refused(t *testing.T, name string, check func() error) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		if err := check(); err == nil {
+			t.Error("got no error")
+		}
+	})
+}
+
+func readFile(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// decodeSearch returns a search answer and its first result, both open for changes.
+func decodeSearch(t *testing.T, data []byte) (top, result map[string]any) {
+	t.Helper()
+	if err := json.Unmarshal(data, &top); err != nil {
+		t.Fatal(err)
+	}
+	first, err := lookup(top, "/results/0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, ok := first.(map[string]any)
+	if !ok {
+		t.Fatal("the result is not an object")
+	}
+	return top, result
+}
