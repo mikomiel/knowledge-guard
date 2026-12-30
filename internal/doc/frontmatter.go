@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -51,16 +52,44 @@ func damagedOpening(text []byte) bool {
 	if !onlyDashes && !strings.HasPrefix(line, "---") && !strings.HasPrefix(line, "+++") {
 		return false
 	}
+	header := rest
 	for len(rest) > 0 {
+		end := len(header) - len(rest)
 		line, rest = cutLine(rest)
 		if clean := withoutInvisible(line); clean == "---" || clean == "..." || clean == "+++" {
-			return false
-		}
-		if end := strings.IndexAny(line, ":="); end >= 0 && policyField(strings.Trim(line[:end], " \t\"'")) != "" {
-			return true
+			header = header[:end]
+			break
 		}
 	}
-	return false
+	return namesPolicyField(header)
+}
+
+// namesPolicyField reports a policy field in the lines after a damaged opening
+// line. They may be no YAML at all, so it also looks at the text before each
+// colon or equals sign.
+func namesPolicyField(header []byte) bool {
+	var documents []yaml.Node
+	if len(header) <= maxFrontMatter && yaml.Load(header, &documents, yaml.WithAllDocuments()) == nil {
+		for i := range documents {
+			n := &documents[i]
+			if n.Kind == yaml.DocumentNode {
+				n = n.Content[0]
+			}
+			if n.Kind != yaml.MappingNode {
+				continue
+			}
+			for i := 0; i < len(n.Content); i += 2 {
+				if policyField(target(n.Content[i]).Value) != "" {
+					return true
+				}
+			}
+		}
+	}
+	parts := strings.FieldsFunc(string(header), func(r rune) bool { return strings.ContainsRune("\n{,", r) })
+	return slices.ContainsFunc(parts, func(part string) bool {
+		end := strings.IndexAny(part, ":=")
+		return end >= 0 && policyField(strings.Trim(part[:end], " \t\"'")) != ""
+	})
 }
 
 // policyField returns the policy field that key names when case and invisible

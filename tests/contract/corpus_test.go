@@ -149,7 +149,7 @@ func TestGoldenFilesAreUnchanged(t *testing.T) {
 // headingAt reads the heading at the start of text. It knows only the markup
 // that the headings of the corpus use. The level is 0 when there is no heading.
 func headingAt(text []byte) (level int, title string) {
-	line, rest, _ := strings.Cut(string(text), "\n")
+	line, rest, _ := strings.Cut(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(string(text)), "\n")
 	line = strings.TrimSpace(strings.ReplaceAll(strings.TrimPrefix(line, "\ufeff"), "`", ""))
 	title = strings.TrimLeft(line, "#")
 	if level = len(line) - len(title); level > 0 {

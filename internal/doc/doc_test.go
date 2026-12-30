@@ -115,6 +115,7 @@ func TestFrontMatter(t *testing.T) {
 		{"comments", "---\n# a\n  # b\n---", "", doc.Document{}},
 		{"not at the first line", "", "\nx\n\n---\nid: a\n---\n", doc.Document{}},
 		{"longer line", "", "----\nx\n", doc.Document{}},
+		{"longer line above a list", "", "----\n\nNote: x\n\n---\n\nStatus: open\n", doc.Document{}},
 		{"byte order mark only", "\ufeff", "x", doc.Document{}},
 		{"empty file", "", "", doc.Document{}},
 	}
@@ -144,6 +145,10 @@ func TestFrontMatterErrors(t *testing.T) {
 		{"comment in the opening line", "--- # metadata\naudience: [board]\n---\n# Fare review\n"},
 		{"four dashes in the opening line", "----\naudience: crew\n---\n"},
 		{"one long dash as the opening line", "\u2014\n\nx: 1\n\"Audience\" : crew\n---\n"},
+		{"flow mapping", "--- # metadata\n{audience: [board]}\n---\n# Fare review\n"},
+		{"flow mapping with other fields", "----\n{title: Fare review,\n \"sensitivity\": secret}\n---\n"},
+		{"explicit key", "----\n? audience\n: crew\n---\n"},
+		{"policy field in a header that is not YAML", "----\ntitle: a: b\nstatus: draft\n---\n"},
 		{"language in the opening line", "---yaml\nstatus: draft\n---\n"},
 		{"TOML front matter", "+++\naudience = [\"crew\"]\n+++\n"},
 		{"grapheme joiner in the opening line", "--\u034f-\naudience: crew\n---\n"},
