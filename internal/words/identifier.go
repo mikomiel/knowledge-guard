@@ -2,6 +2,7 @@ package words
 
 import (
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -10,6 +11,8 @@ const (
 	maxParts = 64
 	// maxRun is the number of words that an alias inside a question can have.
 	maxRun = 4
+	// maxTrim is the number of closing characters that can be cut one by one.
+	maxTrim = 3
 
 	opening = "\"'`([{<„“”‚‘’«»"
 	closing = "\"'`)]}>„“”‚‘’«»,.;:?!…"
@@ -23,8 +26,9 @@ func Identifier(s string) string {
 }
 
 // Candidates returns the parts of query that can be an identifier, in the form
-// of Identifier: the whole query, and each run of one to four words without the
-// punctuation around it.
+// of Identifier: the whole query, and each run of one to four words. A run comes
+// with, without and with a part of the punctuation around it, because the
+// punctuation can belong to the identifier: "is it printf()?".
 func Candidates(query string) []string {
 	whole := Identifier(query)
 	if whole == "" {
@@ -32,11 +36,21 @@ func Candidates(query string) []string {
 	}
 	found := []string{whole}
 	seen := map[string]bool{"": true, whole: true}
-	add := func(s string) {
-		s = strings.TrimSpace(strings.TrimRight(strings.TrimLeft(s, opening), closing))
-		if !seen[s] {
+	keep := func(s string) {
+		if s = strings.TrimSpace(s); !seen[s] {
 			seen[s] = true
 			found = append(found, s)
+		}
+	}
+	add := func(run string) {
+		for _, s := range []string{strings.TrimLeft(run, opening), run} {
+			short := strings.TrimRight(s, closing)
+			keep(short)
+			for n := 0; n <= maxTrim && len(s) > len(short); n++ {
+				keep(s)
+				_, size := utf8.DecodeLastRuneInString(s)
+				s = s[:len(s)-size]
+			}
 		}
 	}
 	add(whole)

@@ -205,12 +205,10 @@ func TestCandidates(t *testing.T) {
 		want  []string
 	}{
 		{"", nil},
-		{" ?! ", []string{"?!"}},
+		{" ?! ", []string{"?!", "?"}},
 		{"ADR-0007", []string{"adr-0007"}},
 		{"E4012 e4012", []string{"e4012 e4012", "e4012"}},
-		{"What is `KF-PUMP-12`?", []string{
-			"what is `kf-pump-12`?", "what is `kf-pump-12", "what", "what is", "is", "is `kf-pump-12", "kf-pump-12",
-		}},
+		{"is E4012?", []string{"is e4012?", "is e4012", "is", "e4012", "e4012?"}},
 	} {
 		if got := words.Candidates(c.query); !slices.Equal(got, c.want) {
 			t.Errorf("Candidates(%q) = %q, want %q", c.query, got, c.want)
@@ -220,6 +218,12 @@ func TestCandidates(t *testing.T) {
 		"Kiedy działa „Plan sztormowy”, a kiedy nie?": "plan sztormowy",
 		"open (handbook/guides/start.md).":            "handbook/guides/start.md",
 		"see v2.1, please":                            "v2.1",
+		"What is `KF-PUMP-12`?":                       "kf-pump-12",
+		"How does printf() work?":                     "printf()",
+		"Is it `printf()`?":                           "printf()",
+		"why does [WARN] stop it":                     "[warn]",
+		"since v2.1.":                                 "v2.1.",
+		"the menu (Tools [Beta]).":                    "tools [beta]",
 		"where is the dr. no berth plan?":             "dr. no berth plan",
 	} {
 		if got := words.Candidates(query); !slices.Contains(got, want) {
@@ -235,6 +239,10 @@ func TestCandidates(t *testing.T) {
 	}
 	if got := len(words.Candidates(strings.Repeat("a b c d e f g ", 10_000))); got > 300 {
 		t.Errorf("a long query gives %d candidates", got)
+	}
+	hostile := strings.Repeat("(((a))) ((b.,. ", 10_000) + strings.Repeat("?", 100_000)
+	if got := len(words.Candidates(hostile)); got > 3000 {
+		t.Errorf("a query with much punctuation gives %d candidates", got)
 	}
 }
 
