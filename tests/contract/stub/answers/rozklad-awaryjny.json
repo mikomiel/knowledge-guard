@@ -1,0 +1,32 @@
+{
+  "query": "rozkład awaryjny",
+  "index_incomplete": false,
+  "results": [
+    {
+      "doc_id": "runbook.rozklad-awaryjny",
+      "source": "handbook@0123456789abcdef0123456789abcdef01234567:runbooks/rozklad-awaryjny.md#włączenie-rozkładu",
+      "hierarchy": "Rozkład awaryjny > Włączenie rozkładu",
+      "display_text": "Dyżurny włącza rozkład awaryjny, gdy wiatr zatrzyma więcej niż jeden prom.",
+      "score": 1.62,
+      "dense_score": 0.81,
+      "lexical_score": 7.4,
+      "match_type": "hybrid",
+      "exact_id_match": false,
+      "confidence": "high",
+      "security_flags": []
+    },
+    {
+      "doc_id": "vault/guides/getting-started.md",
+      "source": "vault:guides/getting-started.md",
+      "hierarchy": "",
+      "display_text": "Start with the timetable of the day.",
+      "score": 0.4,
+      "dense_score": 0.4,
+      "lexical_score": null,
+      "match_type": "dense",
+      "exact_id_match": false,
+      "confidence": "low",
+      "security_flags": ["html_sanitized"]
+    }
+  ]
+}

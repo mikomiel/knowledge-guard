@@ -1,0 +1,4 @@
+{
+  "name": "cli-usage-error",
+  "cli": { "args": ["search", "--json"], "exit_code": 2, "json": false }
+}

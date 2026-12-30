@@ -1,0 +1,7 @@
+{
+  "name": "cli-hidden-identifier",
+  "cli": { "args": ["search", "--json", "ADR-0031"], "exit_code": 0, "json": true },
+  "schema": "search",
+  "equals": { "/results": [] },
+  "absent": ["board.fare-review", "fare-review.md", "Fare review"]
+}
