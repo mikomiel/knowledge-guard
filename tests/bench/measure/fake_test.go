@@ -17,11 +17,14 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/mikomiel/knowledge-guard/internal/stall"
 )
 
 // The test binary is also the program under test: with FAKE_MODE it behaves
 // like knowledge-guard. FAKE_CONTRACT is the directory of the reference data.
 func TestMain(m *testing.M) {
+	stall.Limit()
 	if mode, isFake := os.LookupEnv("FAKE_MODE"); isFake {
 		if err := fake(mode, os.Args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "fake:", err)

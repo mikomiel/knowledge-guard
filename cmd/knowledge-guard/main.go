@@ -27,6 +27,7 @@ import (
 	"github.com/mikomiel/knowledge-guard/internal/search"
 	"github.com/mikomiel/knowledge-guard/internal/server"
 	"github.com/mikomiel/knowledge-guard/internal/source"
+	"github.com/mikomiel/knowledge-guard/internal/stall"
 )
 
 const usage = `usage: knowledge-guard [--config FILE] COMMAND
@@ -43,6 +44,7 @@ Write -- before a QUERY that starts with -.`
 var errUsage = errors.New(usage)
 
 func main() {
+	stall.Limit()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	// A second signal ends the program at once.
 	context.AfterFunc(ctx, stop)
