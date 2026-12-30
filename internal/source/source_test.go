@@ -294,6 +294,31 @@ func TestGitMissingObject(t *testing.T) {
 	check(t, files, map[string]string{"a.md": "!not in the local repository", "b.md": "b"})
 }
 
+// A partial clone knows where a missing object is, and Git would load it.
+func TestGitPartialClone(t *testing.T) {
+	t.Parallel()
+	origin, _ := repository(t, map[string]string{"a.md": "a"})
+	git(t, origin, "config", "uploadpack.allowFilter", "true")
+	dir := filepath.Join(t.TempDir(), "clone")
+	git(t, origin, "clone", "-q", "--no-checkout", "--filter=blob:none", "file://"+filepath.ToSlash(origin), dir)
+	missing := func() string { return git(t, dir, "rev-list", "--objects", "--missing=print", "HEAD") }
+	before := missing()
+	if !strings.Contains(before, "?") {
+		t.Fatal("the clone has all objects")
+	}
+	// Git before 2.45 gives an error for the whole source.
+	if _, files, err := source.Read(t.Context(), config.Source{Path: dir, Git: true}); err == nil {
+		for file, err := range files {
+			if err == nil && file.Problem == "" {
+				t.Errorf("%s has a text", file.Path)
+			}
+		}
+	}
+	if after := missing(); after != before {
+		t.Errorf("objects after the read:\n%s\nbefore:\n%s", after, before)
+	}
+}
+
 func TestGitErrors(t *testing.T) {
 	t.Parallel()
 	empty := t.TempDir()
