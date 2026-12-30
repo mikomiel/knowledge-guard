@@ -133,6 +133,12 @@ func prepare(ctx context.Context, o options) (*measurement, string, error) {
 		}
 		*path = absolute
 	}
+	// WalkDir does not follow a link at its root.
+	corpus, err := filepath.EvalSymlinks(o.corpus)
+	if err != nil {
+		return nil, "", err
+	}
+	o.corpus = corpus
 	m := &measurement{
 		program:  program{path: o.binary, env: o.env, timeouts: o.timeouts},
 		config:   filepath.Join(o.corpus, "knowledge-guard.yaml"),
@@ -190,7 +196,7 @@ func indexPath(config string) (string, error) {
 
 func corpusSize(dir string) (files int, bytes int64, err error) {
 	err = filepath.WalkDir(dir, func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || filepath.Ext(name) != ".md" {
+		if err != nil || filepath.Ext(name) != ".md" || !entry.Type().IsRegular() {
 			return err
 		}
 		info, err := entry.Info()

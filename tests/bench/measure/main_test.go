@@ -186,6 +186,26 @@ func TestInterruptEndsTheChildren(t *testing.T) {
 	}
 }
 
+func TestLinkToTheCorpus(t *testing.T) {
+	o := setup(t, "")
+	if err := os.Symlink(filepath.Join(o.corpus, "one.md"), filepath.Join(o.corpus, "again.md")); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "corpus")
+	if err := os.Symlink(o.corpus, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, o.corpus = range []string{o.corpus, link} {
+		m, _, err := prepare(t.Context(), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.report.CorpusFiles != 1 || m.report.CorpusBytes != 6 {
+			t.Errorf("%s: %d files with %d bytes, want 1 with 6", o.corpus, m.report.CorpusFiles, m.report.CorpusBytes)
+		}
+	}
+}
+
 func TestVerdict(t *testing.T) {
 	tests := []struct {
 		value *float64
