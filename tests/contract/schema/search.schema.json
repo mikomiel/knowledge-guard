@@ -87,7 +87,7 @@
           "enum": ["high", "medium", "low"]
         },
         "security_flags": {
-          "description": "Warnings about the text. scan_flagged: a scan found a suspicious text. html_sanitized: HTML was removed. Empty when nothing applies.",
+          "description": "Warnings about the text. scan_flagged: a scan found a suspicious text. html_sanitized: an active HTML tag was made inert. Empty when nothing applies.",
           "type": "array",
           "uniqueItems": true,
           "items": { "enum": ["scan_flagged", "html_sanitized"] }
