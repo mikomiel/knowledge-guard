@@ -16,8 +16,7 @@ const maxFrontMatter = 64 << 10
 func (d *Document) readFrontMatter(raw []byte) error {
 	line, rest := cutLine(raw[d.BodyStart:])
 	if line != "---" {
-		first, _ := cutLine(bytes.TrimLeftFunc(raw[d.BodyStart:], invisible))
-		if withoutInvisible(first) == "---" {
+		if damagedOpening(raw[d.BodyStart:]) {
 			// An audience below this line would be lost.
 			return errors.New("the opening line is not exactly --- at the start of the file")
 		}
@@ -39,6 +38,43 @@ func (d *Document) readFrontMatter(raw []byte) error {
 	}
 }
 
+// damagedOpening reports a text that starts with a line like ---, but not with
+// that line. A line such as "--- # note", "----" or "+++" can also be ordinary
+// Markdown, so it counts only when a policy field follows.
+func damagedOpening(text []byte) bool {
+	line, rest := cutLine(bytes.TrimLeftFunc(text, invisible))
+	line = withoutInvisible(line)
+	if line == "---" {
+		return true
+	}
+	onlyDashes := line != "" && strings.TrimFunc(line, func(r rune) bool { return unicode.Is(unicode.Pd, r) }) == ""
+	if !onlyDashes && !strings.HasPrefix(line, "---") && !strings.HasPrefix(line, "+++") {
+		return false
+	}
+	for len(rest) > 0 {
+		line, rest = cutLine(rest)
+		if clean := withoutInvisible(line); clean == "---" || clean == "..." || clean == "+++" {
+			return false
+		}
+		if end := strings.IndexAny(line, ":="); end >= 0 && policyField(strings.Trim(line[:end], " \t\"'")) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// policyField returns the policy field that key names when case and invisible
+// characters do not count.
+func policyField(key string) string {
+	key = withoutInvisible(key)
+	for _, field := range []string{"audience", "status", "sensitivity", "source_class"} {
+		if strings.EqualFold(key, field) {
+			return field
+		}
+	}
+	return ""
+}
+
 // cutLine returns the first line without white space at its end, and the text
 // after the line.
 func cutLine(text []byte) (line string, rest []byte) {
@@ -46,10 +82,11 @@ func cutLine(text []byte) (line string, rest []byte) {
 	return string(bytes.TrimRight(first, " \t\r")), rest
 }
 
-// invisible reports white space and format characters, such as a zero width
-// space or a second byte order mark.
+// invisible reports white space and characters that a reader does not see, such
+// as a zero width space, a variation selector or a second byte order mark.
 func invisible(r rune) bool {
-	return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r)
+	return unicode.IsSpace(r) || unicode.In(r, unicode.Cc, unicode.Cf,
+		unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }
 
 func withoutInvisible(s string) string {
@@ -135,10 +172,8 @@ func (d *Document) setField(name string, value *yaml.Node) (err error) {
 	default:
 		// Without this check, a typing error that is hard to see would show the
 		// document.
-		for _, field := range []string{"audience", "status", "sensitivity", "source_class"} {
-			if strings.EqualFold(withoutInvisible(name), field) {
-				return fmt.Errorf("write the key exactly as %s", field)
-			}
+		if field := policyField(name); field != "" {
+			return fmt.Errorf("write the key exactly as %s", field)
 		}
 	}
 	return err

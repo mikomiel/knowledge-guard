@@ -173,14 +173,14 @@ func TestGoldenSections(t *testing.T) {
 		t.Run(f.Path, func(t *testing.T) {
 			raw := readDocument(t, f.Path)
 			previous := f.BodyStart
-			repeated := map[string]int{}
+			used := map[string]bool{}
 			var parents []goldenSection
 			for i, s := range f.Sections {
 				if s.Start < previous || s.Start >= len(raw) {
 					t.Fatalf("%q: start %d is not between %d and %d", s.Title, s.Start, previous, len(raw))
 				}
 				previous = s.Start + 1
-				if s.Start > 0 && raw[s.Start-1] != '\n' {
+				if s.Start > f.BodyStart && raw[s.Start-1] != '\n' && raw[s.Start-1] != '\r' {
 					t.Errorf("%q: start %d is not the start of a line", s.Title, s.Start)
 				}
 				if level, title := headingAt(raw[s.Start:]); s.Level != level || s.Title != title {
@@ -216,10 +216,14 @@ func TestGoldenSections(t *testing.T) {
 				locator := strings.Join(strings.FieldsFunc(strings.ToLower(s.Title), func(r rune) bool {
 					return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 				}), "-")
-				repeated[locator]++
-				if n := repeated[locator]; n > 1 {
-					locator = fmt.Sprintf("%s-%d", locator, n)
+				if locator == "" {
+					locator = "section"
 				}
+				base := locator
+				for n := 2; used[locator]; n++ {
+					locator = fmt.Sprintf("%s-%d", base, n)
+				}
+				used[locator] = true
 				if s.Locator != locator {
 					t.Errorf("%q: locator %q, want %q", s.Title, s.Locator, locator)
 				}
