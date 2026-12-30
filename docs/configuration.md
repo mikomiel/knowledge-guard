@@ -19,7 +19,7 @@ policy:
 
 | Key | Meaning |
 |---|---|
-| `index` | The index file. The program replaces it with each `index`, so it cannot be a directory, the configuration file or a file that is not a database. |
+| `index` | The index file. The program replaces it with each `index`, so it cannot be a directory, a link, the configuration file or a file that is not a database. |
 | `sources` | At least one source of documents. |
 | `sources[].name` | The name in citations: `a-z`, `0-9`, `_` and `-`, with a letter or a digit first. Each name is used once. |
 | `sources[].path` | A directory. |
@@ -28,7 +28,7 @@ policy:
 | `policy.allow_audiences` | The allowed audiences. The default is none. |
 | `policy.status`, `policy.sensitivity`, `policy.source_class` | `allow` is the list of allowed values. With `required: true`, a document without a value is hidden. The defaults are no value and `false`. |
 
-A relative path starts at the directory of the configuration file. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a value that looks like a number, a date or a boolean in quotes.
+A relative path starts at the directory of the configuration file. A link in the path of the index or of a source is refused when it lies in a Git checkout, because a commit could lead it to other files. Other links are followed. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a value that looks like a number, a date or a boolean in quotes.
 
 After a change of `sources` or `policy`, run `index` again: a search refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start.
 
