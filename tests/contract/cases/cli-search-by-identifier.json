@@ -1,0 +1,10 @@
+{
+  "name": "cli-search-by-identifier",
+  "cli": { "args": ["search", "--json", "ADR-0007"], "exit_code": 0, "json": true },
+  "schema": "search",
+  "equals": {
+    "/query": "ADR-0007",
+    "/results/0/doc_id": "decision.signal-relay",
+    "/results/0/exact_id_match": true
+  }
+}
