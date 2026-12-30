@@ -44,8 +44,12 @@ policy:
   sensitivity: {allow: [public], required: false}
 `)
 	dir := filepath.Dir(file)
+	real, err := filepath.EvalSymlinks(dir) // On macOS, the temporary directory is behind a link.
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := &config.Config{
-		Index: filepath.Join(dir, "index.db"),
+		Index: filepath.Join(real, "index.db"),
 		Sources: []config.Source{
 			{Name: "handbook", Path: filepath.Join(dir, "docs"), Git: true},
 			{Name: "vault", Path: filepath.Join(dir, "notes")},
@@ -129,12 +133,70 @@ func TestIndexInsideSource(t *testing.T) {
 		}
 	}
 
+	for _, index := range []string{"link/index.md", "link/new/deep/index.md"} {
+		file := write(t, "index: "+index+"\nsources: [{name: a, path: docs}]\n")
+		if err := os.Symlink("docs", filepath.Join(filepath.Dir(file), "link")); err != nil {
+			t.Skip(err)
+		}
+		if _, err := config.Load(file); err == nil {
+			t.Errorf("Load() accepts the index file %s that is in the source through a link", index)
+		}
+	}
+
 	file := write(t, "index: link/index.md\nsources: [{name: a, path: docs}]\n")
-	if err := os.Symlink("docs", filepath.Join(filepath.Dir(file), "link")); err != nil {
+	deep := filepath.Join(filepath.Dir(file), "docs", "deep")
+	if err := os.Mkdir(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(deep, filepath.Join(filepath.Dir(file), "link")); err != nil {
 		t.Skip(err)
 	}
 	if _, err := config.Load(file); err == nil {
-		t.Error("Load() accepts an index file that is in the source through a link")
+		t.Error("Load() accepts an index file in a subdirectory of the source through a link")
+	}
+
+	// On a file system that ignores the case, both names are the same directory.
+	file = write(t, "index: DOCS/index.md\nsources: [{name: a, path: docs}]\n")
+	_, err := os.Stat(filepath.Join(filepath.Dir(file), "DOCS"))
+	same := err == nil
+	if _, err := config.Load(file); (err != nil) != same {
+		t.Errorf("Load() with another case = %v, same directory: %t", err, same)
+	}
+}
+
+func TestLinkInThePathOfTheIndex(t *testing.T) {
+	t.Parallel()
+	other := t.TempDir()
+	link := func(index, name, target string, checkout bool) error {
+		file := write(t, "index: "+index+"\nsources: [{name: a, path: docs}]\n")
+		if err := os.Symlink(target, filepath.Join(filepath.Dir(file), name)); err != nil {
+			t.Skip(err)
+		}
+		if checkout {
+			if err := os.Mkdir(filepath.Join(filepath.Dir(file), ".git"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := config.Load(file)
+		return err
+	}
+	missing := filepath.Join(other, "missing")
+	for _, tc := range []struct{ index, name, target string }{
+		{"cache/index.db", "cache", other}, {"cache/new/index.db", "cache", other}, {"cache/index.db", "cache", missing},
+	} {
+		if err := link(tc.index, tc.name, tc.target, true); err == nil || !strings.Contains(err.Error(), "link in a Git checkout") {
+			t.Errorf("index %s, link to %s: Load() = %v", tc.index, tc.target, err)
+		}
+	}
+	if err := link("cache/new/index.db", "cache", other, false); err != nil {
+		t.Errorf("a link outside a checkout: %v", err)
+	}
+	// A build would replace the link and leave the target.
+	if err := link("docs/index.md", filepath.Join("docs", "index.md"), missing, false); err == nil {
+		t.Error("Load() accepts a link as the index file")
+	}
+	if err := link("index.db", "index.db", missing, false); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Errorf("a link as the index file: Load() = %v", err)
 	}
 }
 

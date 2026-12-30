@@ -32,10 +32,40 @@ func Read(ctx context.Context, s config.Source) (commit string, files iter.Seq2[
 	return "", readDirectory(ctx, s.Path), nil
 }
 
+// openRoot checks the path after the open, so that no link can come in between.
+func openRoot(dir string) (*os.Root, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkRoot(root, dir); err != nil {
+		root.Close() // It was only read.
+		return nil, err
+	}
+	return root, nil
+}
+
+func checkRoot(root *os.Root, dir string) error {
+	opened, err := root.Stat(".")
+	if err != nil {
+		return err
+	}
+	real, err := config.RealPath(dir)
+	if err != nil {
+		return err
+	}
+	if info, err := os.Lstat(real); err != nil {
+		return err
+	} else if !os.SameFile(info, opened) {
+		return errors.New("the directory was replaced while it was opened")
+	}
+	return nil
+}
+
 func readDirectory(ctx context.Context, dir string) iter.Seq2[File, error] {
 	return func(yield func(File, error) bool) {
 		// A root refuses a path that leaves the directory, also through a link.
-		root, err := os.OpenRoot(dir)
+		root, err := openRoot(dir)
 		if err != nil {
 			yield(File{}, err)
 			return
