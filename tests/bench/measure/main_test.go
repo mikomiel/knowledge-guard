@@ -66,6 +66,7 @@ func TestRunWithFakes(t *testing.T) {
 			slots <- struct{}{}
 			t.Cleanup(func() { <-slots })
 			o := setup(t, test.mode)
+			o.annotate = test.mode == "" || test.mode == "leaks"
 			if test.change != nil {
 				test.change(&o.timeouts)
 			}
@@ -89,6 +90,11 @@ func TestRunWithFakes(t *testing.T) {
 			}
 			if t.Failed() {
 				t.Logf("%s%s", &stdout, &stderr)
+			}
+			// Only with -annotate, and not between the tables.
+			if strings.Contains(stdout.String(), "::") ||
+				strings.Contains(stderr.String(), "::error title=Budget::"+hidden) != (test.mode == "leaks") {
+				t.Errorf("annotations: %s%s", &stdout, &stderr)
 			}
 			if test.mode == "wrong reference answers" {
 				v := result.Contract
@@ -280,6 +286,78 @@ func TestExitCode(t *testing.T) {
 	}
 	if got := exitCode([]row{{}}); got != 2 {
 		t.Errorf("exitCode without a verdict = %d, want 2", got)
+	}
+}
+
+// A planted regression must fail the job, and a value between target and limit
+// must only warn.
+func TestBudgets(t *testing.T) {
+	// within returns a report with each value at its target.
+	within := func() report {
+		return report{
+			Index:     &indexValues{indexRun: indexRun{PeakBytes: 200 << 20}},
+			Searches:  &searchValues{IdleBytes: 20 << 20, AfterBytes: 40 << 20, Milliseconds: []float64{100}},
+			Processes: &processValues{PSSBytes: []int64{125 << 20, 125 << 20}},
+			Rebuild:   &rebuildValues{},
+			Contract:  &contractValues{BaselineRecall: 0.9, Recall: 0.89},
+			Hidden:    &hiddenValues{},
+		}
+	}
+	tests := []struct {
+		measure string
+		plant   func(*report)
+		verdict string
+		level   string
+		code    int
+	}{
+		{"", func(*report) {}, ok, "", 0},
+		{idle, func(r *report) { r.Searches.IdleBytes = 31 << 20 }, needsFix, "error", 1},
+		{"RSS after 100 searches", func(r *report) { r.Searches.AfterBytes = 61 << 20 }, needsFix, "error", 1},
+		{pss, func(r *report) { r.Processes.PSSBytes = []int64{401 << 20} }, needsFix, "error", 1},
+		{peak, func(r *report) { r.Index.PeakBytes = 401 << 20 }, needsFix, "error", 1},
+		{latency, func(r *report) { r.Searches.Milliseconds = []float64{301} }, needsFix, "error", 1},
+		{recall, func(r *report) { r.Contract.Recall = 0.86 }, needsFix, "error", 1},
+		{exact, func(r *report) { r.Contract.WrongIdentifiers = []wrongIdentifier{{}} }, needsFix, "error", 1},
+		{readers, func(r *report) { r.Rebuild.Differences = 1 }, needsFix, "error", 1},
+		{hidden, func(r *report) { r.Hidden.Leaks = 1 }, needsFix, "error", 1},
+		{idle, func(r *report) { r.Searches.IdleBytes = 30 << 20 }, aboveTarget, "warning", 0},
+		{latency, func(r *report) { r.Searches.Milliseconds = []float64{101} }, aboveTarget, "warning", 0},
+		{peak, func(r *report) { r.Index = nil }, failed, "error", 2},
+	}
+	for _, test := range tests {
+		r := within()
+		test.plant(&r)
+		r.judge()
+		if got := exitCode(r.Rows); got != test.code {
+			t.Errorf("%s %s: exit code = %d, want %d", test.measure, test.verdict, got, test.code)
+		}
+		var out strings.Builder
+		if err := r.annotations(&out); err != nil {
+			t.Fatal(err)
+		}
+		if test.level == "" {
+			if out.Len() > 0 {
+				t.Errorf("annotations without a finding: %q", &out)
+			}
+			continue
+		}
+		start := "::" + test.level + " title=Budget::" + test.measure + ": " + test.verdict + " (value "
+		if !strings.HasPrefix(out.String(), start) || strings.Count(out.String(), "\n") != 1 {
+			t.Errorf("annotations = %q, want one line that starts with %q", &out, start)
+		}
+	}
+}
+
+func TestAnnotationText(t *testing.T) {
+	value := 101.0
+	r := report{Rows: []row{{Measure: latency, Unit: "ms", Value: &value, Target: 100, Limit: 300, Verdict: aboveTarget}}}
+	var out strings.Builder
+	if err := r.annotations(&out); err != nil {
+		t.Fatal(err)
+	}
+	want := "::warning title=Budget::" + latency + ": above target (value 101 ms, target 100, limit 300)\n"
+	if out.String() != want {
+		t.Errorf("annotations = %q, want %q", &out, want)
 	}
 }
 

@@ -38,7 +38,7 @@ go build -o /tmp/knowledge-guard ./cmd/knowledge-guard
 /tmp/knowledge-guard --version
 ```
 
-CI also runs `go test` with `-race` and builds the program for Linux, macOS and Windows.
+CI also runs `go test` with `-race` and builds the program for Linux, macOS and Windows. Its job `budgets` measures memory, latency and search quality of a release build and fails over a limit; [tests/bench](tests/bench/README.md) shows how to run it.
 
 - A change of behavior needs a test and an update of the documentation that describes it.
 - After a change of dependencies, run `go mod tidy` and commit `go.mod` and `go.sum`.
@@ -52,7 +52,7 @@ Open one focused pull request against `main` and include the checks that you ran
 ### What happens next
 
 1. **First run.** Until your first pull request here is merged, GitHub does not start the workflows before a maintainer approves them. This can also apply to later pushes.
-2. **Checks.** `checks`, `public-content` and `dependency-review` are required. The workflows that run your code use no repository secrets, so a pull request from a fork misses nothing.
+2. **Checks.** `checks`, `public-content` and `dependency-review` are required. `budgets` is not a required check, but an automatic merge waits until it is green too. After a noisy result, a maintainer runs it again or merges by hand. The workflows that run your code use no repository secrets, so a pull request from a fork misses nothing.
 3. **Review.** The required status `review` waits for an approval of your latest commit. An automated reviewer, the GitHub App `ecomwizards-gandalf[bot]`, posts reviews. It runs outside this repository. It can ask for changes. Only its approval turns `review` green, so an approval from a maintainer does not replace it. If it does not react to a pull request from your fork, a maintainer handles that. Push new commits to the same branch; each new commit needs a new approval.
 4. **Merge.** Your branch has to be up to date with `main`. A workflow squash-merges the pull request when the required checks pass, the automated reviewer has approved the latest commit, nobody asks for changes and you changed only `docs/`, `examples/`, `README.md` or `CHANGELOG.md`. A change of any other file, such as source code, a workflow or this page, waits for a maintainer. A maintainer also merges every pull request from a fork.
 5. **Release.** A person decides when to release. A merge alone releases nothing.

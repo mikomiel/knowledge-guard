@@ -3,7 +3,7 @@
 // Command measure compares a build of knowledge-guard with the limits of the
 // design. README.md describes the method. Run it from the repository root:
 //
-//	go run ./tests/bench/measure -binary PATH -corpus DIR [-contract tests/contract] [-json FILE]
+//	go run ./tests/bench/measure -binary PATH -corpus DIR [-contract tests/contract] [-json FILE] [-annotate]
 package main
 
 import (
@@ -28,6 +28,7 @@ import (
 
 type options struct {
 	binary, corpus, contract, json string
+	annotate                       bool
 
 	env      []string
 	timeouts timeouts
@@ -51,6 +52,7 @@ func main() {
 	flag.StringVar(&o.corpus, "corpus", "", "directory that tests/bench/generate wrote")
 	flag.StringVar(&o.contract, "contract", filepath.Join("tests", "contract"), "directory of the reference data")
 	flag.StringVar(&o.json, "json", "", "file for the raw numbers")
+	flag.BoolVar(&o.annotate, "annotate", false, "write GitHub Actions annotations to the standard error output")
 	flag.Parse()
 	if o.binary == "" || o.corpus == "" || flag.NArg() > 0 {
 		flag.Usage()
@@ -114,6 +116,12 @@ func run(ctx context.Context, o options, stdout, stderr io.Writer) (int, error) 
 
 	if err := m.report.markdown(stdout); err != nil {
 		return 2, err
+	}
+	// Not on stdout, which holds only the tables. GitHub reads both outputs.
+	if o.annotate {
+		if err := m.report.annotations(stderr); err != nil {
+			return 2, err
+		}
 	}
 	if o.json != "" {
 		data, err := json.MarshalIndent(m.report, "", "  ")
