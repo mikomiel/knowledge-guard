@@ -57,6 +57,32 @@ func TestOtherUnicodeForm(t *testing.T) {
 	}
 }
 
+func TestSameName(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{"status", "STATUS", true},
+		{"schutzma\u00dfnahme", "SCHUTZMASSNAHME", true},
+		{"schutzma\u00dfnahme", "SCHUTZMA\u1e9eNAHME", true},
+		{"\u017ftatus", "Status", true},
+		{"\u01c5", "\u01c4", true},
+		{"visibilit\u00e9", "VISIBILITE\u0301", true},
+		{"\u03b1\u0345", "\u0391\u0399", true}, // iota subscript
+		{"visibilite", "visibilit\u00e9", false},
+		{"status", "state", false},
+	} {
+		if got := doc.SameName(tc.a, tc.b); got != tc.want {
+			t.Errorf("SameName(%q, %q) = %t", tc.a, tc.b, got)
+		}
+	}
+	// The policy would see no sensitivity, and the document would become visible.
+	fields := doc.Fields{"sensitivity": "schutzma\u00dfnahme"}
+	if got, err := fields.ParseText([]byte("---\nSCHUTZMASSNAHME: secret\n---\n")); got != nil || !errors.Is(err, doc.ErrFrontMatter) {
+		t.Errorf("document %+v, error %v, want ErrFrontMatter", got, err)
+	}
+}
+
 func TestFrontMatterErrorsWithProfile(t *testing.T) {
 	for name, raw := range map[string]string{
 		"malformed YAML":         "---\nvisibility: \"crew\n---\n",

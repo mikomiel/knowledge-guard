@@ -2,8 +2,8 @@ package doc
 
 import (
 	"slices"
-	"strings"
 
+	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -40,6 +40,9 @@ func (f Fields) field(key string) string {
 // SameName reports whether two names differ only in the case of letters, in
 // invisible characters and in the Unicode form of accented letters.
 func SameName(a, b string) bool {
-	plain := func(name string) string { return norm.NFC.String(withoutInvisible(name)) }
-	return strings.EqualFold(plain(a), plain(b))
+	// strings.EqualFold does not know that SS is a capital form of ß.
+	plain := func(name string) string {
+		return norm.NFD.String(cases.Fold().String(norm.NFD.String(withoutInvisible(name))))
+	}
+	return plain(a) == plain(b)
 }

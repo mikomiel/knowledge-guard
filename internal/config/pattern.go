@@ -25,7 +25,7 @@ func checkPattern(pattern string) error {
 	if strings.Contains(pattern, `\`) {
 		return errors.New(`write / and not \`)
 	}
-	for part := range strings.SplitSeq(pattern, "/") {
+	for part := range strings.SplitSeq(norm.NFC.String(pattern), "/") {
 		switch {
 		case part == "":
 			return errors.New("the pattern has a slash at its start or end, or two in a row")
@@ -39,8 +39,31 @@ func checkPattern(pattern string) error {
 		if _, err := path.Match(part, ""); err != nil {
 			return err
 		}
+		if emptyRange(part) {
+			return errors.New("a range such as [z-a] is empty. Write the lower character first")
+		}
 	}
 	return nil
+}
+
+// emptyRange expects a part with the right syntax.
+func emptyRange(part string) bool {
+	for rest, found := part, true; found; {
+		var class string
+		_, rest, found = strings.Cut(rest, "[")
+		class, rest, _ = strings.Cut(rest, "]")
+		list := []rune(strings.TrimPrefix(class, "^"))
+		for i := 0; i+2 < len(list); i++ {
+			if list[i+1] != '-' {
+				continue
+			}
+			if list[i] > list[i+2] {
+				return true
+			}
+			i += 2
+		}
+	}
+	return false
 }
 
 // match goes back only to the last **, so that many of them cost no exponential

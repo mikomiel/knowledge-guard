@@ -75,6 +75,8 @@ func TestLoadRefusesProfilesAndPatterns(t *testing.T) {
 		{"stars in a part", pattern("exclude", "['a**']"), "sources[0].exclude[0]: ** must be a whole part"},
 		{"three stars", pattern("exclude", "['***']"), "sources[0].exclude[0]: ** must be a whole part"},
 		{"class with !", pattern("exclude", "['[!a]/**']"), "sources[0].exclude[0]: write [^a] and not [!a]"},
+		{"empty range", pattern("exclude", "['[z-a]*.md']"), "sources[0].exclude[0]: a range such as [z-a] is empty"},
+		{"empty range later", pattern("exclude", "['[a-c][^x0-9z-y]/**']"), "sources[0].exclude[0]: a range such as [z-a] is empty"},
 		{"open class", pattern("exclude", "['a/b*[']"), "sources[0].exclude[0]: syntax error in pattern"},
 		{"empty class", pattern("include", "['[]']"), "sources[0].include[0]: syntax error in pattern"},
 	}
