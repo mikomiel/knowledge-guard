@@ -1,0 +1,120 @@
+package index
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/mikomiel/knowledge-guard/internal/words"
+	_ "modernc.org/sqlite" // the driver "sqlite"
+)
+
+// layout is the version of the tables below and of the text in them. Raise it
+// with every change: a search refuses an index with another layout.
+const layout = 1
+
+// SQLite writes application_id into the header of the file. It says that the
+// file is an index of this program, whatever its layout is.
+const applicationID = 0x4b474958 // "KGIX"
+
+// The rowid of terms is sections.id. The table terms has no content, so it holds
+// the positions of the words but no second copy of the text. Its columns have
+// the terms of internal/words with a space between them. head is the title of
+// the document and the headings above the text.
+const schema = `
+CREATE TABLE meta (layout INTEGER, words TEXT, fingerprint TEXT, incomplete INTEGER);
+CREATE TABLE documents (
+	id INTEGER PRIMARY KEY, doc_id TEXT, title TEXT, source TEXT, revision TEXT, path TEXT,
+	metadata TEXT, -- policy.Metadata as JSON
+	flagged INTEGER
+);
+CREATE TABLE identifiers (
+	identifier TEXT, document INTEGER, PRIMARY KEY (identifier, document)
+) WITHOUT ROWID;
+CREATE TABLE sections (
+	id INTEGER PRIMARY KEY, document INTEGER,
+	hierarchy TEXT, -- JSON array
+	locator TEXT, text TEXT
+);
+CREATE INDEX sections_document ON sections (document);
+CREATE VIRTUAL TABLE terms USING fts5 (
+	head_words, head_stems, text_words, text_stems,
+	content = '', tokenize = 'unicode61 remove_diacritics 0'
+);`
+
+// Reader is one open index file. Its queries read the tables in schema.
+type Reader struct {
+	*sql.Conn
+	// Incomplete means that a document could not be read during the build.
+	Incomplete bool
+	db         *sql.DB
+}
+
+// Open opens the index file at path for one search. Every error is about the
+// index: it is missing, damaged, or made with another fingerprint or program.
+func Open(ctx context.Context, path, fingerprint string) (*Reader, error) {
+	// The error of SQLite does not say that the file is missing.
+	if _, err := os.Stat(path); err != nil {
+		return nil, err
+	}
+	// Nobody changes a finished file, so SQLite needs no locks. Sorting stays in
+	// memory, because a search writes no files.
+	db, err := open(path, "mode=ro&immutable=1&_pragma=temp_store(MEMORY)")
+	if err != nil {
+		return nil, err
+	}
+	// One connection stays on one file, also when a build replaces it.
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	r := &Reader{Conn: conn, db: db}
+	if err := r.check(ctx, fingerprint); err != nil {
+		return nil, errors.Join(err, r.Close())
+	}
+	return r, nil
+}
+
+func (r *Reader) Close() error {
+	return errors.Join(r.Conn.Close(), r.db.Close())
+}
+
+func (r *Reader) check(ctx context.Context, fingerprint string) error {
+	var gotLayout int
+	if err := r.QueryRowContext(ctx, "SELECT layout FROM meta").Scan(&gotLayout); err != nil {
+		return err
+	}
+	if gotLayout != layout {
+		return fmt.Errorf("the index has layout %d, this program needs %d", gotLayout, layout)
+	}
+	var gotWords, gotFingerprint string
+	err := r.QueryRowContext(ctx, "SELECT words, fingerprint, incomplete FROM meta").
+		Scan(&gotWords, &gotFingerprint, &r.Incomplete)
+	switch {
+	case err != nil:
+		return err
+	case gotWords != words.Version:
+		return fmt.Errorf("the index has word rules %s, this program needs %s", gotWords, words.Version)
+	case gotFingerprint != fingerprint:
+		return errors.New("the index was made with another configuration")
+	}
+	return nil
+}
+
+func open(path, parameters string) (*sql.DB, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	path = filepath.ToSlash(path)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path // C:/index.db
+	}
+	name := url.URL{Scheme: "file", Path: path, RawQuery: parameters + "&_pragma=mmap_size(0)&_pragma=cache_size(-2000)"}
+	return sql.Open("sqlite", name.String())
+}

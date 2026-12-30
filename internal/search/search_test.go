@@ -1,0 +1,517 @@
+package search_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"math"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/mikomiel/knowledge-guard/internal/index"
+	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/knowledge-guard/internal/search"
+	"github.com/mikomiel/knowledge-guard/internal/source"
+)
+
+const (
+	fingerprint = "one"
+	commit      = "0123456789abcdef0123456789abcdef01234567"
+	contract    = "../../tests/contract"
+)
+
+type scanFunc func(context.Context, policy.Document) (policy.Verdict, error)
+
+func (f scanFunc) Scan(ctx context.Context, d policy.Document) (policy.Verdict, error) {
+	return f(ctx, d)
+}
+
+// The reference configuration of tests/contract. A text with "flagme" is flagged.
+func newPolicy(t *testing.T) *policy.Policy {
+	t.Helper()
+	p, err := policy.New(policy.Config{
+		Status:      policy.Filter{Allow: []string{"active"}},
+		Sensitivity: policy.Filter{Allow: []string{"public"}},
+		SourceClass: policy.Filter{Allow: []string{"curated"}},
+	}, scanFunc(func(_ context.Context, d policy.Document) (policy.Verdict, error) {
+		if strings.Contains(d.Text, "flagme") {
+			return policy.VerdictFlag, nil
+		}
+		return policy.VerdictPass, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// vault makes a source from pairs of a path and a text.
+func vault(pairs ...string) index.Source {
+	return index.Source{Name: "vault", Files: func(yield func(source.File, error) bool) {
+		for i := 0; i < len(pairs); i += 2 {
+			if !yield(source.File{Path: pairs[i], Text: []byte(pairs[i+1])}, nil) {
+				return
+			}
+		}
+	}}
+}
+
+func build(t *testing.T, path string, sources ...index.Source) *search.Searcher {
+	t.Helper()
+	rules := newPolicy(t)
+	if _, err := index.Build(t.Context(), path, fingerprint, rules, sources); err != nil {
+		t.Fatalf("Build() error = %v", err)
+	}
+	return search.New(path, fingerprint, rules)
+}
+
+func mustSearch(t *testing.T, s *search.Searcher, query string) search.Answer {
+	t.Helper()
+	answer, err := s.Search(t.Context(), query)
+	if err != nil {
+		t.Fatalf("Search(%.80q) error = %v", query, err)
+	}
+	if answer.Query != query || answer.Results == nil || len(answer.Results) > 10 {
+		t.Fatalf("Search(%.80q) = query %.80q with %d results", query, answer.Query, len(answer.Results))
+	}
+	last := math.Inf(1)
+	for _, r := range answer.Results {
+		if n := utf8.RuneCountInString(r.DisplayText); n < 1 || n > 400 {
+			t.Errorf("Search(%.80q): display_text with %d characters", query, n)
+		}
+		if r.Score < 0 || r.Score > last || r.LexicalScore == nil || *r.LexicalScore < 0 {
+			t.Errorf("Search(%.80q): score %v after %v", query, r.Score, last)
+		}
+		last = r.Score
+	}
+	return answer
+}
+
+// documents returns each document once, best first.
+func documents(answer search.Answer) []string {
+	list := []string{}
+	for _, r := range answer.Results {
+		if !slices.Contains(list, r.DocID) {
+			list = append(list, r.DocID)
+		}
+	}
+	return list
+}
+
+func readJSON(t *testing.T, path string, target any) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(contract, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, target); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func corpusSource(t *testing.T, name, commit string) index.Source {
+	root := os.DirFS(filepath.Join(contract, "corpus", name))
+	return index.Source{Name: name, Commit: commit, Files: func(yield func(source.File, error) bool) {
+		err := fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			text, err := fs.ReadFile(root, path)
+			if !yield(source.File{Path: path, Text: text}, err) {
+				return fs.SkipAll
+			}
+			return nil
+		})
+		if err != nil {
+			t.Error(err)
+		}
+	}}
+}
+
+func TestReferenceCorpus(t *testing.T) {
+	t.Parallel()
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), corpusSource(t, "handbook", commit), corpusSource(t, "vault", ""))
+
+	var visibility []struct {
+		DocID   string `json:"doc_id"`
+		Visible bool   `json:"visible"`
+	}
+	readJSON(t, "golden/visibility.json", &visibility)
+	visible := map[string]bool{}
+	for _, v := range visibility {
+		visible[v.DocID] = v.Visible
+	}
+	ask := func(query string) search.Answer {
+		answer := mustSearch(t, s, query)
+		for _, r := range answer.Results {
+			if !visible[r.DocID] {
+				t.Errorf("%s: the answer shows %s", query, r.DocID)
+			}
+		}
+		if !answer.IndexIncomplete {
+			t.Errorf("%s: index_incomplete is false, but the corpus has unreadable documents", query)
+		}
+		return answer
+	}
+
+	var questions []struct {
+		ID       string   `json:"id"`
+		Question string   `json:"question"`
+		DocIDs   []string `json:"doc_ids"`
+	}
+	readJSON(t, "questions.json", &questions)
+	recall, mrr := 0.0, 0.0
+	for _, q := range questions {
+		found := documents(ask(q.Question))
+		first := slices.IndexFunc(found, func(id string) bool { return slices.Contains(q.DocIDs, id) })
+		if first >= 0 {
+			mrr += 1 / float64(first+1)
+		}
+		for _, id := range found[:min(5, len(found))] {
+			if slices.Contains(q.DocIDs, id) {
+				recall += 1 / float64(len(q.DocIDs))
+			}
+		}
+	}
+	recall /= float64(len(questions))
+	mrr /= float64(len(questions))
+	t.Logf("recall@5 %.3f, MRR %.3f", recall, mrr)
+	if len(questions) != 40 || recall < 0.9 {
+		t.Errorf("recall@5 = %.3f with %d questions, want 0.9 or more with 40", recall, len(questions))
+	}
+
+	var identifiers []struct {
+		Identifier string  `json:"identifier"`
+		DocID      *string `json:"doc_id"`
+	}
+	readJSON(t, "golden/identifiers.json", &identifiers)
+	for _, id := range identifiers {
+		results := ask(id.Identifier).Results
+		if id.DocID == nil {
+			if slices.ContainsFunc(results, func(r search.Result) bool { return r.ExactIDMatch }) {
+				t.Errorf("%s: a visible document owns the identifier", id.Identifier)
+			}
+			continue
+		}
+		if len(results) == 0 || results[0].DocID != *id.DocID || !results[0].ExactIDMatch {
+			t.Errorf("%s: %+v, want %s first", id.Identifier, results, *id.DocID)
+		}
+	}
+}
+
+func TestResult(t *testing.T) {
+	t.Parallel()
+	handbook := vault("ops/pump.md", "---\nid: runbook.pump\ntitle: Pumps\naliases: [KF-PUMP-12]\nstatus: active\n---\n"+
+		"# Pump\n\n## Zażółć & <b onclick=\"x\">gęślą</b>\n\nTurn the  valve.\n\n\tflagme\n")
+	handbook.Name, handbook.Commit = "handbook", commit
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), handbook)
+
+	answer := mustSearch(t, s, "valve unknown words")
+	if len(answer.Results) != 1 || answer.IndexIncomplete {
+		t.Fatalf("answer = %+v, want one result", answer)
+	}
+	got := answer.Results[0]
+	if got.Score != *got.LexicalScore || got.Score == 0 {
+		t.Errorf("score %v, lexical_score %v", got.Score, *got.LexicalScore)
+	}
+	want := search.Result{
+		DocID:         "runbook.pump",
+		Source:        "handbook@" + commit + ":ops/pump.md#zażółć-gęślą",
+		Hierarchy:     "Pump > Zażółć & gęślą",
+		DisplayText:   "Turn the valve. flagme",
+		Score:         got.Score,
+		LexicalScore:  got.LexicalScore,
+		MatchType:     "lexical",
+		Confidence:    "low",
+		SecurityFlags: []string{"scan_flagged"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("result\n%+v, want\n%+v", got, want)
+	}
+	for query, want := range map[string]string{"valve": "high", "valves turning": "high", "valve missing": "medium", "kf-pump-12 is missing here": "high", "valve gęślą": "high"} {
+		if r := mustSearch(t, s, query).Results; len(r) == 0 || r[0].Confidence != want {
+			t.Errorf("%s: %+v, want confidence %s", query, r, want)
+		}
+	}
+}
+
+func TestIdentifiers(t *testing.T) {
+	t.Parallel()
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(
+		"other.md", "ADR ADR 0007 is not a code. ADR-0007 is one. ADR-0007 again.",
+		"owner.md", "---\nid: decision.relay\naliases: [ADR-0007, Relay Box]\n---\n# Nothing here\n\n## Text\n\nSomething else.\n\n## Lamp\n\nA lamp.\n",
+		"second.md", "---\naliases: relay box\n---\nTwo owners.\n",
+		"empty.md", "---\nid: empty.zzz\n---\n",
+		"punctuation.md", "---\naliases: ['!?']\n---\nPunctuation.\n",
+		"headings.md", "---\naliases: [KF-VALVE-12]\n---\n# Bilge equipment\n\n## Spare parts\n",
+		"blank.md", "---\naliases: [KF-BUOY-3]\n---\n#\n\n\u00a0\n\n# Buoy\n\nA buoy.\n",
+		"codes.md", "KF-VALVE-12 and KF-BUOY-3.",
+	))
+	for _, test := range []struct {
+		query string
+		want  []string // display_text; those of an owner have a *
+	}{
+		{"What does adr-0007 say?", []string{"*Something else.", "ADR ADR 0007 is not a code. ADR-0007 is one. ADR-0007 again."}},
+		{"ADR-0007 lamp", []string{"*A lamp.", "ADR ADR 0007 is not a code. ADR-0007 is one. ADR-0007 again."}},
+		{"the relay  box", []string{"*Something else.", "*Two owners."}},
+		{"!?", []string{"*Punctuation."}},
+		{"empty.zzz", []string{}},
+		{"KF-VALVE-12", []string{"*Bilge equipment", "KF-VALVE-12 and KF-BUOY-3."}},
+		{"KF-BUOY-3", []string{"*A buoy.", "KF-VALVE-12 and KF-BUOY-3."}},
+		{"ADR-0031", []string{}},
+		{"0007-ADR", []string{}},
+	} {
+		got := []string{}
+		for _, r := range mustSearch(t, s, test.query).Results {
+			mark := ""
+			if r.ExactIDMatch {
+				mark = "*"
+			}
+			got = append(got, mark+r.DisplayText)
+		}
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%s: %q, want %q", test.query, got, test.want)
+		}
+	}
+}
+
+func TestLimitsAndOrder(t *testing.T) {
+	t.Parallel()
+	var pairs []string
+	for i := range 30 {
+		pairs = append(pairs, fmt.Sprintf("n%02d.md", i), "# Ferry\n\nthe ferry\n\n# Ferry\n\nthe ferry\n\n# Ferry\n\nthe ferry\n")
+	}
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(pairs...))
+	var want []string
+	for i := range 5 {
+		want = append(want, fmt.Sprintf("vault:n%02d.md#ferry", i), fmt.Sprintf("vault:n%02d.md#ferry-2", i))
+	}
+	// Every section holds both words, so their idf is as low as it can be.
+	for range 3 {
+		var got []string
+		for _, r := range mustSearch(t, s, "the ferry").Results {
+			got = append(got, r.Source)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+}
+
+func TestLongDocument(t *testing.T) {
+	t.Parallel()
+	pairs := []string{"big.md", "---\ntitle: Changelog\naliases: [KF-LOG]\n---\n" + strings.Repeat("## Version\n\nFerry release.\n\n", 1000)}
+	for i := range 10 {
+		pairs = append(pairs, fmt.Sprintf("note%d.md", i), "A note about the changelog of the ferry that is longer than a release.\n")
+	}
+	pairs = append(pairs, "second.md", "---\naliases: [KF-LOG]\n---\n# Intro\n\nNothing.\n\n# Second\n\nThis ferry changelog is longer.\n")
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(pairs...))
+
+	for _, query := range []string{"changelog", "ferry"} {
+		if got := documents(mustSearch(t, s, query)); len(got) != 9 || got[0] != "vault/big.md" {
+			t.Errorf("%s: documents %q, want the long one and 8 others", query, got)
+		}
+	}
+	var got []string
+	for _, r := range mustSearch(t, s, "KF-LOG changelog ferry").Results {
+		if r.ExactIDMatch {
+			got = append(got, r.Source)
+		}
+	}
+	if want := []string{"vault:big.md#version", "vault:big.md#version-2", "vault:second.md#second"}; !slices.Equal(got, want) {
+		t.Errorf("sections of the owners %q, want %q", got, want)
+	}
+}
+
+func TestQueryTerms(t *testing.T) {
+	t.Parallel()
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault("a.md", "pump ADR-0031\n"))
+	var query strings.Builder
+	for i := range 63 {
+		fmt.Fprintf(&query, "zz%d ", i)
+	}
+	for add, want := range map[string]int{"pump": 1, "zz63 pump": 0, "ADR-0007": 0, "ADR-0031 pump": 1} {
+		if got := mustSearch(t, s, query.String()+add).Results; len(got) != want {
+			t.Errorf("63 other words and %q: %d results, want %d", add, len(got), want)
+		}
+	}
+}
+
+func TestHostileQueries(t *testing.T) {
+	t.Parallel()
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault("a.md", "# Pump\n\nChange the pump near the berth.\n"))
+	for _, query := range []string{
+		`pump"`, `"pump`, `pump*`, `pump OR (`, `pump AND NOT`, `NEAR(pump berth, 2)`, `{head_words} : pump`, `text_words:pump`,
+		`^pump + `, "pump\x00", "'; DROP TABLE sections; -- pump", `\"pump\"`, "pump " + strings.Repeat("1-", 2000), "pump %_",
+		"pump " + strings.Repeat("a b2 ", 800),
+	} {
+		if got := documents(mustSearch(t, s, query)); !slices.Equal(got, []string{"vault/a.md"}) {
+			t.Errorf("%.40q: %q, want the document", query, got)
+		}
+	}
+	for _, query := range []string{strings.Repeat(`"(*^:{}-+`, 455), strings.Repeat("(", 4096), "\x00", "*", "zzyzxqv", "head_words", "OR"} {
+		if got := mustSearch(t, s, query).Results; len(got) > 0 {
+			t.Errorf("%.40q: %+v, want nothing", query, got)
+		}
+	}
+	for _, query := range []string{"", " \t\n", strings.Repeat("a", 4097), "pump \xff"} {
+		if _, err := s.Search(t.Context(), query); !errors.Is(err, search.ErrQuery) {
+			t.Errorf("%.40q: error %v, want ErrQuery", query, err)
+		}
+	}
+}
+
+func TestIndexErrors(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "index.db")
+	s := build(t, path, vault("a.md", "# Pump\n\npump\n"))
+	if _, err := search.New(path, "two", newPolicy(t)).Search(t.Context(), "pump"); !errors.Is(err, search.ErrIndex) {
+		t.Errorf("other configuration: error %v, want ErrIndex", err)
+	}
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := s.Search(canceled, "pump"); !errors.Is(err, context.Canceled) || errors.Is(err, search.ErrIndex) {
+		t.Errorf("canceled: error %v, want only context.Canceled", err)
+	}
+	// The policy decides again, also when the index holds the document.
+	closed, err := policy.New(policy.Config{Status: policy.Filter{Required: true}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustSearch(t, search.New(path, fingerprint, closed), "pump").Results; len(got) > 0 {
+		t.Errorf("a stricter policy shows %+v", got)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Search(t.Context(), "pump"); !errors.Is(err, search.ErrIndex) {
+		t.Errorf("missing index: error %v, want ErrIndex", err)
+	}
+}
+
+func TestSnippet(t *testing.T) {
+	t.Parallel()
+	filler := strings.Repeat("Żółta łódź płynie wzdłuż nabrzeża. ", 40)
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(
+		"near.md", "kotwica "+filler+"Tutaj\n\n\tlatarnia i   kotwica stoją.\n"+filler+" latarnia",
+		"word.md", strings.Repeat("ż", 500)+" boja",
+		"long.md", "boja"+strings.Repeat("-ąę", 300),
+		"end.md", strings.Repeat("krótkie słowa ", 20)+strings.Repeat("x", 180)+"-kadłub-"+strings.Repeat("y", 360),
+		"start.md", strings.Repeat("x", 360)+"-kadłub-"+strings.Repeat("y", 180)+strings.Repeat(" krótkie słowa", 20),
+		"full.md", "Zero słów. alfa yyyy "+strings.Repeat("filler ", 55)+"omega, i "+filler,
+		"code.md", "# Kod KF-7\n\n"+filler+" kf inne 7 "+filler+"Kod KF-7 działa. "+filler,
+	))
+
+	got := mustSearch(t, s, "latarnia kotwica").Results[0].DisplayText
+	if !strings.Contains(got, "nabrzeża. Tutaj latarnia i kotwica stoją. Żółta") || utf8.RuneCountInString(got) < 380 {
+		t.Errorf("snippet %q does not show both words with the text around them", got)
+	}
+	for _, word := range strings.Fields(got) {
+		if !strings.Contains(" "+filler+"Tutaj latarnia i kotwica stoją. ", " "+word+" ") {
+			t.Errorf("snippet %q has a part of a word: %q", got, word)
+		}
+	}
+	if got := mustSearch(t, s, "KF-7").Results[0].DisplayText; !strings.Contains(got, "Kod KF-7 działa.") {
+		t.Errorf("snippet %q does not show the code", got)
+	}
+	for query, want := range map[string]int{"boja": 2, "kadłub": 2, "alfa omega": 1} {
+		results := mustSearch(t, s, query).Results
+		if len(results) != want {
+			t.Errorf("%s: %d results, want %d", query, len(results), want)
+		}
+		for _, r := range results {
+			for _, word := range strings.Fields(query) {
+				if !strings.Contains(r.DisplayText, word) {
+					t.Errorf("%s: snippet %q does not show %s", r.DocID, r.DisplayText, word)
+				}
+			}
+		}
+	}
+}
+
+func TestReleasedText(t *testing.T) {
+	t.Parallel()
+	filler := strings.Repeat("word ", 100)
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(
+		"script.md", "Berth one.\n\n<script>\nalert(1)\n</script>\n\nAfter.\n",
+		"far.md", "Berth two. "+filler+"<img src=x onerror=alert(1)>",
+		"quoted.md", filler+"<a title=\"berth <img onerror=1 src=x>\">three</a> "+filler,
+		"space.md", "Berth <a\u00a0onclick=1> four.",
+		"heading.md", "# \\<img onerror=1 src=x\n\n## Berth\n",
+		"plain.md", "# Berth\n",
+	))
+	rules := newPolicy(t)
+	flags := map[string][]string{}
+	for _, r := range mustSearch(t, s, "berth").Results {
+		flags[r.DocID] = r.SecurityFlags
+		for _, text := range []string{r.DisplayText, r.Hierarchy} {
+			released, err := rules.Release(policy.Metadata{}, false, text)
+			if err != nil || released.Text() != text {
+				t.Errorf("%s: %q still has active HTML", r.DocID, text)
+			}
+		}
+		if r.DocID == "vault/script.md" && r.DisplayText != "Berth one. &lt;script> alert(1) </script> After." {
+			t.Errorf("display_text %q", r.DisplayText)
+		}
+		if r.DocID == "vault/plain.md" && r.DisplayText != "Berth" {
+			t.Errorf("a section without text shows %q, want its heading", r.DisplayText)
+		}
+	}
+	html := []string{"html_sanitized"}
+	want := map[string][]string{
+		"vault/script.md": html, "vault/far.md": html, "vault/quoted.md": html, "vault/heading.md": html,
+		"vault/space.md": {}, "vault/plain.md": {},
+	}
+	if !reflect.DeepEqual(flags, want) {
+		t.Errorf("flags %v, want %v", flags, want)
+	}
+}
+
+func TestSearchDuringReplacement(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "index.db")
+	corpora := []index.Source{
+		vault("a.md", "# Pump\n\nChange the pump.\n", "b.md", "# Berth\n\nThe pump of the berth.\n"),
+		vault("c.md", "# Pump\n\nDo not change the pump.\n", "b.md", "# Berth\n\nNo pump at this berth.\n"),
+	}
+	s := build(t, path, corpora[1])
+	other := mustSearch(t, s, "change the pump")
+	want := mustSearch(t, build(t, path, corpora[0]), "change the pump")
+	if len(want.Results) != 2 || len(other.Results) != 2 || reflect.DeepEqual(want, other) {
+		t.Fatalf("the answers are not different: %+v and %+v", want, other)
+	}
+
+	done := make(chan struct{})
+	var readers sync.WaitGroup
+	for range 10 {
+		readers.Go(func() {
+			for {
+				got, err := s.Search(t.Context(), "change the pump")
+				if err != nil || !reflect.DeepEqual(got, want) && !reflect.DeepEqual(got, other) {
+					t.Errorf("Search() = %+v, %v, want %+v or %+v", got, err, want, other)
+					return
+				}
+				select {
+				case <-done:
+					return
+				default:
+				}
+			}
+		})
+	}
+	for i := range 20 {
+		if _, err := index.Build(t.Context(), path, fingerprint, newPolicy(t), corpora[1-i%2:2-i%2]); err != nil {
+			t.Errorf("Build() error = %v", err)
+		}
+	}
+	close(done)
+	readers.Wait()
+}
