@@ -1,0 +1,4 @@
+# The golden data holds byte offsets and hashes of these files.
+/tests/contract/corpus/** -text
+# The baseline check compares bytes.
+/tests/contract/baseline/baseline.json text eol=lf
