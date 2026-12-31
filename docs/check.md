@@ -10,6 +10,8 @@ It reads the sources and not the index, so it needs no `index` before it. It cha
 
 **A hidden document is not checked, and the report does not mention it.** The [policy](visibility.md) decides this, as for a search. So a wrong word such as `status: activ` can take a document out of the check without a message. `index` prints how many documents are hidden. To check more documents, use a second configuration with a wider policy.
 
+The [link graph](graph.md) of the same documents is for programs that compare two runs.
+
 ## Report
 
 ```text
