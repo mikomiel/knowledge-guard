@@ -61,6 +61,17 @@ When you hide, move or delete a document, the change counts after the next `inde
 
 **A failed build keeps the old index in use, with every document in it.** For example, one source that cannot be read stops the whole build, and a document of another source that you have just hidden can still be read. Correct the error and run `index` again, or delete the index file to stop all answers at once. The build after a deletion has no old numbers, so it does not check for a [large change](configuration.md#large-changes).
 
+## What the policy does not protect
+
+The policy decides what the answers of this program show. It is no access control for the files.
+
+- **The files themselves.** An agent or a user that can read the directory of a source can open a hidden document there, or find it in the history of Git. Give an agent only the MCP server, and no access to these files, when it must not see them.
+- **What visible documents say.** A visible document can name, link or quote a hidden one. The program shows this text as it is.
+- **A wrong or missing field.** By default, a document without an audience, a status, a sensitivity and a source class is visible. To hide a document without a value, set `required: true` for the filter. There is no such setting for `audience`.
+- **One reader and another.** All clients of a server see the same documents. For another group, run a second server with its own configuration, index and, over HTTP, its own token.
+- **Secrets and instructions in a visible document.** The program does not look for passwords, and it does not find text that tries to give orders to an AI agent.
+- **Copies.** A client can keep an answer that it got before you hid a document. An older copy of the index file still has the documents that were visible then.
+
 ## Security flags
 
 | Flag | Meaning |
