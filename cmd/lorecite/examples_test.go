@@ -29,9 +29,9 @@ func TestExamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	reports := map[string]string{
-		"knowledge-guard.yaml": "documents: 2\nsections: 7\nhidden (audience): 1\n",
-		"obsidian.yaml":        "documents: 2\nsections: 5\n",
-		"team.yaml":            "documents: 3\nsections: 8\n",
+		"lorecite.yaml": "documents: 2\nsections: 7\nhidden (audience): 1\n",
+		"obsidian.yaml": "documents: 2\nsections: 5\n",
+		"team.yaml":     "documents: 3\nsections: 8\n",
 	}
 	if len(files) != len(reports) {
 		t.Errorf("configurations %q, want %d", files, len(reports))

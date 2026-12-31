@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/policy"
 )
 
 // Collections is the answer of list_collections. tests/contract describes it.

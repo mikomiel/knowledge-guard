@@ -1,5 +1,5 @@
 {
   "name": "cli-read-hidden-id",
-  "cli": { "args": ["get", "--json", "board.fare-review"], "exit_code": 1, "json": false, "stderr": "knowledge-guard: document not found\n" },
+  "cli": { "args": ["get", "--json", "board.fare-review"], "exit_code": 1, "json": false, "stderr": "lorecite: document not found\n" },
   "absent": ["Fare review", "Proposal", "Only the board reads it"]
 }

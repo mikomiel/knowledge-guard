@@ -18,11 +18,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mikomiel/knowledge-guard/internal/stall"
+	"github.com/mikomiel/lorecite/internal/stall"
 )
 
 // The test binary is also the program under test: with FAKE_MODE it behaves
-// like knowledge-guard. FAKE_CONTRACT is the directory of the reference data.
+// like LoreCite. FAKE_CONTRACT is the directory of the reference data.
 func TestMain(m *testing.M) {
 	stall.Limit()
 	if mode, isFake := os.LookupEnv("FAKE_MODE"); isFake {
@@ -37,7 +37,7 @@ func TestMain(m *testing.M) {
 
 func fake(mode string, args []string) error {
 	if len(args) == 1 && args[0] == "--version" {
-		fmt.Println("knowledge-guard fake")
+		fmt.Println("lorecite fake")
 		return nil
 	}
 	if len(args) != 3 || args[0] != "--config" {
@@ -261,7 +261,7 @@ func setup(t *testing.T, mode string) options {
 	}
 	for name, content := range map[string]string{
 		"docs/a/b.md":  strings.Repeat("x", 1000),
-		"queries.json": string(data), "one.md": "# One\n", "knowledge-guard.yaml": "index: index.db\n",
+		"queries.json": string(data), "one.md": "# One\n", "lorecite.yaml": "index: index.db\n",
 		// An old index must not count.
 		"index.db": "xxxxx",
 	} {

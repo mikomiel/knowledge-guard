@@ -10,7 +10,7 @@ func TestObsidianVault(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{
-		"knowledge-guard.yaml": "index: index.db\nsources:\n  - {name: vault, path: vault, syntax: obsidian}\n",
+		"lorecite.yaml":        "index: index.db\nsources:\n  - {name: vault, path: vault, syntax: obsidian}\n",
 		"vault/.obsidian/x.md": "harbour secretsettings\n",
 		"vault/Rota.md":        "> [!note] Harbour\n> open %%secretnote%%\n\n%%\n## secretheading\n%%\n![[Board]]\n",
 		// The policy hides it, so its unclear comment does not make the index incomplete.
@@ -18,7 +18,7 @@ func TestObsidianVault(t *testing.T) {
 	})
 	call := func(want int, args ...string) string {
 		var out, err strings.Builder
-		if code := run(t.Context(), append([]string{"--config", filepath.Join(dir, "knowledge-guard.yaml")}, args...), &out, &err); code != want {
+		if code := run(t.Context(), append([]string{"--config", filepath.Join(dir, "lorecite.yaml")}, args...), &out, &err); code != want {
 			t.Errorf("%q: exit code %d, stdout %q, stderr %q", args, code, &out, &err)
 		}
 		return out.String() + err.String()

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/config"
-	"github.com/mikomiel/knowledge-guard/internal/source"
+	"github.com/mikomiel/lorecite/internal/config"
+	"github.com/mikomiel/lorecite/internal/source"
 )
 
 func TestUncommitted(t *testing.T) {

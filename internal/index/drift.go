@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/lorecite/internal/policy"
 )
 
 // Limit is the change of the number of documents that a build accepts.

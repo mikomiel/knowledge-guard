@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mikomiel/knowledge-guard/internal/doc"
+	"github.com/mikomiel/lorecite/internal/doc"
 )
 
 // chunkEnd returns the end of the chunk of text that begins at start. The chunk

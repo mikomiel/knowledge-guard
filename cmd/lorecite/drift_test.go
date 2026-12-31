@@ -14,9 +14,9 @@ import (
 func TestAcceptChange(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	config := filepath.Join(dir, "knowledge-guard.yaml")
+	config := filepath.Join(dir, "lorecite.yaml")
 	writeFiles(t, dir, map[string]string{
-		"knowledge-guard.yaml": `index: index.db
+		"lorecite.yaml": `index: index.db
 sources:
   - {name: book, path: book, git: true}
   - {name: notes, path: notes, drift: {percent: 0, minimum: 1}}
@@ -47,7 +47,7 @@ sources:
 			"source book: 1 from commit %s\nsource notes: %d\nsource extra: %d\ndocuments: %d\nsections: %[4]d\n", commit, notes, extra, 1+notes+extra)
 	}
 	const (
-		tooMuch = "knowledge-guard: the number of documents changed too much. The new index is in use, but it is incomplete:\n"
+		tooMuch = "lorecite: the number of documents changed too much. The new index is in use, but it is incomplete:\n"
 		numbers = ": 1 documents before, 3 now, 1 in the index\n"
 	)
 	const advice = "Check each source. Accept its change only when it is right:\n"
@@ -63,7 +63,7 @@ sources:
 		{[]string{"index"}, 1, report(1, 1) + tooMuch + "source notes" + numbers + "source extra" + numbers +
 			advice + accept("notes") + accept("extra"), true},
 		{[]string{"index", "--accept-change", "notes"}, 1, report(3, 1) + tooMuch + "source extra" + numbers + advice + accept("extra"), true},
-		{[]string{"get", "--json", "extra/b.md"}, 1, "knowledge-guard: document not found\n", true},
+		{[]string{"get", "--json", "extra/b.md"}, 1, "lorecite: document not found\n", true},
 		{[]string{"index", "--accept-change", "notes", "--accept-change", "extra"}, 0, report(3, 3), false},
 		{[]string{"index"}, 0, report(3, 3), false},
 	} {
@@ -81,7 +81,7 @@ sources:
 	if err := os.Remove(filepath.Join(dir, "index.db")); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := call("index", "--accept-change", "no"); code != 1 || out != "knowledge-guard: --accept-change: no source has the name \"no\"\n" {
+	if code, out := call("index", "--accept-change", "no"); code != 1 || out != "lorecite: --accept-change: no source has the name \"no\"\n" {
 		t.Errorf("unknown name: exit code %d, output %q", code, out)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "index.db")); !os.IsNotExist(err) {

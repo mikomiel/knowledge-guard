@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/policy"
 )
 
 func TestRecordOfTheLastBuild(t *testing.T) {
@@ -17,13 +17,13 @@ func TestRecordOfTheLastBuild(t *testing.T) {
 	dir := t.TempDir()
 	const configuration = "index: index.db\nsources:\n  - {name: notes, path: notes, drift: {percent: 0, minimum: 1}}\n"
 	writeFiles(t, dir, map[string]string{
-		"knowledge-guard.yaml": configuration,
-		"notes/a.md":           "ferry\n", "notes/hidden.md": "---\nstatus: draft\n---\nferry\n", "notes/b#.md": "ferry\n",
+		"lorecite.yaml": configuration,
+		"notes/a.md":    "ferry\n", "notes/hidden.md": "---\nstatus: draft\n---\nferry\n", "notes/b#.md": "ferry\n",
 	})
 	notes, away, database := filepath.Join(dir, "notes"), filepath.Join(dir, "away"), filepath.Join(dir, "index.db")
 	call := func(ctx context.Context, args ...string) (code int, stdout, stderr string) {
 		var out, errs strings.Builder
-		code = run(ctx, append([]string{"--config", filepath.Join(dir, "knowledge-guard.yaml")}, args...), &out, &errs)
+		code = run(ctx, append([]string{"--config", filepath.Join(dir, "lorecite.yaml")}, args...), &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	move := func(from, to string) {
@@ -59,7 +59,7 @@ func TestRecordOfTheLastBuild(t *testing.T) {
 			return
 		}
 		if f := record.Failure; f == nil || !strings.Contains(f.Reason, failure) || f.Time.Before(start) || f.Time.After(time.Now()) ||
-			stderr != "knowledge-guard: "+f.Reason+"\n" && !strings.Contains(stderr, "\x1b") {
+			stderr != "lorecite: "+f.Reason+"\n" && !strings.Contains(stderr, "\x1b") {
 			t.Errorf("%s: failure %+v, stderr %q, want %q", state, f, stderr, failure)
 		}
 	}
@@ -68,7 +68,7 @@ func TestRecordOfTheLastBuild(t *testing.T) {
 		before := text()
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if code, _, stderr := call(ctx, "index"); code != 1 || stderr != "knowledge-guard: interrupted\n" || text() != before {
+		if code, _, stderr := call(ctx, "index"); code != 1 || stderr != "lorecite: interrupted\n" || text() != before {
 			t.Errorf("interrupted: exit code %d, stderr %q, record %s, want %s", code, stderr, text(), before)
 		}
 	}
@@ -98,11 +98,11 @@ func TestRecordOfTheLastBuild(t *testing.T) {
 	if got := answers(); got != want {
 		t.Errorf("answers after a failure %s\nwant %s", got, want)
 	}
-	writeFiles(t, dir, map[string]string{"knowledge-guard.yaml": strings.Replace(configuration, "path: notes", `path: "gone\e[2J"`, 1)})
+	writeFiles(t, dir, map[string]string{"lorecite.yaml": strings.Replace(configuration, "path: notes", `path: "gone\e[2J"`, 1)})
 	check("control character", 1, "gone [2J")
-	writeFiles(t, dir, map[string]string{"knowledge-guard.yaml": strings.Replace(configuration, "path: notes", "path: notes, git: true", 1)})
+	writeFiles(t, dir, map[string]string{"lorecite.yaml": strings.Replace(configuration, "path: notes", "path: notes, git: true", 1)})
 	check("not a Git checkout", 1, "source notes: ")
-	writeFiles(t, dir, map[string]string{"knowledge-guard.yaml": configuration})
+	writeFiles(t, dir, map[string]string{"lorecite.yaml": configuration})
 	check("corrected", 0, "")
 
 	writeFiles(t, notes, map[string]string{"c.md": "ferry\n", "d.md": "ferry\n"})
@@ -118,7 +118,7 @@ func TestRecordOfTheLastBuild(t *testing.T) {
 		t.Errorf("foreign file: collections %s", stdout)
 	}
 	move(notes, away)
-	if code, _, stderr := call(t.Context(), "index"); code != 1 || !strings.HasPrefix(stderr, note) || !strings.Contains(stderr, "\nknowledge-guard: ") {
+	if code, _, stderr := call(t.Context(), "index"); code != 1 || !strings.HasPrefix(stderr, note) || !strings.Contains(stderr, "\nlorecite: ") {
 		t.Errorf("foreign file and a failure: exit code %d, stderr %q", code, stderr)
 	}
 }
@@ -127,9 +127,9 @@ func TestRecordOfTheLastBuild(t *testing.T) {
 func TestRecordMakesNoSourceDirectory(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeFiles(t, dir, map[string]string{"knowledge-guard.yaml": "index: notes/index.db\nsources: [{name: notes, path: notes}]\n"})
+	writeFiles(t, dir, map[string]string{"lorecite.yaml": "index: notes/index.db\nsources: [{name: notes, path: notes}]\n"})
 	var stdout, stderr strings.Builder
-	code := run(t.Context(), []string{"--config", filepath.Join(dir, "knowledge-guard.yaml"), "index"}, &stdout, &stderr)
+	code := run(t.Context(), []string{"--config", filepath.Join(dir, "lorecite.yaml"), "index"}, &stdout, &stderr)
 	if _, err := os.Stat(filepath.Join(dir, "notes")); code != 1 || !os.IsNotExist(err) {
 		t.Errorf("exit code %d, stderr %q, directory of the source: %v", code, &stderr, err)
 	}

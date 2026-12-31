@@ -1,4 +1,4 @@
-// Command knowledge-guard reads Markdown knowledge for AI agents.
+// Command lorecite reads Markdown knowledge for AI agents.
 package main
 
 import (
@@ -21,20 +21,20 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mikomiel/knowledge-guard/internal/buildinfo"
-	"github.com/mikomiel/knowledge-guard/internal/config"
-	"github.com/mikomiel/knowledge-guard/internal/httpserver"
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
-	"github.com/mikomiel/knowledge-guard/internal/read"
-	"github.com/mikomiel/knowledge-guard/internal/search"
-	"github.com/mikomiel/knowledge-guard/internal/server"
-	"github.com/mikomiel/knowledge-guard/internal/source"
-	"github.com/mikomiel/knowledge-guard/internal/stall"
+	"github.com/mikomiel/lorecite/internal/buildinfo"
+	"github.com/mikomiel/lorecite/internal/config"
+	"github.com/mikomiel/lorecite/internal/httpserver"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/policy"
+	"github.com/mikomiel/lorecite/internal/read"
+	"github.com/mikomiel/lorecite/internal/search"
+	"github.com/mikomiel/lorecite/internal/server"
+	"github.com/mikomiel/lorecite/internal/source"
+	"github.com/mikomiel/lorecite/internal/stall"
 )
 
-const usage = `usage: knowledge-guard [--config FILE] COMMAND
-       knowledge-guard --version
+const usage = `usage: lorecite [--config FILE] COMMAND
+       lorecite --version
 
 commands:
   index [--accept-change SOURCE]...
@@ -49,9 +49,9 @@ commands:
   mcp                   serve MCP on standard input and output
   mcp --http ADDRESS [--token-file FILE] [--allow-origin ORIGIN]...
                         serve MCP over HTTP, with the token in
-                        KNOWLEDGE_GUARD_TOKEN or in the token file
+                        LORECITE_TOKEN or in the token file
 
-The default FILE is knowledge-guard.yaml in the current directory.
+The default FILE is lorecite.yaml in the current directory.
 A MODE is outline, summary, section or full. A DOCUMENT is a doc_id or a source
 from a search, or a link such as '[[NAME]]'. Write -- before a QUERY or a DOCUMENT
 that starts with -.`
@@ -83,13 +83,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case ctx.Err() != nil:
 		err = errors.New("interrupted")
 	}
-	fmt.Fprintln(stderr, "knowledge-guard:", err)
+	fmt.Fprintln(stderr, "lorecite:", err)
 	return 1
 }
 
 func command(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	flags := newFlags()
-	file := flags.String("config", "knowledge-guard.yaml", "")
+	file := flags.String("config", "lorecite.yaml", "")
 	version := flags.Bool("version", false, "")
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w\n%w", err, errUsage)
@@ -98,7 +98,7 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		if flags.NArg() > 0 {
 			return errUsage
 		}
-		_, err := fmt.Fprintf(stdout, "knowledge-guard %s\n", buildinfo.Version())
+		_, err := fmt.Fprintf(stdout, "lorecite %s\n", buildinfo.Version())
 		return err
 	}
 	if flags.NArg() == 0 {
@@ -164,7 +164,7 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 }
 
 func newFlags() *flag.FlagSet {
-	flags := flag.NewFlagSet("knowledge-guard", flag.ContinueOnError)
+	flags := flag.NewFlagSet("lorecite", flag.ContinueOnError)
 	flags.SetOutput(io.Discard) // command prints the message with the usage.
 	return flags
 }
@@ -290,7 +290,7 @@ func changeNumbers(c index.Change) string {
 }
 
 func indexCommand(file string) string {
-	return "knowledge-guard --config " + quote(file, runtime.GOOS == "windows") + " index"
+	return "lorecite --config " + quote(file, runtime.GOOS == "windows") + " index"
 }
 
 // quote returns the path as one argument that a user can copy into a shell. On

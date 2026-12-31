@@ -1,9 +1,9 @@
 # Read a document
 
-`knowledge-guard get --json` and the MCP tool `get_document` give the same answer. The [contract](../tests/contract/README.md#a-document-answer) describes its fields.
+`lorecite get --json` and the MCP tool `get_document` give the same answer. The [contract](../tests/contract/README.md#a-document-answer) describes its fields.
 
 ```sh
-knowledge-guard get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
+lorecite get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
 ```
 
 `DOCUMENT` is a `doc_id` or a `source` from a search, or a [wikilink](#wikilinks) from a text. The commit in a `source` is ignored: the answer comes from the current index, and its own `source` names the commit of the text.
@@ -25,7 +25,7 @@ So an agent can pass the `source` of a search result to read that section. A `so
 
 ## Wikilinks
 
-A text can hold a link such as `[[Rota#Night shift|the rota]]`, as Obsidian writes it. An agent passes it unchanged as `document`. On the command line, put it in single quotes: `knowledge-guard get --json '[[Rota]]'`. A link is tried only when no visible document has this text as its `doc_id` or `source`.
+A text can hold a link such as `[[Rota#Night shift|the rota]]`, as Obsidian writes it. An agent passes it unchanged as `document`. On the command line, put it in single quotes: `lorecite get --json '[[Rota]]'`. A link is tried only when no visible document has this text as its `doc_id` or `source`.
 
 | Link | Opens |
 |---|---|

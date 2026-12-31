@@ -1,4 +1,4 @@
-// Package config reads knowledge-guard.yaml.
+// Package config reads lorecite.yaml.
 package config
 
 import (
@@ -14,8 +14,8 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"github.com/mikomiel/knowledge-guard/internal/doc"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/lorecite/internal/doc"
+	"github.com/mikomiel/lorecite/internal/policy"
 )
 
 // Config holds absolute paths.

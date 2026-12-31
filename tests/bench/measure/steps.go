@@ -427,7 +427,7 @@ func (m *measurement) searchContract(ctx context.Context) error {
 		}
 	}
 
-	dir, err := os.MkdirTemp("", "knowledge-guard-measure-")
+	dir, err := os.MkdirTemp("", "lorecite-measure-")
 	if err != nil {
 		return err
 	}
@@ -545,7 +545,7 @@ func writeContractConfig(dir, contract string) (string, error) {
 	quote := func(name string) string {
 		return "'" + strings.ReplaceAll(filepath.Join(corpus, name), "'", "''") + "'"
 	}
-	file := filepath.Join(from, "knowledge-guard.yaml")
+	file := filepath.Join(from, "lorecite.yaml")
 	return file, os.WriteFile(file, fmt.Appendf(nil, `index: index.db
 sources:
   - name: handbook

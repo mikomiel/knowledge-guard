@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/doc"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
-	"github.com/mikomiel/knowledge-guard/internal/source"
+	"github.com/mikomiel/lorecite/internal/doc"
+	"github.com/mikomiel/lorecite/internal/policy"
+	"github.com/mikomiel/lorecite/internal/source"
 )
 
 // Source is one source to index. Commit is empty for a source without Git. An

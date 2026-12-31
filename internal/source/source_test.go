@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikomiel/knowledge-guard/internal/config"
-	"github.com/mikomiel/knowledge-guard/internal/source"
+	"github.com/mikomiel/lorecite/internal/config"
+	"github.com/mikomiel/lorecite/internal/source"
 )
 
 func write(t *testing.T, dir string, files map[string]string) {

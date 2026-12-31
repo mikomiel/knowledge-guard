@@ -1,5 +1,5 @@
 [repository]
-name = "mikomiel/knowledge-guard"
+name = "mikomiel/lorecite"
 base_branch = "main"
 forge = "github"
 

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/doc"
+	"github.com/mikomiel/lorecite/internal/doc"
 )
 
 func TestWithoutComments(t *testing.T) {

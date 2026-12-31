@@ -10,7 +10,7 @@ from merge_guard import policy
 from merge_guard.cli import read_policy
 
 rules = read_policy(".github/merge-guard.toml")
-assert rules.repository == "mikomiel/knowledge-guard" and rules.base_branch == "main"
+assert rules.repository == "mikomiel/lorecite" and rules.base_branch == "main"
 assert rules.reviewer_id == 351676210
 assert rules.reviewer_login == "ecomwizards-gandalf[bot]"
 assert rules.reviewer_type == "Bot"
@@ -38,8 +38,8 @@ for path in (
     assert policy.ordinary(path, rules), path
 
 for path in (
-    "cmd/knowledge-guard/main.go",
-    "cmd/knowledge-guard/main_test.go",
+    "cmd/lorecite/main.go",
+    "cmd/lorecite/main_test.go",
     "internal/buildinfo/version.go",
     "internal/buildinfo/version_test.go",
     "tests/test_build_wheels.py",
@@ -202,7 +202,7 @@ for updated in (
     assert policy.review_plan([updated], rules)[head][0] != "success"
     assert not decision(updated)[0]
 
-fork = dict(pr, head=dict(pr["head"], repo={"full_name": "someone/knowledge-guard"}))
+fork = dict(pr, head=dict(pr["head"], repo={"full_name": "someone/lorecite"}))
 assert decision(fork) == (False, "pull_request_from_fork")
 
 closed = dict(pr, state="closed")

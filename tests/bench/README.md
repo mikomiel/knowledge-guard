@@ -1,6 +1,6 @@
 # Benchmark
 
-Two programs measure a build of knowledge-guard against the limits of [issue 3](https://github.com/mikomiel/knowledge-guard/issues/3). `generate` writes a large synthetic corpus. `measure` runs the build and prints a table. `measure` runs on Linux only.
+Two programs measure a build of LoreCite against the limits of [issue 3](https://github.com/mikomiel/lorecite/issues/3). `generate` writes a large synthetic corpus. `measure` runs the build and prints a table. `measure` runs on Linux only.
 
 ## Run it
 
@@ -45,7 +45,7 @@ Search quality does not depend on the computer, so the required job `checks` tes
 
 The same flags give the same bytes on every platform and in every Go version. A test compares the digest of a small corpus. The default is 5000 files with about 60 MB: about 60 percent English and 40 percent Polish, most files from 2 to 15 KB and a few over 200 KB. The word frequencies are close to a Zipf distribution over about 40000 word forms. Common words such as "the" and "się" are real, all other words are invented.
 
-- `docs` holds the Markdown files, and `knowledge-guard.yaml` the configuration with one source `bench`.
+- `docs` holds the Markdown files, and `lorecite.yaml` the configuration with one source `bench`.
 - `queries.json` holds 100 queries with their kind. `must_not_be_found` lists the documents with an `audience`, which no answer may show. No visible document names them.
 
 ## Method

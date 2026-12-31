@@ -17,11 +17,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mikomiel/knowledge-guard/internal/buildinfo"
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
-	"github.com/mikomiel/knowledge-guard/internal/read"
-	"github.com/mikomiel/knowledge-guard/internal/search"
+	"github.com/mikomiel/lorecite/internal/buildinfo"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/policy"
+	"github.com/mikomiel/lorecite/internal/read"
+	"github.com/mikomiel/lorecite/internal/search"
 )
 
 // Each agent pays for these texts in every session, so keep them short.
@@ -56,7 +56,7 @@ var errorTexts = []struct {
 	text string
 }{
 	{context.DeadlineExceeded, "The call took too long. Try again, for a search with fewer words"},
-	{index.ErrNotReady, "The index is not ready. Run knowledge-guard index with the same --config as this server. After a change of the configuration, also start this server again"},
+	{index.ErrNotReady, "The index is not ready. Run lorecite index with the same --config as this server. After a change of the configuration, also start this server again"},
 	{search.ErrQuery, "The query is not valid. Send a few words or one identifier"},
 	{policy.ErrNotFound, "document not found"},
 	{read.ErrLink, "The link fits more than one document. Write the whole path, such as [[folder/name]] or [[/name]], or pass a doc_id or a source"},
@@ -94,7 +94,7 @@ func New(
 	log *slog.Logger,
 ) *mcp.Server {
 	server := mcp.NewServer(
-		&mcp.Implementation{Name: "knowledge-guard", Version: buildinfo.Version()},
+		&mcp.Implementation{Name: "lorecite", Version: buildinfo.Version()},
 		// Without this, the server offers logging and changes of the tool list.
 		&mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}})
 	add(server, log, tool[searchArguments, search.Answer]{

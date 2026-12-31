@@ -10,7 +10,7 @@ dir="$(cd "$dir" && pwd)"
 cd "$(dirname "$0")/../.."
 # As scripts/build_wheels.py builds a release.
 export CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS="-mod=readonly -trimpath"
-go build -buildvcs=true -o "$dir/knowledge-guard" ./cmd/knowledge-guard
+go build -buildvcs=true -o "$dir/lorecite" ./cmd/lorecite
 go build -o "$dir/measure" ./tests/bench/measure
 go run ./tests/bench/generate -out "$dir/corpus" >&2
-exec "$dir/measure" -binary "$dir/knowledge-guard" -corpus "$dir/corpus" "$@"
+exec "$dir/measure" -binary "$dir/lorecite" -corpus "$dir/corpus" "$@"
