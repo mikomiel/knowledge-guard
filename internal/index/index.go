@@ -52,7 +52,7 @@ const (
 // Build writes a new index file and then replaces the file at path with it.
 // After an error the old file is unchanged. The fingerprint stands for the
 // configuration: a search with another one refuses the index.
-func Build(ctx context.Context, path, fingerprint string, rules *policy.Policy, sources []Source) (Report, error) {
+func Build(ctx context.Context, path, fingerprint string, rules policy.Rules, sources []Source) (Report, error) {
 	dir, base := filepath.Split(path)
 	dir = filepath.Clean(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {

@@ -35,7 +35,7 @@ func (f scanFunc) Scan(ctx context.Context, d policy.Document) (policy.Verdict, 
 }
 
 // The reference configuration of tests/contract. A text with "flagme" is flagged.
-func newPolicy(t *testing.T) *policy.Policy {
+func newPolicy(t *testing.T) policy.Rules {
 	t.Helper()
 	p, err := policy.New(policy.Config{
 		Status:      policy.Filter{Allow: []string{"active"}},
@@ -50,7 +50,7 @@ func newPolicy(t *testing.T) *policy.Policy {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return p
+	return policy.Rules{"handbook": p, "vault": p, "book": p}
 }
 
 // vault makes a source from pairs of a path and a text.
@@ -484,7 +484,7 @@ func TestIndexErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustSearch(t, search.New(path, fingerprint, closed), "pump").Results; len(got) > 0 {
+	if got := mustSearch(t, search.New(path, fingerprint, policy.Rules{"vault": closed}), "pump").Results; len(got) > 0 {
 		t.Errorf("a stricter policy shows %+v", got)
 	}
 	if err := os.Remove(path); err != nil {
@@ -551,7 +551,7 @@ func TestReleasedText(t *testing.T) {
 	for _, r := range mustSearch(t, s, "berth").Results {
 		flags[r.DocID] = r.SecurityFlags
 		for _, text := range []string{r.DisplayText, r.Hierarchy} {
-			released, err := rules.Release(policy.Metadata{}, false, text)
+			released, err := rules["vault"].Release(policy.Metadata{}, false, text)
 			if err != nil || released.Text() != text {
 				t.Errorf("%s: %q still has active HTML", r.DocID, text)
 			}

@@ -38,7 +38,7 @@ func (s *Searcher) result(ctx context.Context, file *index.Reader, h hit, parts 
 	var flags []string
 	var denied error
 	release := func(text string) string {
-		released, err := s.rules.Release(meta, flagged, text)
+		released, err := s.rules[source].Release(meta, flagged, text)
 		if err != nil {
 			denied = err
 			return ""

@@ -18,6 +18,10 @@ sources:
     profile: vault
     include: ["**/*.md"]
     exclude: ["templates/**", "**/private/**"]
+    policy:
+      allow_audiences: [office]
+      status: {allow: [active]}
+      sensitivity: {allow: [public]}
 policy:
   allow_audiences: [crew]
   status: {allow: [active], required: false}
@@ -37,15 +41,27 @@ policy:
 | `sources[].git` | `true` reads the documents from Git, see below. The default is `false`. |
 | `sources[].profile` | The profile of this source. The default is none. |
 | `sources[].include`, `sources[].exclude` | Patterns that choose the files of the source, see [patterns](#include-and-exclude-patterns). |
-| `policy` | Which documents a reader can see, see [visibility](visibility.md). |
+| `sources[].policy` | A policy for this source only, see [a policy for one source](#a-policy-for-one-source). The default is `policy`. |
+| `policy` | Which documents a reader can see in each source without its own policy, see [visibility](visibility.md). |
 | `policy.allow_audiences` | The allowed audiences. The default is none. |
 | `policy.status`, `policy.sensitivity`, `policy.source_class` | `allow` is the list of allowed values. With `required: true`, a document without a value is hidden. The defaults are no value and `false`. |
 
 A relative path starts at the directory of the configuration file. A link in the path of the index or of a source is refused when it lies in a Git checkout, because a commit could lead it to other files. Each search and each read checks the path of the index again. Other links are followed. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a value that looks like a number, a date or a boolean in quotes.
 
-After a change of `sources`, `policy` or the profile of a source, run `index` again: a search or a read refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start.
+After a change of `sources`, `policy`, `sources[].policy` or the profile of a source, run `index` again: a search or a read refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start.
 
 The configuration file has no settings for [MCP over HTTP](http.md). Its address, token and origins come from flags and from the environment variable `KNOWLEDGE_GUARD_TOKEN`.
+
+## A policy for one source
+
+A source without the key `policy` uses the policy of the file. A source with the key has its own policy, with the same keys. It replaces that of the file. What it leaves out never shows more:
+
+| Left out in the source | Effect |
+|---|---|
+| `allow_audiences`, or `allow` of a filter | No value is allowed. The list of the file is **not** inherited. |
+| `required` of a filter, or the whole filter | `required: true` of the file **stays**. Only a written `required: false` removes it. |
+
+In the example above, the source `vault` shows documents for `office` and not for `crew`. Its policy has no `source_class`, so it hides a document that has one. A document without a `sensitivity` stays hidden, because the file requires the value. `policy: {}` is valid and allows no value at all. `policy:` without a value is an error.
 
 ## Which files are documents
 
