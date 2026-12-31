@@ -38,6 +38,7 @@ func TestWithoutComments(t *testing.T) {
 		{"between wikilinks", "[[A]] %%x%% [[B]]\n- ![[A]] %%y%%\n- [[B|c]] `%%`\n", "[[A]]  [[B]]\n- ![[A]] \n- [[B|c]] `%%`\n"},
 		{"block and fence after closed tags", "<div a=\"b\">c</div> <https://h> a -> b\n\n~~~\n%%\n~~~\n%%\nx\n%%\n> b %%y%%\n",
 			"<div a=\"b\">c</div> <https://h> a -> b\n\n~~~\n%%\n~~~\n\n> b \n"},
+		{"dots and an @", "See a.md, @b. 1.5 %%x%% c.%%y%% d@e.f\n", "See a.md, @b. 1.5  c. d@e.f\n"},
 		{"block after closed math", "$$\na\n$$\n\n%%\nx\n%%\nb\n", "$$\na\n$$\n\n\nb\n"},
 	} {
 		got, err := doc.Fields(nil).WithoutComments([]byte(tc.text))
@@ -126,6 +127,8 @@ func TestAmbiguousComments(t *testing.T) {
 		{"fence that starts in a tag", "<a>\n~~~\n\n~~~\n%%SECRET%%\n~~~\n", "line 5: " + enclosed},
 		{"fence that starts in code", "a ``b\n```\n``c\n```\n\n```\n%%SECRET%%\n```\n", "line 7: " + enclosed},
 		{"block after a fence that starts in a tag", "<a>\n~~~\n\n%%\nx\n%%\n", "line 4: " + enclosed},
+		{"URL without a scheme", "example.com/a%%b %%SECRET%% example.com/c%%d\n", enclosed},
+		{"email address", "a%%b@example.com %%SECRET%% c%%d@example.com\n", enclosed},
 		{"URL in brackets", "[https://h]%%b %%SECRET%% c %%\n", enclosed},
 		{"title", "---\ntitle: a %%x%%\n---\n", "%% in the id, the title or an alias"},
 		{"alias", "---\naliases: [a, \"%%x%%\"]\n---\n", "%% in the id, the title or an alias"},
