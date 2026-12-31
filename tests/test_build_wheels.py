@@ -85,3 +85,9 @@ def test_links_in_the_description_lead_to_the_release(tmp_path: Path):
     assert metadata.startswith("Metadata-Version: 2.4\nName: knowledge-guard\nVersion: 1.2.3\n")
     assert "[here](#here)" in metadata
     assert "[there](https://example.com/a)" in metadata
+
+
+def test_the_license_of_tre_has_its_conditions_for_binaries():
+    text = build_wheels.MISSING_LICENSES["modernc.org/libc"].read_text(encoding="utf-8")
+    assert "Ville Laurikari" in text
+    assert "2. Redistributions in binary form must reproduce" in text

@@ -29,6 +29,9 @@ SUMMARY = "Context-efficient search and reading of Markdown knowledge for AI age
 # BSD-2-Clause comes from the part of musl in modernc.org/libc. SQLite is in the public domain.
 LICENSE_EXPRESSION = "Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND MIT"
 LICENSE_FILES = ("LICENSE*", "COPYING*", "NOTICE*", "PATENTS*")
+# The license file of this module refers to the sources of musl for the license of TRE.
+# The text is from src/regex/regcomp.c of musl 1.2.5.
+MISSING_LICENSES = {"modernc.org/libc": ROOT / "scripts" / "licenses" / "TRE.txt"}
 # The Linux program is static, so it also runs with musl. Go 1.27 needs macOS 13.
 PLATFORMS = {
     ("linux", "amd64"): "manylinux_2_17_x86_64.musllinux_1_2_x86_64",
@@ -85,6 +88,8 @@ def build(goos: str, goarch: str, version: str, out: Path) -> tuple[bytes, dict[
             raise SystemExit(f"{module} has no license file")
         for path in found:
             licenses[f"third_party/{module}/{path.name}"] = path.read_bytes()
+        if missing := MISSING_LICENSES.get(module):
+            licenses[f"third_party/{module}/{missing.name}"] = missing.read_bytes()
     return program.read_bytes(), licenses
 
 
