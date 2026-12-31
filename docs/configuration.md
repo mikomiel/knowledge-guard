@@ -205,6 +205,7 @@ knowledge-guard --config 'knowledge-guard.yaml' index --accept-change notes
 `index` writes a small JSON file next to the index file, with `.build.json` after its name: `index.db.build.json` for `index.db`. It holds what the index file does not say:
 
 - `hidden` and `skipped_count`: how many documents of the index in use are hidden, for each reason, and how many were skipped. `skipped` has the source, the path and the reason of the first 100.
+- `digests`: for each source, a SHA-256 number that stands for the paths and the texts of all its documents. [`doctor`](doctor.md) uses it to see if the documents changed.
 - `failure`: the time and the reason of the last run, when it kept the old index. A failed run changes only this part when the numbers belong to the index in use. The next run that replaces the index removes it. A blocked [large change](#large-changes) replaces the index, so it is no failure here.
 - `build`: the random number of the build that the numbers belong to. The index file has the same number.
 
