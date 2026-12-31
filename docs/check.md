@@ -6,7 +6,9 @@
 lorecite --config lorecite.yaml check
 ```
 
-It reads the sources and not the index, so it needs no `index` before it. It changes no file of yours and does not use the network. All rules for links are on without any setting. The front matter is checked only against the rules that you write.
+It reads the sources and not the index, so it needs no `index` before it. It does not use the network, and it writes no file, except for the [baseline](#old-findings) when you ask for one. All rules for links are on without any setting. The front matter is checked only against the rules that you write.
+
+When your repository already has many problems, start with a [baseline](#old-findings): then only new ones fail.
 
 **A hidden document is not checked, and the report does not mention it.** The [policy](visibility.md) decides this, as for a search. So a wrong word such as `status: activ` can take a document out of the check without a message. `index` prints how many documents are hidden. To check more documents, use a second configuration with a wider policy.
 
@@ -61,6 +63,60 @@ JSON and SARIF have at most 1000 characters of a link. A longer one has its firs
 A hostile document can still make a large one. The largest document that LoreCite reads has 4 MiB and room for about a million references. When all name one broken target of 1000 letters, the report has about 1.2 GB as JSON or SARIF, and 0.3 GB as text. When each character of the target needs a long escape, SARIF has about 12 GB, JSON 4 to 7 GB and the text 2 GB.
 
 These numbers are for a short path. Each finding repeats the path of its document, in JSON twice and in SARIF with up to three characters for each byte. So a path of 4 KB with letters outside of ASCII can add about 8 GB to JSON and 12 GB to SARIF.
+
+## Old findings
+
+A baseline is a file with the findings that you accept for now. With it, only a new finding fails.
+
+1. Write the file:
+
+   ```sh
+   lorecite --config lorecite.yaml check --write-baseline check-baseline.json
+   ```
+
+   It prints `baseline: 31 findings` and ends with exit code 0.
+2. Read the file and commit it. A person can review it, because it has one entry for each link or field of a document.
+3. Run the check with it, in CI and on your computer:
+
+   ```sh
+   lorecite --config lorecite.yaml check --baseline check-baseline.json
+   ```
+
+The path of the file is relative to the current directory. `check` uses no baseline that you do not name.
+
+### What is new
+
+An entry has the rule, the source, the path of the document, the link or the field, and a count. It has no line, so a text above an old finding does not make it new. When a document has more equal findings than the count, the last ones are new.
+
+**After you rename a document or change a broken link, its findings are new.** The old entries are then fixed. The same is true after you rename a source.
+
+### What is fixed
+
+An entry is fixed when the documents have fewer such findings than its count, for example after you repaired a link, removed a source or switched off a rule. A fixed entry never fails the check:
+
+```text
+fixed: docs:guide.md: link-target: "setup.md"
+documents: 14
+unchecked links: 1
+known findings: 30
+fixed findings: 1
+findings: 0
+Write the baseline again to remove the fixed findings.
+```
+
+- Only `--write-baseline` changes the file, and no entry expires. As long as a fixed entry is in the file, the same problem can come back without a failure. So write the baseline again after a repair. This also accepts all new findings, so look at them first.
+- A fixed entry has the name of the source and the path in it. A number such as `(2)` at the end is the count when it is above 1.
+- A document that is hidden now can be in the baseline from before. Its entries are then shown as fixed.
+- Without a verdict, the report has no fixed entry, because nobody can know what is fixed.
+
+`--json` adds `known`, the number of known findings, and `fixed`, the list of the fixed entries. Without `--baseline`, both are absent. `--sarif` has only the new findings: **the log does not show in any way that there are known ones**, so a tool that reads it can take them as solved.
+
+### Writing the file
+
+- `--write-baseline` does not go together with `--baseline`, `--json` or `--sarif`.
+- It replaces only a baseline. It refuses another file, a link and a directory. When a merge broke the baseline, remove the file and write it again.
+- It writes nothing when there is no verdict, or when the file would be larger than 16 MiB. When the file cannot be written, the old one is unchanged.
+- On Linux and macOS, only its owner can read and write the new file.
 
 ## Rules
 
@@ -151,16 +207,16 @@ sources:
 
 | Code | Meaning |
 |---|---|
-| 0 | All documents were read, and there is no finding. |
-| 1 | All documents were read, and there is at least one finding. |
+| 0 | All documents were read, and there is no finding, or no new one with `--baseline`. With `--write-baseline`: the file was written. |
+| 1 | All documents were read, and there is at least one finding, or a new one with `--baseline`. |
 | 2 | The command line is wrong. |
-| 3 | There is no verdict: a document or a source could not be read, there is no visible document, the configuration has an error, the output could not be written, or a signal ended the check. |
+| 3 | There is no verdict: a document or a source could not be read, there is no visible document, the configuration or the baseline has an error, the output or the baseline could not be written, or a signal ended the check. |
 
 With an unreadable document, the report still has the findings of the others, and its last line is `status: incomplete`. `index` names the documents that it cannot read. A note with too much text in one block for the parser makes the check incomplete too, but `index` does not name it.
 
 ## In CI
 
-A job can run the check for each pull request, because each finding ends it with an error:
+A job can run the check for each pull request, because each finding ends it with an error. Add `--baseline` for a repository with [old findings](#old-findings).
 
 ```yaml
 - run: lorecite --config lorecite.yaml check

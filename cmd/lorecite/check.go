@@ -12,11 +12,21 @@ import (
 	checker "github.com/mikomiel/lorecite/internal/check"
 )
 
-// checkSources writes the findings of all sources in one form. Each error has the exit
-// code 3, so that a CI job can tell a wrong document from a check that did not work.
-func checkSources(ctx context.Context, file string, write func(checker.Report, io.Writer) error, stdout, stderr io.Writer) error {
-	report, err := findProblems(ctx, file, stderr)
-	if err == nil {
+// baselineFiles are the values of --baseline and --write-baseline. At most one is set.
+type baselineFiles struct{ known, write string }
+
+// checkSources writes the findings of all sources in one form, or a new baseline. Each
+// error has the exit code 3, so that a CI job can tell a wrong document from a check that
+// did not work.
+func checkSources(ctx context.Context, file string, baseline baselineFiles, write func(checker.Report, io.Writer) error, stdout, stderr io.Writer) error {
+	report, err := findProblems(ctx, file, baseline.known, stderr)
+	switch {
+	case err != nil:
+	case baseline.write != "":
+		if err = checker.WriteBaseline(ctx, baseline.write, report); err == nil {
+			_, err = fmt.Fprintf(stdout, "baseline: %d findings\n", len(report.Findings))
+		}
+	default:
 		err = write(report, interruptible{ctx, stdout})
 	}
 	code := exitCode(3)
@@ -26,7 +36,7 @@ func checkSources(ctx context.Context, file string, write func(checker.Report, i
 	case err != nil:
 	case report.Unverified() != "":
 		err = errors.New(report.Unverified())
-	case len(report.Findings) > 0:
+	case len(report.Findings) > 0 && baseline.write == "":
 		err, code = fmt.Errorf("the check found problems: %d", len(report.Findings)), 1
 	default:
 		return nil
@@ -49,10 +59,17 @@ func (w interruptible) Write(p []byte) (int, error) {
 	return w.Writer.Write(p)
 }
 
-func findProblems(ctx context.Context, file string, stderr io.Writer) (checker.Report, error) {
+func findProblems(ctx context.Context, file, baseline string, stderr io.Writer) (checker.Report, error) {
 	c, rules, err := load(file)
 	if err != nil {
 		return checker.Report{}, err
+	}
+	// Before the sources, so that a wrong name fails fast.
+	var known checker.Baseline
+	if baseline != "" {
+		if known, err = checker.ReadBaseline(baseline); err != nil {
+			return checker.Report{}, err
+		}
 	}
 	corpus, err := checker.Read(ctx, c, rules)
 	if err != nil {
@@ -61,6 +78,9 @@ func findProblems(ctx context.Context, file string, stderr io.Writer) (checker.R
 	report, err := checker.Run(corpus, c, rules)
 	if err != nil {
 		return checker.Report{}, err
+	}
+	if baseline != "" {
+		report = known.Apply(report)
 	}
 	noteUncommitted(ctx, c.Sources, stderr)
 	return report, ctx.Err()
@@ -75,7 +95,26 @@ func checkText(report checker.Report, w io.Writer) error {
 			return err
 		}
 	}
-	fmt.Fprintf(b, "documents: %d\nunchecked links: %d\nfindings: %d\n", report.Documents, report.Unchecked, len(report.Findings))
+	fixed := 0
+	if report.Comparison != nil {
+		for _, e := range report.Fixed {
+			line := fmt.Sprintf("fixed: %s:%s: %s: %q", e.Source, e.Path, e.Rule, label(e.Subject))
+			if e.Count > 1 {
+				line += fmt.Sprintf(" (%d)", e.Count)
+			}
+			b.WriteString(oneLine(line))
+			b.WriteByte('\n')
+			fixed += e.Count
+		}
+	}
+	fmt.Fprintf(b, "documents: %d\nunchecked links: %d\n", report.Documents, report.Unchecked)
+	if report.Comparison != nil {
+		fmt.Fprintf(b, "known findings: %d\nfixed findings: %d\n", report.Known, fixed)
+	}
+	fmt.Fprintf(b, "findings: %d\n", len(report.Findings))
+	if fixed > 0 {
+		b.WriteString("Write the baseline again to remove the fixed findings.\n")
+	}
 	if report.Incomplete {
 		b.WriteString("status: incomplete\n")
 	}

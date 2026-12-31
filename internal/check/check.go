@@ -31,10 +31,11 @@ func compare(a, b Finding) int {
 // Report is the result for all documents of a corpus.
 type Report struct {
 	// Incomplete is that of the Corpus. Then no finding proves nothing.
-	Incomplete bool      `json:"incomplete"`
-	Documents  int       `json:"documents"`
-	Unchecked  int       `json:"unchecked"` // links whose target nobody can know
-	Findings   []Finding `json:"findings"`  // in the order of the corpus, then of compare
+	Incomplete  bool      `json:"incomplete"`
+	Documents   int       `json:"documents"`
+	Unchecked   int       `json:"unchecked"` // links whose target nobody can know
+	*Comparison           // nil without a baseline
+	Findings    []Finding `json:"findings"` // in the order of the corpus, then of compare
 }
 
 // Run checks the documents that Read got with the same configuration and rules.

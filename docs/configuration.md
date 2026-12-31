@@ -239,8 +239,8 @@ The file is for the operator only, because it can name documents that a reader m
 
 | Code | Meaning |
 |---|---|
-| 0 | Success. `index` also ends with 0 when it skipped files, [`graph`](graph.md) when its graph is incomplete, `mcp` when a signal ends it, [`doctor`](doctor.md) when every check passed, and [`check`](check.md) when it read all documents and found no problem. |
-| 1 | Failure, and no other code fits. The standard error output has the reason. `mcp` ends with 1 when it cannot use its address, origin or token. `doctor` ends with 1 when at least one check fails, and its report is on the standard output. `check` ends with 1 when it read all documents and found a problem. |
+| 0 | Success. `index` also ends with 0 when it skipped files, [`graph`](graph.md) when its graph is incomplete, `mcp` when a signal ends it, [`doctor`](doctor.md) when every check passed, and [`check`](check.md) when it read all documents and found no problem that is new for its [baseline](check.md#old-findings), or wrote one. |
+| 1 | Failure, and no other code fits. The standard error output has the reason. `mcp` ends with 1 when it cannot use its address, origin or token. `doctor` ends with 1 when at least one check fails, and its report is on the standard output. `check` ends with 1 when it read all documents and found a problem that its baseline does not have. |
 | 2 | The command line is wrong, for example an unknown flag, options of `get` that do not fit together, or an unknown source name in `--accept-change`. The standard error output has the reason, if there is one, and the usage. |
-| 3 | For `doctor`: no failure, but a warning or a check that is not verified. For `check`: no verdict, because a document could not be read, there is no visible document, or the command failed, for example with an error in the configuration. |
+| 3 | For `doctor`: no failure, but a warning or a check that is not verified. For `check`: no verdict, because a document could not be read, there is no visible document, or the command failed, for example with an error in the configuration or the baseline. |
 | 4 | Only for `index`: it replaced the index, but it blocked a [large change](#large-changes). The new index is in use and it is incomplete. |

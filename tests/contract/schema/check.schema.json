@@ -5,6 +5,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["status", "incomplete", "documents", "unchecked", "findings"],
+  "dependentRequired": { "known": ["fixed"], "fixed": ["known"] },
   "properties": {
     "status": {
       "description": "not_verified when the report is incomplete or there is no document, else failure when there is a finding, else pass.",
@@ -20,8 +21,33 @@
       "type": "integer",
       "minimum": 0
     },
+    "known": {
+      "description": "The number of findings that the baseline has. They are not in findings. Only with --baseline.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "fixed": {
+      "description": "What the baseline has and the documents do not have any more. Empty when there is none or the status is not_verified, never null. Only with --baseline. The texts come from the baseline file, so a path or a rule can be any text.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "source", "path", "subject", "count"],
+        "properties": {
+          "rule": { "type": "string", "minLength": 1 },
+          "source": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 },
+          "subject": {
+            "description": "As in findings.",
+            "type": "string",
+            "maxLength": 1000
+          },
+          "count": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
     "findings": {
-      "description": "Empty when there is none, never null.",
+      "description": "Without the known ones. Empty when there is none, never null.",
       "type": "array",
       "items": {
         "type": "object",

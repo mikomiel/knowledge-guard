@@ -1129,10 +1129,12 @@ func TestCheckRefusesChangedLists(t *testing.T) {
 	const status = `{"index_incomplete": true, "built_at": "2026-01-02T03:04:05Z"}`
 	const report = `{"status": "failure", "incomplete": false, "documents": 1, "unchecked": 0, "findings": [` +
 		`{"rule": "link-target", "source": "vault", "path": "a.md", "file": "vault/a.md", "line": 1, "subject": "b.md", "message": "none"}]}`
+	const compared = `{"status": "pass", "incomplete": false, "documents": 1, "unchecked": 0, "known": 0, "fixed": [` +
+		`{"rule": "link-target", "source": "vault", "path": "a.md", "subject": "b.md", "count": 1}], "findings": []}`
 	check := func(schema, document string) error {
 		return contractCase{Schema: schema}.check(answer{document: []byte(document)})
 	}
-	if err := errors.Join(check("collections", list), check("collections", `{"index_incomplete": false, "collections": []}`), check("status", status), check("check", report)); err != nil {
+	if err := errors.Join(check("collections", list), check("collections", `{"index_incomplete": false, "collections": []}`), check("status", status), check("check", report), check("check", compared)); err != nil {
 		t.Errorf("check() = %v, want nil", err)
 	}
 	for _, tt := range []struct{ schema, recorded, old, changed string }{
@@ -1157,6 +1159,13 @@ func TestCheckRefusesChangedLists(t *testing.T) {
 		{"check", report, `"message": "none"`, `"message": "none", "title": "A"`},
 		{"check", report, `"vault/a.md"`, `"/vault/a.md"`},
 		{"check", report, `"vault/a.md"`, `"../vault/a.md"`},
+		{"check", compared, `"known": 0, `, ``},
+		{"check", compared, `"known": 0`, `"known": -1`},
+		{"check", compared, `[{"rule": "link-target", "source": "vault", "path": "a.md", "subject": "b.md", "count": 1}]`, `null`},
+		{"check", compared, `, "count": 1`, ``},
+		{"check", compared, `"count": 1`, `"count": 0`},
+		{"check", compared, `"count": 1`, `"count": 1, "line": 1`},
+		{"check", compared, `"b.md"`, `"` + strings.Repeat("b", 1001) + `"`},
 	} {
 		refused(t, tt.schema+" with "+tt.changed, func() error {
 			return check(tt.schema, strings.Replace(tt.recorded, tt.old, tt.changed, 1))
