@@ -55,7 +55,21 @@ def license_files(directory: Path) -> list[Path]:
     return sorted({path for pattern in LICENSE_FILES for path in directory.glob(pattern)})
 
 
-def build(goos: str, goarch: str, version: str, out: Path) -> tuple[bytes, dict[str, bytes]]:
+def collect_licenses(directories: dict[str, Path]) -> dict[str, bytes]:
+    """The license files of the project and of the module in each directory."""
+    licenses = {"LICENSE": (ROOT / "LICENSE").read_bytes()}
+    for module, directory in sorted(directories.items()):
+        found = license_files(directory)
+        if not any(path.name.startswith(("LICENSE", "COPYING")) for path in found):
+            raise SystemExit(f"{module} has no license file")
+        if missing := MISSING_LICENSES.get(module):
+            found.append(missing)
+        for path in found:
+            licenses[f"third_party/{module}/{path.name}"] = path.read_bytes()
+    return licenses
+
+
+def build(goos: str,goarch: str, version: str, out: Path) -> tuple[bytes, dict[str, bytes]]:
     """The program for one platform, and the license files that go with it."""
     env = os.environ | {
         "CGO_ENABLED": "0",
@@ -80,17 +94,10 @@ def build(goos: str, goarch: str, version: str, out: Path) -> tuple[bytes, dict[
         "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Dir}}{{end}}{{end}}", f"./cmd/{NAME}",
         env=env,
     )
-    directories.update(line.split("\t") for line in listed.splitlines() if line)
-    licenses = {"LICENSE": (ROOT / "LICENSE").read_bytes()}
-    for module, directory in sorted(directories.items()):
-        found = license_files(Path(directory))
-        if not any(path.name.startswith(("LICENSE", "COPYING")) for path in found):
-            raise SystemExit(f"{module} has no license file")
-        for path in found:
-            licenses[f"third_party/{module}/{path.name}"] = path.read_bytes()
-        if missing := MISSING_LICENSES.get(module):
-            licenses[f"third_party/{module}/{missing.name}"] = missing.read_bytes()
-    return program.read_bytes(), licenses
+    for line in filter(None, listed.splitlines()):
+        module, directory = line.split("\t")
+        directories[module] = Path(directory)
+    return program.read_bytes(), collect_licenses(directories)
 
 
 def description(readme: str, version: str) -> str:

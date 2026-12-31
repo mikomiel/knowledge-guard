@@ -87,7 +87,10 @@ def test_links_in_the_description_lead_to_the_release(tmp_path: Path):
     assert "[there](https://example.com/a)" in metadata
 
 
-def test_the_license_of_tre_has_its_conditions_for_binaries():
-    text = build_wheels.MISSING_LICENSES["modernc.org/libc"].read_text(encoding="utf-8")
+def test_libc_comes_with_the_license_of_tre(tmp_path: Path):
+    (tmp_path / "LICENSE").write_bytes(b"license of libc")
+    licenses = build_wheels.collect_licenses({"modernc.org/libc": tmp_path})
+    assert licenses["third_party/modernc.org/libc/LICENSE"] == b"license of libc"
+    text = licenses["third_party/modernc.org/libc/TRE.txt"].decode()
     assert "Ville Laurikari" in text
     assert "2. Redistributions in binary form must reproduce" in text
