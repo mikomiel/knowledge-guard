@@ -56,7 +56,7 @@ func TestLinkAfterTheIndex(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := os.Symlink(target, filepath.Join(dir, link)); err != nil {
-			t.Fatal(err)
+			t.Skipf("no symbolic links here: %v", err)
 		}
 	}
 	r := read.New(path, fingerprint, rules)

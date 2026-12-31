@@ -3,6 +3,7 @@ package contract_test
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -47,7 +48,7 @@ func TestPathContainment(t *testing.T) {
 		{"parent in a citation", "handbook:../" + target},
 		{"absolute", outside},
 		{"absolute in a citation", "handbook:" + outside},
-		{"file URL", "file://" + filepath.ToSlash(outside)},
+		{"file URL", "file:///" + strings.TrimPrefix(filepath.ToSlash(outside), "/")}, // also right for C:/
 		{"encoded", "handbook:%2e%2e%2fvault%2fguides%2fgetting-started.md"},
 		{"encoded twice", "handbook:%252e%252e%252fvault%252fguides%252fgetting-started.md"},
 		{"backslashes", `handbook:..\vault\guides\getting-started.md`},
