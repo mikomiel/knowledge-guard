@@ -236,7 +236,7 @@ func TestOldIndexWithoutNumbers(t *testing.T) {
 		blocked bool
 	}{
 		{"good index", func(*testing.T, string) {}, true},
-		{"old layout", change("UPDATE meta SET layout = 5"), false},
+		{"layout 6", change("ALTER TABLE meta DROP COLUMN built; UPDATE meta SET layout = 6"), true},
 		{"missing table", change("DROP TABLE sources"), false},
 		{"damaged pages", func(t *testing.T, path string) {
 			data, err := os.ReadFile(path)
@@ -255,8 +255,10 @@ func TestOldIndexWithoutNumbers(t *testing.T) {
 		}
 		build(100)
 		test.damage(t, path)
-		if report := build(10); (len(report.Blocked) > 0) != test.blocked || report.Documents != 10 {
-			t.Errorf("%s: report %+v, want blocked %t", test.name, report, test.blocked)
+		for range 2 { // The second build must not accept what the first one blocked.
+			if report := build(10); (len(report.Blocked) > 0) != test.blocked || report.Documents != 10 {
+				t.Errorf("%s: report %+v, want blocked %t", test.name, report, test.blocked)
+			}
 		}
 	}
 }
