@@ -162,7 +162,7 @@ var (
 	// The start of the address or the name of a link that is not simple.
 	linkTail = regexp.MustCompile(`\][(\[]|[^\]]\]:`)
 	// No space next to a $ and no digit after it: this is math for every program.
-	inlineMath = regexp.MustCompile(`\$((?:\\[A-Za-z]|[^\s%$<>|:\\\x00` + "`" + `])(?:[ ]*(?:\\[A-Za-z]|[^\s%$<>|:\\\x00` + "`" + `]))*)\$([^0-9$]|$)`)
+	inlineMath = regexp.MustCompile(`\$((?:\\[A-Za-z]|[^\s%$<>\[\]|:\\\x00` + "`" + `])(?:[ ]*(?:\\[A-Za-z]|[^\s%$<>\[\]|:\\\x00` + "`" + `]))*)\$([^0-9$]|$)`)
 	mathBlock  = regexp.MustCompile(`(?m)^\$\$(?:\n?(?:[^$%<\n\x00` + "`" + `]|<[^!$%\n\x00` + "`" + `]))+\n?\$\$$`)
 	open       = regexp.MustCompile(`\$\$|<!--|\$(?:\n?[^\n])*\n?\x01`)
 	// What can start or end other syntax. One $ is a price, and math needs two.

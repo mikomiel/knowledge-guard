@@ -82,6 +82,7 @@ func TestAmbiguousComments(t *testing.T) {
 		{"HTML comment that ends in code", "<!-- a\n\n`--> %%` SECRET %%\n", "line 3: " + enclosed},
 		{"math that ends in code inside a comment", "$$\n\n%%`$$`%% SECRET %%\n", "line 3: " + enclosed},
 		{"HTML comment that ends in code inside a comment", "<!-- a\n\n%%`-->`%% SECRET %%\n", "line 3: " + enclosed},
+		{"wikilink that starts in math and ends in code", "$[[a$ b`[[%%]]%% SECRET`\n", enclosed},
 		{"URL that ends in code", "://`%% a` SECRET %%\n", enclosed},
 		{"address of a link", "[t](a%%b) %%SECRET%% [u](c%%d)\n", enclosed},
 		{"title of a link", "[t](a \") %% b\") %%SECRET%% [u](c \") %% d\")\n", enclosed},
