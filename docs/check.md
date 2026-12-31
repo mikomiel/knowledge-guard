@@ -154,9 +154,10 @@ sources:
 | `<a href="path">`, `<img src="path">` | Targets with a placeholder of a template: `{{`, `{%`, `${`, or a `{` at the start |
 | `[[note]]`, `![[note]]` in a source with [`syntax: obsidian`](configuration.md#obsidian-vaults) | Links in code, in comments and in the front matter, and all links in a `.txt` file |
 
-- A path starts at the folder of the document. A path with a `/` at its start begins at the root of the source.
-- The case of letters counts, also on a system where it does not count for files.
-- A wikilink follows the [rules of `get`](reading.md#wikilinks), and can also start at the folder of the note. `[[../Rota]]` and `[[./Rota]]` always start there. They lead only to the file with this path, and never to an `id` or an alias. `[[crew/Rota]]` starts there when nothing fits it from the root. For a name with a folder, the source of the note comes before the other sources, and before an `id` or an alias. A `../` that leaves the source leads to nothing. In a source with `syntax: obsidian`, a Markdown link or image follows the same rules when its path does not exist, so `[text](../Rota)` opens `Rota.md`.
+- The path of a Markdown or an HTML link starts at the folder of the document. A path with a `/` at its start begins at the root of the source.
+- The case of letters counts in such a path, also on a system where it does not count for files.
+- A wikilink follows the [rules of `get`](reading.md#wikilinks), and can also start at the folder of the note. `[[../Rota]]` and `[[./Rota]]` always start there. They lead only to the file with this path, and never to an `id` or an alias. `[[crew/Rota]]` starts there when nothing fits it from the root. For a name with a folder, the source of the note comes before the other sources, and before an `id` or an alias. A `../` that leaves the source leads to nothing.
+- In a source with `syntax: obsidian`, a Markdown link or image whose path does not exist follows the rules of a wikilink: the case of letters does not count, and `[text](../Rota)` opens `Rota.md`. So the check does not find each link that works in Obsidian and is broken on GitHub.
 - A link to a hidden document, or to one that `exclude` leaves out, gives the same finding as a link to a missing one. When the link is right, use `ignore_links`.
 - A link to another file or to a directory is right when it exists. A directory that has only hidden or excluded documents counts as missing.
 - A link out of all sources, through a symbolic link or into a submodule gives no finding, because nobody can know its target. `unchecked links` counts them.
@@ -219,11 +220,16 @@ With an unreadable document, the report still has the findings of the others, an
 A job can run the check for each pull request, because each finding ends it with an error. Add `--baseline` for a repository with [old findings](#old-findings).
 
 ```yaml
+- run: pipx install lorecite
 - run: lorecite --config lorecite.yaml check
 ```
 
+The runners of GitHub have `pipx`. Pin the version of LoreCite with `lorecite==VERSION`, so that a new release does not change the result of the job.
+
+The policy in this configuration has to allow the audiences and the statuses of your documents. Else each link from a visible document to a [hidden](visibility.md) one is a finding.
+
 To give the findings to another tool, write them to a file with `check --sarif > check.sarif`. The step that uploads the file must also run after exit code 1, because the check then ends its own step with an error. After exit code 3, the file can be empty or cut.
 
-This repository checks its own documentation in CI this way, with [lorecite.yaml](../lorecite.yaml).
+This repository checks its own documentation in CI too, with [lorecite.yaml](../lorecite.yaml).
 
 A source with `git: true` is read from the [commit](configuration.md#git-sources) that is checked out. When there are changes that are not committed, `check` says so on the standard error output and still reads the commit. For this it runs `git status`, as `index` does, which can start a filter from your Git configuration, see [Git sources](configuration.md#git-sources). To check a text before you commit it, use a source without `git: true`.

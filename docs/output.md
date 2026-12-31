@@ -1,6 +1,6 @@
 # Output of the command line
 
-`search`, `get`, `collections`, `status` and [`graph`](graph.md) have two forms. Without `--json`, they print text for people. With `--json`, they print the JSON that the [contract](../tests/contract/README.md) describes. The text can change, so programs use `--json`.
+`search`, `get`, `collections`, `status` and [`graph`](graph.md) have two forms. Without `--json`, they print text for people. With `--json`, they print the JSON that the [contract](../tests/contract/README.md) describes. The text can change, so programs use `--json`. [`check`](check.md) and [`doctor`](doctor.md) have both forms too, but other exit codes.
 
 ```text
 $ lorecite --config examples/lorecite.yaml search "how long do you keep an umbrella"
@@ -22,6 +22,7 @@ next: lorecite --config 'examples/lorecite.yaml' get 'handbook:lost-property.md#
 
 - A text of a document is indented or stands behind a label such as `title:`. A line that starts at column 0 comes from the program, so a document cannot fake a `next:` line. `get` indents the text by two spaces. For the exact text, use `--json`.
 - Line ends and tabs stay. CR LF and a lone CR become a line end. Every other control character, every bidirectional control, U+2028, U+2029 and every byte that is not UTF-8 become `�` (U+FFFD). A field on one line has a space for a line end or a tab.
+- `confidence` says how many words of the question the section has, with its headings and the title of the document. [Function words](search-words.md#function-words) that the search leaves out do not count. Another word with the same start can count as [another form](search-words.md#known-limits), such as `window` for `wind`. The value is `high` for all words, or when the question holds an identifier of the document, `medium` for at least half, else `low`. It does not say that the section answers the question.
 - A title and a heading path are cut after 200 characters and end with `...`.
 - The text is for a terminal only, not for a web page. It joins the headings above a section with ` > `, and the [sanitizer](visibility.md#html-sanitizer) did not clean the joined line.
 
