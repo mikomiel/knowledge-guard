@@ -127,7 +127,7 @@ Two fields cannot have the same name, also not two names that differ only in one
 
 ## Obsidian vaults
 
-With `syntax: obsidian`, the text between two `%%` markers is not in the index, not in an answer and not given to a scanner. Without the key, it is text like any other. The key applies to every document of the source, also to `.txt` files.
+With `syntax: obsidian`, the text between two `%%` markers is not in the index, not in an answer and not given to a scanner. Without the key, it is text like any other. The key applies to every document of the source, also to `.txt` files. The front matter has no comments: its values stay as they are written.
 
 | In a note | Result |
 |---|---|
@@ -137,7 +137,7 @@ With `syntax: obsidian`, the text between two `%%` markers is not in the index, 
 
 A note without a `title` and without a heading of level 1 has the name of its file as its title. Links, embeds such as `![[Rota]]`, block ids and callouts stay as they are written. An embed is never replaced by the text of the other note.
 
-**A note is skipped as a whole when the end of a comment is not certain.** Otherwise a wrong pair of markers could show the text of a comment. `index` prints `ambiguous comment` with the line and one of these reasons. A note that the policy hides is not reported.
+**A note is skipped as a whole when the end of a comment is not certain.** Otherwise a wrong pair of markers could show the text of a comment. `index` prints `ambiguous comment` with one of these reasons and, except for the last one, the line. A note that the policy hides is not reported.
 
 | Reason | Repair |
 |---|---|
@@ -148,12 +148,14 @@ A note without a `title` and without a heading of level 1 has the name of its fi
 | `\ before %%` | Remove the `\`, or write `\%\%` for two percent signs. |
 | `%% in the id, the title or an alias` | Remove the comment from the front matter. |
 
-The reason `near` means that the paragraph of the comment has text that can start or end other syntax. The `%%` can then be a part of that syntax. The same holds for `%%` in inline code.
+The reason `near` means that the paragraph of the comment has text that can start or end other syntax. The `%%` can then be a part of that syntax. The same holds for `%%` in code.
 
 - These are certain, so a comment can stand next to them: `[[Rota]]`, `[[Rota|name]]`, `![[Rota]]`, `[text](address)`, `[ ]`, `[!note]`, `[^1]`, `$x + y$` and one price such as `$5`.
 - These are not certain: HTML, a character after `\`, an address in `<>`, the title of a link, a link over two lines, a second `$` that is not a part of such math, a URL that touches `%%`, and a lone `[`, `]` or backtick.
 - In a table, a comment with a `|` in it is not certain. A comment over more than one line cannot start or end in a table.
-- An HTML comment, or a block of math that does not close, makes these not certain in the text after it: a comment over more than one line, a comment with inline code in it, and `%%` in inline code. A block of math has `$$` at the start of its first line and at the end of its last line, and no blank line.
+- An HTML comment, a tag that does not close on its line, a tag such as `<pre>` or `<code>`, and a block of math that does not close can go on for many paragraphs. So these are not certain in the text after them: a comment over more than one line, a comment with inline code in it, and `%%` in code. After an HTML comment or such a tag, a comment in a paragraph with a `>` is not certain too.
+- The same three are not certain after a fenced code block that starts next to such text or in HTML, because the program cannot be sure where the code ends.
+- A block of math has `$$` at the start of its first line and at the end of its last line, and no blank line.
 
 These rules follow the public help pages of Obsidian. Where these are silent, the program skips the note.
 
