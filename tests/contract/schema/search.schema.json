@@ -46,9 +46,10 @@
           "pattern": "^[a-z0-9][a-z0-9_-]*(@[0-9a-f]{40})?:[^/#\\\\\\x00-\\x1f][^#\\\\\\x00-\\x1f]*(#[^\\x00-/:-`{-\\x7f]+(-[^\\x00-/:-`{-\\x7f]+)*)?$"
         },
         "hierarchy": {
-          "description": "The headings above the text, one string each, outermost first. Empty for text before the first heading.",
+          "description": "The headings above the text, one string each, outermost first. Empty for text before the first heading. Each has at most 1000 characters, and a longer one ends with '...' as a part of them. The maxLength is higher, because the answer has '&lt;' for the '<' of an active HTML tag.",
           "type": "array",
-          "items": { "type": "string" }
+          "maxItems": 6,
+          "items": { "type": "string", "maxLength": 2500 }
         },
         "display_text": {
           "description": "A snippet of the section, 1 to 400 characters.",

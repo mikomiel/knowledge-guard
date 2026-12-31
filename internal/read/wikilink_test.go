@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikomiel/lorecite/internal/doc"
 	"github.com/mikomiel/lorecite/internal/index"
 	"github.com/mikomiel/lorecite/internal/policy"
 	"github.com/mikomiel/lorecite/internal/read"
@@ -114,6 +115,43 @@ func TestWikilinkUsesThePolicyOfTheSource(t *testing.T) {
 	}
 	if _, err := r.Read(t.Context(), read.Request{Document: "[[0#None]]"}); err != read.ErrSection {
 		t.Errorf("error %v, want %v", err, read.ErrSection)
+	}
+}
+
+// The hierarchy has only the start of a long heading, but a link has all of it.
+func TestWikilinkToALongHeading(t *testing.T) {
+	t.Parallel()
+	long, signs := strings.Repeat("Tide ", 300), strings.Repeat("🌙", 1100)
+	r, _ := build(t, "", "a.md", "# "+long+"one\n\n## Part\n\n# "+long+"two: x\n\n## Part\n\n# "+long+"two: x\n\n## End\n\n# "+signs+"\n\n"+
+		"# "+signs+"☀\n\n# "+long+"three hundred\n\n# "+long+"C\n\n# "+long+"C++\n\n# C "+long+"\n\n# C++ "+long+"\n\n"+
+		"# ["+long+"four][r]\n\n[r]: https://example.com\n")
+	one, two := doc.Locator(long+"one"), doc.Locator(long+"two: x")
+	for link, want := range map[string]string{
+		long + "one":               one,
+		long + "TWO: x":            two,
+		long + "two x":             two,
+		long + "two: x#Part":       "part-2",
+		long + "two: x#End":        "end",
+		signs:                      "section",
+		signs + "☀":                "section-2",
+		long + "C":                 doc.Locator(long + "C"),
+		long + "C++":               doc.Locator(long+"C") + "-2",
+		"C " + long:                doc.Locator("C " + long),
+		"C++ " + long:              doc.Locator("C "+long) + "-2",
+		long + "four":              doc.Locator(long + "four"), // The address stands at another place.
+		long[:997] + "...":         one,                        // The cut headings are equal, so the first one counts.
+		long + "one#Part#None":     "",
+		long + "one#" + long + "x": "",
+		long + "three":             "", // This is only the start of a heading.
+	} {
+		got, err := r.Read(t.Context(), read.Request{Document: "[[a#" + link + "]]"})
+		if want == "" {
+			if err != read.ErrSection {
+				t.Errorf("...%s: error %v, want %v", link[len(link)-10:], err, read.ErrSection)
+			}
+		} else if err != nil || got.Citation != "vault:a.md#"+want {
+			t.Errorf("...%s: %d bytes of a citation, error %v, want #...%s", link[len(link)-10:], len(got.Citation), err, want[max(0, len(want)-10):])
+		}
 	}
 }
 

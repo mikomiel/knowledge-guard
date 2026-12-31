@@ -247,6 +247,20 @@ func TestHierarchy(t *testing.T) {
 	}
 }
 
+func TestLongTitleInAnAnswer(t *testing.T) {
+	t.Parallel()
+	s := build(t, filepath.Join(t.TempDir(), "index.db"),
+		vault("a.md", "# "+strings.Repeat("title ", 3334)+"\n\n"+strings.Repeat("## ferry\n\nstop\n\n", 2000)))
+	answer := mustSearch(t, s, "ferry")
+	data, err := json.Marshal(answer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(answer.Results) != 2 || len(data) > 3000 {
+		t.Errorf("%d results in %d bytes", len(answer.Results), len(data))
+	}
+}
+
 func TestIdentifiers(t *testing.T) {
 	t.Parallel()
 	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(
