@@ -29,6 +29,9 @@ SUMMARY = "Context-efficient search and reading of Markdown knowledge for AI age
 # BSD-2-Clause comes from the part of musl in modernc.org/libc. SQLite is in the public domain.
 LICENSE_EXPRESSION = "Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND MIT"
 LICENSE_FILES = ("LICENSE*", "COPYING*", "NOTICE*", "PATENTS*")
+# The license file of this module refers to the sources of musl for the license of TRE.
+# The text is from src/regex/regcomp.c of musl 1.2.5.
+MISSING_LICENSES = {"modernc.org/libc": ROOT / "scripts" / "licenses" / "TRE.txt"}
 # The Linux program is static, so it also runs with musl. Go 1.27 needs macOS 13.
 PLATFORMS = {
     ("linux", "amd64"): "manylinux_2_17_x86_64.musllinux_1_2_x86_64",
@@ -52,7 +55,21 @@ def license_files(directory: Path) -> list[Path]:
     return sorted({path for pattern in LICENSE_FILES for path in directory.glob(pattern)})
 
 
-def build(goos: str, goarch: str, version: str, out: Path) -> tuple[bytes, dict[str, bytes]]:
+def collect_licenses(directories: dict[str, Path]) -> dict[str, bytes]:
+    """The license files of the project and of the module in each directory."""
+    licenses = {"LICENSE": (ROOT / "LICENSE").read_bytes()}
+    for module, directory in sorted(directories.items()):
+        found = license_files(directory)
+        if not any(path.name.startswith(("LICENSE", "COPYING")) for path in found):
+            raise SystemExit(f"{module} has no license file")
+        if missing := MISSING_LICENSES.get(module):
+            found.append(missing)
+        for path in found:
+            licenses[f"third_party/{module}/{path.name}"] = path.read_bytes()
+    return licenses
+
+
+def build(goos: str,goarch: str, version: str, out: Path) -> tuple[bytes, dict[str, bytes]]:
     """The program for one platform, and the license files that go with it."""
     env = os.environ | {
         "CGO_ENABLED": "0",
@@ -77,15 +94,10 @@ def build(goos: str, goarch: str, version: str, out: Path) -> tuple[bytes, dict[
         "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Dir}}{{end}}{{end}}", f"./cmd/{NAME}",
         env=env,
     )
-    directories.update(line.split("\t") for line in listed.splitlines() if line)
-    licenses = {"LICENSE": (ROOT / "LICENSE").read_bytes()}
-    for module, directory in sorted(directories.items()):
-        found = license_files(Path(directory))
-        if not any(path.name.startswith(("LICENSE", "COPYING")) for path in found):
-            raise SystemExit(f"{module} has no license file")
-        for path in found:
-            licenses[f"third_party/{module}/{path.name}"] = path.read_bytes()
-    return program.read_bytes(), licenses
+    for line in filter(None, listed.splitlines()):
+        module, directory = line.split("\t")
+        directories[module] = Path(directory)
+    return program.read_bytes(), collect_licenses(directories)
 
 
 def description(readme: str, version: str) -> str:

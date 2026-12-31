@@ -85,3 +85,12 @@ def test_links_in_the_description_lead_to_the_release(tmp_path: Path):
     assert metadata.startswith("Metadata-Version: 2.4\nName: knowledge-guard\nVersion: 1.2.3\n")
     assert "[here](#here)" in metadata
     assert "[there](https://example.com/a)" in metadata
+
+
+def test_libc_comes_with_the_license_of_tre(tmp_path: Path):
+    (tmp_path / "LICENSE").write_bytes(b"license of libc")
+    licenses = build_wheels.collect_licenses({"modernc.org/libc": tmp_path})
+    assert licenses["third_party/modernc.org/libc/LICENSE"] == b"license of libc"
+    text = licenses["third_party/modernc.org/libc/TRE.txt"].decode()
+    assert "Ville Laurikari" in text
+    assert "2. Redistributions in binary form must reproduce" in text

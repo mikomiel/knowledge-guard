@@ -24,10 +24,6 @@ type result struct {
 	Source        string   `json:"source"`
 	Hierarchy     string   `json:"hierarchy"`
 	DisplayText   string   `json:"display_text"`
-	Score         float64  `json:"score"`
-	DenseScore    *float64 `json:"dense_score"`
-	LexicalScore  *float64 `json:"lexical_score"`
-	MatchType     string   `json:"match_type"`
 	ExactIDMatch  bool     `json:"exact_id_match"`
 	Confidence    string   `json:"confidence"`
 	SecurityFlags []string `json:"security_flags"`
@@ -42,8 +38,7 @@ type answer struct {
 }
 
 var (
-	resultFields = []string{"confidence", "dense_score", "display_text", "doc_id", "exact_id_match",
-		"hierarchy", "lexical_score", "match_type", "score", "security_flags", "source"}
+	resultFields = []string{"confidence", "display_text", "doc_id", "exact_id_match", "hierarchy", "security_flags", "source"}
 	// The rules of tests/contract: its schema and checkCitations.
 	citation = regexp.MustCompile(`^([a-z0-9][a-z0-9_-]*)(@[0-9a-f]{40})?:([^#\\\x00-\x1f]+)(?:#([\p{L}\p{Nd}]+(?:-[\p{L}\p{Nd}]+)*))?$`)
 )
@@ -67,6 +62,9 @@ func parseAnswer(query string, content any) (answer, error) {
 	if *raw.Query != query {
 		return answer{}, fmt.Errorf("%w: it answers the query %q", errInvalid, *raw.Query)
 	}
+	if len(raw.Results) > 5 {
+		return answer{}, fmt.Errorf("%w: it has %d results", errInvalid, len(raw.Results))
+	}
 	a := answer{incomplete: *raw.IndexIncomplete, canonical: string(data)}
 	for i, fields := range raw.Results {
 		r, err := parseResult(fields)
@@ -82,7 +80,7 @@ func parseResult(fields map[string]jsontext.Value) (result, error) {
 	var names []string
 	for name, value := range fields {
 		names = append(names, name)
-		if value.Kind() == 'n' && name != "dense_score" && name != "lexical_score" {
+		if value.Kind() == 'n' {
 			return result{}, fmt.Errorf("%s is null", name)
 		}
 	}
@@ -111,14 +109,6 @@ func parseResult(fields map[string]jsontext.Value) (result, error) {
 		err = fmt.Errorf("source %q must have a commit only for a git source", r.Source)
 	case length < 1 || length > 400:
 		err = fmt.Errorf("display_text has %d characters", length)
-	case r.Score < 0,
-		r.DenseScore != nil && (*r.DenseScore < 0 || *r.DenseScore > 1),
-		r.LexicalScore != nil && *r.LexicalScore < 0:
-		err = errors.New("a score is out of range")
-	case !slices.Contains([]string{"lexical", "dense", "hybrid"}, r.MatchType):
-		err = fmt.Errorf("match_type is %q", r.MatchType)
-	case (r.LexicalScore == nil) != (r.MatchType == "dense"), (r.DenseScore == nil) != (r.MatchType == "lexical"):
-		err = fmt.Errorf("the scores do not fit the match_type %s", r.MatchType)
 	case !slices.Contains([]string{"high", "medium", "low"}, r.Confidence):
 		err = fmt.Errorf("confidence is %q", r.Confidence)
 	case len(slices.Compact(flags)) != len(r.SecurityFlags):
