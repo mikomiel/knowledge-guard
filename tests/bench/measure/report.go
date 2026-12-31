@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // report is the JSON output. A nil part means that its measurement failed. It
@@ -202,20 +203,44 @@ func exitCode(rows []row) int {
 	return code
 }
 
+func number(x float64) string { return strconv.FormatFloat(math.Round(x*1000)/1000, 'f', -1, 64) }
+
+func (x row) shownValue() string {
+	if x.Value == nil {
+		return "-"
+	}
+	return number(*x.Value)
+}
+
+// annotations writes a GitHub Actions warning for each row above its target,
+// and an error for each row that makes the exit code not 0.
+func (r *report) annotations(w io.Writer) error {
+	var out []byte
+	for _, x := range r.Rows {
+		level := "error"
+		switch x.Verdict {
+		case ok, notMeasured:
+			continue
+		case aboveTarget:
+			level = "warning"
+		}
+		value := strings.TrimSpace(x.shownValue() + " " + x.Unit)
+		out = fmt.Appendf(out, "::%s title=Budget::%s: %s (value %s, target %s, limit %s)\n",
+			level, x.Measure, x.Verdict, value, number(x.Target), number(x.Limit))
+	}
+	_, err := w.Write(out)
+	return err
+}
+
 func (r *report) markdown(w io.Writer) error {
 	var out []byte
 	line := func(format string, args ...any) { out = fmt.Appendf(out, format+"\n", args...) }
-	number := func(x float64) string { return strconv.FormatFloat(math.Round(x*1000)/1000, 'f', -1, 64) }
 
 	line("%s, built with %s, %s, %s, %d cores", r.Program, r.GoVersion, r.System, r.CPU, r.Cores)
 	line("Corpus: %d files, %d bytes\n", r.CorpusFiles, r.CorpusBytes)
 	line("| Measure | Unit | Value | Target | Limit | Verdict |\n|---|---|---|---|---|---|")
 	for _, x := range r.Rows {
-		value := "-"
-		if x.Value != nil {
-			value = number(*x.Value)
-		}
-		line("| %s | %s | %s | %s | %s | %s |", x.Measure, x.Unit, value, number(x.Target), number(x.Limit), x.Verdict)
+		line("| %s | %s | %s | %s | %s | %s |", x.Measure, x.Unit, x.shownValue(), number(x.Target), number(x.Limit), x.Verdict)
 	}
 
 	line("\n| Value without a limit | |\n|---|---|")

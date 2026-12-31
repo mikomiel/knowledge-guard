@@ -7,7 +7,7 @@ Two programs measure a build of knowledge-guard against the limits of [issue 3](
 From the repository root:
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/knowledge-guard ./cmd/knowledge-guard
+CGO_ENABLED=0 go build -trimpath -buildvcs=true -o /tmp/knowledge-guard ./cmd/knowledge-guard
 go run ./tests/bench/generate -out /tmp/bench-corpus
 go run ./tests/bench/measure -binary /tmp/knowledge-guard -corpus /tmp/bench-corpus -json /tmp/bench.json
 ```
@@ -23,6 +23,21 @@ Use a computer that has no other work. `measure` deletes the index file in the c
 `go run` prints the exit code of the program, but always exits with 1 itself. Build `measure` first when a script needs the code.
 
 The table and the JSON file have no host name, user name or absolute path. The standard error output can have paths.
+
+## In CI
+
+The job `budgets` in [ci.yml](../../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on `ubuntu-24.04`. It builds the program with the flags of `scripts/build_wheels.py`, generates the default corpus and runs `measure` once with `-annotate`.
+
+| Verdict | In the job |
+|---|---|
+| `ok`, `not measured here` | Passes. |
+| `above target`: over the target, at or under the limit | A warning annotation. Passes. |
+| `needs a fix`: over the limit | An error annotation. Fails. |
+| `failed`: not measured | An error annotation. Fails. |
+
+The tables are in the log and in the summary of the run. A failure before the tables, such as a wrong input, is only in the log. A change in a value that stays at or under its target is not reported.
+
+A shared runner is noisy, and the job does not try a second time. A limit is changed only with a reason. The job is not a required check, but merge-guard merges only when every check is green, so a red result stops an automatic merge until somebody runs the job again.
 
 ## The corpus
 
