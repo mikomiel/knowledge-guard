@@ -139,7 +139,7 @@ A wrong pattern, a directory that is not mounted or a wrong branch can take many
 - The change is larger than `drift.percent` **and** larger than `drift.minimum`, up or down.
 - The source had documents and now has none. No value of `drift` allows this.
 
-Without an accepted number above 0 there is no check: in the first build, for a new or renamed source, and after an index that is damaged, deleted or has another layout. A change of the configuration does not switch the check off. Both values of `drift` are whole numbers from 0 to 1000000.
+Without an accepted number above 0 there is no check: in the first build, for a new or renamed source, and after an index that is damaged or deleted. A change of the configuration or a new version of the program does not switch the check off. Both values of `drift` are whole numbers from 0 to 1000000.
 
 The new index replaces the old one also when a source is blocked. All other sources are built as usual. The index holds a document of a blocked source only when the document is visible now **and** its path was in the old index, always with the text of now:
 
