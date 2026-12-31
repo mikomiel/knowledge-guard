@@ -54,7 +54,7 @@ func (m *measurement) search(ctx context.Context, s *server, query string, hidde
 	fail := func(err error) (answer, []string, time.Duration, error) {
 		return answer{}, nil, 0, fmt.Errorf("search %q: %w", query, err)
 	}
-	reply, took, err := s.search(ctx, query)
+	reply, took, err := s.call(ctx, "search_knowledge", map[string]any{"query": query})
 	if err != nil {
 		return fail(err)
 	}
@@ -70,6 +70,7 @@ func (m *measurement) search(ctx context.Context, s *server, query string, hidde
 	if err != nil {
 		return fail(err)
 	}
+	a.textBytes = textBytes(reply)
 	return a, shown, took, nil
 }
 
@@ -412,7 +413,9 @@ func (m *measurement) searchContract(ctx context.Context) error {
 		return errors.New("the reference data has no questions or identifiers, or the baseline has other questions")
 	}
 	var hidden []hiddenDocument
+	paths := map[string]string{}
 	for _, d := range visibility {
+		paths[d.DocID] = d.Path
 		if !d.Visible {
 			hidden = append(hidden, hiddenDocument{DocID: d.DocID, Path: d.Path})
 		}
@@ -443,6 +446,7 @@ func (m *measurement) searchContract(ctx context.Context) error {
 	defer s.stop()
 
 	values := contractValues{BaselineRecall: baseline.Recall, BaselineMRR: baseline.MRR, WrongIdentifiers: []wrongIdentifier{}}
+	var answers []answer
 	for i, q := range questions {
 		if q.ID != baseline.Questions[i].ID || len(q.DocIDs) == 0 {
 			return fmt.Errorf("question %s has no baseline or no expected document", q.ID)
@@ -457,6 +461,7 @@ func (m *measurement) searchContract(ctx context.Context) error {
 			values.MRR += 1 / float64(*rank) / float64(len(questions))
 		}
 		values.Questions = append(values.Questions, questionRank{q.ID, rank, baseline.Questions[i].Rank})
+		answers = append(answers, a)
 	}
 	values.Recall, values.MRR = round(values.Recall), round(values.MRR)
 
@@ -478,6 +483,29 @@ func (m *measurement) searchContract(ctx context.Context) error {
 		}
 	}
 	m.report.Contract = &values
+
+	saved := contextValues{Group: "reference corpus"}
+	for i, q := range questions {
+		a := answers[i]
+		// The first hit of an expected document. Without one, the agent reads the file.
+		at := slices.IndexFunc(a.results, func(r result) bool { return slices.Contains(q.DocIDs, r.DocID) })
+		id := q.DocIDs[0]
+		if at >= 0 {
+			id = a.results[at].DocID
+		}
+		info, err := os.Stat(filepath.Join(m.contract, "corpus", filepath.FromSlash(paths[id])))
+		if err != nil {
+			return err
+		}
+		section := info.Size()
+		if at >= 0 {
+			if section, err = m.readSection(ctx, s, a.results[at].Source); err != nil {
+				return err
+			}
+		}
+		saved.add(info.Size(), a.textBytes, section)
+	}
+	m.report.Context = append(m.report.Context, saved)
 	return nil
 }
 

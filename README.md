@@ -65,6 +65,8 @@ The server can also answer many clients over HTTP, with a token: see [MCP over H
 
 The server has two tools, `search_knowledge` and `get_document`. [Read a document](docs/reading.md) describes how to read only the part that you need. The [contract](tests/contract/README.md) describes the answers.
 
+An agent that reads one section loads less than with whole files when the files are long. For files from 16 KiB, a search and one section took 74 % less in [our benchmark](tests/bench/README.md#saved-context), by an estimate of the tokens; for files under 8 KiB, it took more.
+
 ## Contribute
 
 [CONTRIBUTING.md](CONTRIBUTING.md) describes the setup, the checks and the review. Report vulnerabilities as [SECURITY.md](SECURITY.md) describes, not in a public issue.

@@ -113,22 +113,11 @@ jobs:
             ~/.cache/go-build
           key: ${{ runner.os }}-go-${{ hashFiles('**/go.mod', '**/go.sum') }}
           restore-keys: ${{ runner.os }}-go-
-      - name: Build the release program, the measure program and the corpus
-        env:
-          # As scripts/build_wheels.py builds a release.
-          CGO_ENABLED: "0"
-          GOTOOLCHAIN: local
-          GOFLAGS: -mod=readonly -trimpath
-        run: |
-          go build -buildvcs=true -o "$RUNNER_TEMP/knowledge-guard" ./cmd/knowledge-guard
-          go build -o "$RUNNER_TEMP/measure" ./tests/bench/measure
-          go run ./tests/bench/generate -out "$RUNNER_TEMP/corpus"
-      # Not "go run", which hides the exit code. "shell: bash" sets pipefail, so tee hides none.
+      # "shell: bash" sets pipefail, so tee hides no exit code.
       - name: Measure against the budgets
         shell: bash
         run: |
-          "$RUNNER_TEMP/measure" -binary "$RUNNER_TEMP/knowledge-guard" -corpus "$RUNNER_TEMP/corpus" -annotate |
-            tee -a "$GITHUB_STEP_SUMMARY"
+          bash tests/bench/run.sh "$RUNNER_TEMP/bench" -annotate | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The scan of the tree, the whole history and the commit messages.
   shared-scan:
