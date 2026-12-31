@@ -72,13 +72,13 @@ const (
 // Build writes a new index file and then replaces the file at path with it.
 // After an error the old file is unchanged. The fingerprint stands for the
 // configuration: a search with another one refuses the index. The index keeps start
-// as its time, so start must be before the choice of the first commit.
+// as its time, so start must be before the choice of the first commit. Build takes no
+// lock: its caller needs Lock when another build can run at the same time.
 func Build(ctx context.Context, path, fingerprint string, start time.Time, rules policy.Rules, sources []Source) (Report, error) {
-	dir, base := filepath.Split(path)
-	dir = filepath.Clean(dir)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return Report{}, fmt.Errorf("create the index directory: %w", err)
+	if err := MakeDirectory(path); err != nil {
+		return Report{}, err
 	}
+	dir, base := filepath.Dir(path), filepath.Base(path)
 	if err := checkOld(path); err != nil {
 		return Report{}, err
 	}
@@ -102,10 +102,6 @@ func Build(ctx context.Context, path, fingerprint string, start time.Time, rules
 	}
 	if err := syncFile(temporary); err != nil {
 		return Report{}, fmt.Errorf("sync the new index: %w", err)
-	}
-	// The build can take minutes, and a checkout can put another file there.
-	if err := checkOld(path); err != nil {
-		return Report{}, err
 	}
 	if err := replace(ctx, temporary, path); err != nil {
 		return Report{}, fmt.Errorf("replace the index: %w", err)
@@ -185,10 +181,17 @@ func syncFile(path string) error {
 
 // replace renames the file. Windows refuses that while a search has the old
 // file open, so it tries again there for a short time.
+//
+// The build can take minutes, and a checkout can put another file there. So each
+// rename has its own check. A file that comes between the check and the rename is
+// still lost: no rename can check the file that it replaces.
 func replace(ctx context.Context, from, to string) error {
 	deadline := time.Now().Add(replaceTimeout)
 	for {
 		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := checkOld(to); err != nil {
 			return err
 		}
 		err := os.Rename(from, to)

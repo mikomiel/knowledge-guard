@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -198,7 +199,6 @@ func load(file string) (*config.Config, policy.Rules, error) {
 }
 
 func buildIndex(ctx context.Context, file string, accepted []string, stdout, stderr io.Writer) error {
-	start := time.Now() // before the first source, because source.Read chooses the commit
 	c, rules, err := load(file)
 	if c == nil {
 		return err
@@ -208,6 +208,22 @@ func buildIndex(ctx context.Context, file string, accepted []string, stdout, std
 			return fmt.Errorf("--accept-change: no source has the name %q", name)
 		}
 	}
+	if err == nil { // Else it could be the missing directory of a source.
+		err = index.MakeDirectory(c.Index)
+	}
+	// Without the lock, this run may not even write a failure: the record belongs to
+	// the other run.
+	release, locked := index.Lock(c.Index)
+	if err != nil && errors.Is(locked, fs.ErrNotExist) {
+		return err // Without the directory, there is also no record.
+	}
+	if locked != nil {
+		return errors.Join(err, locked)
+	}
+	defer release()
+	// Before the first source, because source.Read chooses the commit. After the lock,
+	// so that the times have the order of the runs.
+	start := time.Now()
 	var report index.Report
 	var notes []string
 	if err == nil {

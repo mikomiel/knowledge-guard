@@ -200,6 +200,18 @@ lorecite --config 'lorecite.yaml' index --accept-change notes
 - A file with a new path counts as new, so a file that was moved can wait too.
 - The check sees only the number. It does not notice when other documents replace the same number of documents, or a slow change in many small steps.
 
+## Runs at the same time
+
+Only one `index` can work on an index file at a time. While it runs, another one ends at once with exit code 1 and changes neither the index nor the [record](#record-of-the-last-build):
+
+```text
+lorecite: another run of index works on /data/index.db, so this run changed nothing. Try again when the other run has ended
+```
+
+The run that works may have read the documents before your last change. So a job of cron or a Git hook that gets this error has to run `index` again later, or the change waits for the next run. Searches and reads do not wait for a run.
+
+The lock is on an empty file next to the index file, with `.lock` after its name: `index.db.lock` for `index.db`. The file stays after the run and does not mean that a run works now. The system ends the lock with the process, also when the process is killed. Do not delete the file while `index` runs, because a second run could then start. On a file system without locks, such as some network drives, `index` ends with an error and builds nothing.
+
 ## Record of the last build
 
 `index` writes a small JSON file next to the index file, with `.build.json` after its name: `index.db.build.json` for `index.db`. It holds what the index file does not say:
@@ -209,11 +221,11 @@ lorecite --config 'lorecite.yaml' index --accept-change notes
 - `failure`: the time and the reason of the last run, when it kept the old index. A failed run changes only this part when the numbers belong to the index in use. The next run that replaces the index removes it. A blocked [large change](#large-changes) replaces the index, so it is no failure here.
 - `build`: the random number of the build that the numbers belong to. The index file has the same number.
 
-The numbers are not known when the index file is missing or is from another build, for example after you put an older file back. A failed run then writes the record without `hidden` and `build`, and its `skipped_count` of 0 says nothing. Runs at the same time and a run that is killed can have this result too. The next run that replaces the index writes the numbers again.
+The numbers are not known when the index file is missing or is from another build, for example after you put an older file back. A failed run then writes the record without `hidden` and `build`, and its `skipped_count` of 0 says nothing. A run that is killed can have this result too. The next run that replaces the index writes the numbers again.
 
-A run leaves the record as it was when a signal ends it, when the command line is wrong, or when the configuration has an error. Only one error of the configuration is recorded: a source directory that is missing or is not a directory.
+A run leaves the record as it was when a signal ends it, when the command line is wrong, when it cannot get the [lock](#runs-at-the-same-time), or when the configuration has an error. Only one error of the configuration is recorded: a source directory that is missing or is not a directory.
 
-The file is for the operator only, because it can name documents that a reader must not see, see [visibility](visibility.md#hidden-and-missing-documents). In a Git checkout, add it to `.gitignore` together with the index file. `index` never replaces a link or another file with this name, and on Linux and macOS it does not write to a record that other users can read. On Windows, the rights of the directory decide who can read the index file and the record: keep them in a directory that only you can read. `index` makes no directory only for the record. When it cannot write the record, it says so on the standard error output. The index and the exit code stay the same.
+The file is for the operator only, because it can name documents that a reader must not see, see [visibility](visibility.md#hidden-and-missing-documents). In a Git checkout, add it to `.gitignore` together with the index file and the [lock file](#runs-at-the-same-time). `index` never replaces a link or another file with this name, and on Linux and macOS it does not write to a record that other users can read. On Windows, the rights of the directory decide who can read the index file and the record: keep them in a directory that only you can read. `index` makes no directory only for the record. When it cannot write the record, it says so on the standard error output. The index and the exit code stay the same.
 
 ## Exit codes
 

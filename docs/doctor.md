@@ -26,7 +26,7 @@ Each check has one of these values as its `status`: `pass`, `warning`, `failure`
 
 `source` counts the documents that `path`, `include` and `exclude` select, also those that the policy hides or that `index` skips. `changes` compares the paths and the texts of these documents, and not the times of the files. It does not say which document changed. For a Git source it compares the last commit, so a new commit that changes no document is no change. It then looks for changes that are not committed, in the same way as `index`, so a `clean` filter of Git can run and write below `.git`.
 
-`build`, `changes`, `documents` and `skipped` need the [record of the last build](configuration.md#record-of-the-last-build). Without it, or when its numbers do not belong to the index file, they are not verified. Some failed runs of `index` are not in the record, so `build` can pass after them: a run that a signal ended, a run with an error in the configuration, and a run that could not write the record, for example because it must not write into the directory. The time of the index comes from the index itself.
+`build`, `changes`, `documents` and `skipped` need the [record of the last build](configuration.md#record-of-the-last-build). Without it, or when its numbers do not belong to the index file, they are not verified. Some failed runs of `index` are not in the record, so `build` can pass after them: a run that a signal ended, a run that could not get the [lock](configuration.md#runs-at-the-same-time), for example because another one was at work, a run with an error in the configuration, and a run that could not write the record, for example because it must not write into the directory. The time of the index comes from the index itself.
 
 ## Output
 
