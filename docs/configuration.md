@@ -75,7 +75,7 @@ A pattern is compared with the path of a file relative to the `path` of the sour
 - The comparison is exact, also in the case of letters: `Private/**` does not match `private/a.md`. Only the Unicode form of an accented letter does not count.
 - The name of a directory alone leaves out nothing: write `drafts/**` and not `drafts`.
 - A file that the patterns leave out is not read, not counted and not listed as skipped. A directory that cannot be read is always listed as skipped, also when `exclude` would leave out everything in it.
-- These are errors: an empty list, a `/` at the start or the end, `//`, a part that is `.` or `..`, a `\`, `**` together with other characters in one part, a class that is empty or not closed, and a class that starts with `!`, because the sign for "not" is `^`.
+- These are errors: an empty list, a `/` at the start or the end, `//`, a part that is `.` or `..`, a `\`, `**` together with other characters in one part, a class that is empty or not closed, a range such as `[z-a]`, a `-` that is not between two characters of a class, and a class that starts with `!`, because the sign for "not" is `^`.
 
 ## Profiles
 
