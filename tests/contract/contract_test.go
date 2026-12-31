@@ -2,8 +2,10 @@
 package contract_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -13,6 +15,8 @@ import (
 	"go/token"
 	"io/fs"
 	"maps"
+	"net/http"
+	"net/http/httputil"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +26,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode"
@@ -31,11 +36,12 @@ import (
 )
 
 const (
-	mcpCommand   = "mcp"
-	searchTool   = "search_knowledge"
-	readTool     = "get_document"
-	cliLimit     = 20 * time.Second
-	sessionLimit = 60 * time.Second
+	mcpCommand    = "mcp"
+	tokenVariable = "KNOWLEDGE_GUARD_TOKEN"
+	searchTool    = "search_knowledge"
+	readTool      = "get_document"
+	cliLimit      = 20 * time.Second
+	sessionLimit  = 60 * time.Second
 )
 
 var binaryFlag = flag.String("binary", "",
@@ -73,17 +79,7 @@ type answer struct {
 func TestContract(t *testing.T) {
 	program := programUnderTest(t)
 	program.indexCorpus(t)
-	cases := slices.Concat(loadCases(t, "cases"), loadCases(t, "security"))
-	hidden := hiddenDocuments(t)
-	for i := range cases {
-		cases[i].Absent = slices.Concat(cases[i].Absent, hidden)
-	}
-	var absent []string
-	for _, tc := range cases {
-		absent = append(absent, tc.Absent...)
-	}
-	slices.Sort(absent)
-	absent = slices.Compact(absent)
+	cases, absent := allCases(t)
 
 	ctx, cancel := context.WithTimeout(t.Context(), sessionLimit)
 	defer cancel()
@@ -94,11 +90,144 @@ func TestContract(t *testing.T) {
 		t.Fatalf("start the MCP server: %v", err)
 	}
 
+	program.runCases(ctx, t, client, cases, absent)
+}
+
+// TestContractHTTP runs the MCP cases again. The transport must not change an answer.
+func TestContractHTTP(t *testing.T) {
+	program := programUnderTest(t)
+	program.indexCorpus(t)
+	cases, absent := allCases(t)
+	cases = slices.DeleteFunc(cases, func(tc contractCase) bool { return tc.MCP == nil })
+
+	ctx, cancel := context.WithTimeout(t.Context(), sessionLimit)
+	defer cancel()
+	token := rand.Text() + rand.Text()
+	server := program.command(ctx, mcpCommand, "--http", "127.0.0.1:0")
+	server.Env = append(server.Env, tokenVariable+"="+token)
+	stderr, err := server.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stdout bytes.Buffer
+	server.Stdout = &stdout
+	if err := server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer // Read it only after logged is closed.
+	address, logged := make(chan string, 1), make(chan struct{})
+	var incomplete error // the same
+	go func() {
+		defer close(logged)
+		lines := bufio.NewScanner(stderr)
+		defer func() { incomplete = lines.Err() }()
+		for lines.Scan() {
+			fmt.Fprintln(&log, lines.Text())
+			if _, rest, ok := strings.Cut(lines.Text(), "address="); ok && len(address) == 0 {
+				address <- strings.TrimSpace(rest)
+			}
+		}
+	}()
+	endpoint := ""
+	select {
+	case found := <-address:
+		endpoint = "http://" + found + "/mcp"
+	case <-logged:
+		t.Fatalf("the server ended without an address on stderr: %s", &log)
+	case <-ctx.Done():
+		t.Fatal("the server wrote no address to stderr")
+	}
+
+	for name, headers := range map[string][]string{
+		"no token":    nil,
+		"wrong token": {"Bearer " + token + "x"},
+		"two tokens":  {"Bearer " + token, "Bearer " + token},
+	} {
+		t.Run(name, func(t *testing.T) {
+			request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint,
+				strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Header = http.Header{
+				"Authorization": headers,
+				"Content-Type":  {"application/json"},
+				"Accept":        {"application/json, text/event-stream"},
+			}
+			response, err := http.DefaultTransport.RoundTrip(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			answer, err := httputil.DumpResponse(response, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if response.StatusCode != http.StatusUnauthorized || holds(answer, searchTool) || holds(answer, token) {
+				t.Errorf("want status 401 without a tool and without the token, got\n%s", answer)
+			}
+		})
+	}
+
+	web := &tokenTransport{token: token}
+	client, err := connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: &http.Client{Transport: web}})
+	if err != nil {
+		t.Fatalf("connect to the MCP server: %v", err)
+	}
+	program.runCases(ctx, t, client, cases, absent)
+	if web.answers.Load() == 0 || web.leaks.Load() != 0 {
+		t.Errorf("%d of %d HTTP answers hold the token", web.leaks.Load(), web.answers.Load())
+	}
+
+	if runtime.GOOS == "windows" { // It cannot send an interrupt to one process.
+		cancel()
+	} else if err := server.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	<-logged
+	if err := server.Wait(); err != nil && runtime.GOOS != "windows" {
+		t.Errorf("end of the server after an interrupt: %v\n%s", err, &log)
+	}
+	if incomplete != nil {
+		t.Errorf("read stderr: %v", incomplete)
+	}
+	if holds(log.Bytes(), token) || stdout.Len() > 0 {
+		t.Errorf("stderr holds the token, or stdout is not empty: %s", &stdout)
+	}
+}
+
+// A tokenTransport sends the token and looks for it in the head and the body of each answer.
+type tokenTransport struct {
+	token          string
+	answers, leaks atomic.Int32
+}
+
+func (c *tokenTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	request = request.Clone(request.Context())
+	request.Header.Set("Authorization", "Bearer "+c.token)
+	response, err := http.DefaultTransport.RoundTrip(request)
+	if err != nil {
+		return nil, err
+	}
+	answer, err := httputil.DumpResponse(response, true)
+	if err != nil {
+		return nil, errors.Join(err, response.Body.Close())
+	}
+	c.answers.Add(1)
+	if holds(answer, c.token) {
+		c.leaks.Add(1)
+	}
+	return response, nil
+}
+
+// runCases runs the cases in one MCP session and ends the session.
+func (p program) runCases(ctx context.Context, t *testing.T, client mcpClient, cases []contractCase, absent []string) {
+	t.Helper()
 	compared := map[string]int{}
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			if tc.CLI != nil {
-				got, err := program.callCLI(ctx, *tc.CLI)
+				got, err := p.callCLI(ctx, *tc.CLI)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -121,7 +250,7 @@ func TestContract(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			fromCLI, err := program.callCLI(ctx, same)
+			fromCLI, err := p.callCLI(ctx, same)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -424,6 +553,19 @@ func (c mcpClient) send(ctx context.Context, call mcpCall) (answer, error) {
 		}
 	}
 	return got, nil
+}
+
+// allCases also returns the "absent" texts of all cases.
+func allCases(t *testing.T) (cases []contractCase, absent []string) {
+	t.Helper()
+	cases = slices.Concat(loadCases(t, "cases"), loadCases(t, "security"))
+	hidden := hiddenDocuments(t)
+	for i := range cases {
+		cases[i].Absent = slices.Concat(cases[i].Absent, hidden)
+		absent = append(absent, cases[i].Absent...)
+	}
+	slices.Sort(absent)
+	return cases, slices.Compact(absent)
 }
 
 func loadCases(t *testing.T, directory string) []contractCase {

@@ -61,6 +61,8 @@ An MCP client starts the server itself. Many clients take an entry like this one
 }
 ```
 
+The server can also answer many clients over HTTP, with a token: see [MCP over HTTP](docs/http.md).
+
 The server has two tools, `search_knowledge` and `get_document`. [Read a document](docs/reading.md) describes how to read only the part that you need. The [contract](tests/contract/README.md) describes the answers.
 
 ## Contribute

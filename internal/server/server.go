@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -39,11 +40,15 @@ const (
 		`"offset":{"type":"integer","minimum":0}},"required":["document"],"additionalProperties":false}`
 )
 
+// callTime is below the time that the HTTP server has for an answer.
+const callTime = time.Minute
+
 // The client sees only these texts. The details go to the log.
 var errorTexts = []struct {
 	err  error
 	text string
 }{
+	{context.DeadlineExceeded, "The call took too long. Try again, for a search with fewer words"},
 	{index.ErrNotReady, "The index is not ready. Run knowledge-guard index with the same --config as this server. After a change of the configuration, also start this server again"},
 	{search.ErrQuery, "The query is not valid. Send a few words or one identifier"},
 	{policy.ErrNotFound, "document not found"},
@@ -131,13 +136,16 @@ func add[In, Out any](server *mcp.Server, log *slog.Logger, t tool[In, Out]) {
 	})
 }
 
-// answer also catches a panic, which would end the server.
+// answer also catches a panic, which would end the server, and ends a call that
+// takes too long. A client that goes away does not always end its call.
 func (t tool[In, Out]) answer(ctx context.Context, arguments In) (text jsontext.Value, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			text, err = nil, fmt.Errorf("panic: %v\n%s", r, debug.Stack())
 		}
 	}()
+	ctx, cancel := context.WithTimeout(ctx, callTime)
+	defer cancel()
 	found, err := t.run(ctx, arguments)
 	if err != nil {
 		return nil, err

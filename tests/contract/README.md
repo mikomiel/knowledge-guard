@@ -29,14 +29,17 @@ go test ./tests/contract -args -binary=./my-program
 
 A relative path starts at the root of the repository. An empty path is an error. Name only this package, because the tests of other packages do not know the flag.
 
-The program must support these four forms:
+The program must support these five forms:
 
 - `index` builds the index and ends with exit code 0.
 - `search --json QUERY` writes one search answer to stdout.
 - `get --json [--mode=MODE] [--section=LOCATOR] [--offset=N] DOCUMENT` writes one document answer to stdout. A `--` can stand before `DOCUMENT` and `QUERY`.
 - `mcp` serves MCP on stdin and stdout, with the tools `search_knowledge` and `get_document`. The input of the first is `{"query": string}`. The input of the second is `{"document": string}` with the optional keys `mode`, `section` and `offset`. It ends with exit code 0 when stdin closes.
+- `mcp --http 127.0.0.1:0` serves the same over streamable HTTP at the path `/mcp`, for callers with the token of the environment variable `KNOWLEDGE_GUARD_TOKEN`. It writes one line to stderr that ends with `address=` and the real address, such as `address=127.0.0.1:49152`. It ends with exit code 0 after an interrupt.
 
-The runner writes a `knowledge-guard.yaml` with the reference configuration of [REFERENCE.md](REFERENCE.md) and the source `pages` into an empty temporary directory. There it runs `index` once and then all cases. [Configuration](../../docs/configuration.md) describes the file. The environment holds only `PATH`, and `HOME` and `USERPROFILE` with the path of an empty directory. For each case that calls a tool, the runner also makes the same call on the command line. Each answer must pass the case, and both must be equal JSON. When the case expects an error, the command line must end with exit code 1 and an empty stdout.
+The runner writes a `knowledge-guard.yaml` with the reference configuration of [REFERENCE.md](REFERENCE.md) and the source `pages` into an empty temporary directory. There it runs `index` once and then all cases. [Configuration](../../docs/configuration.md) describes the file. The environment holds only `PATH`, `HOME` and `USERPROFILE` with the path of an empty directory, and for HTTP the token. For each case that calls a tool, the runner also makes the same call on the command line. Each answer must pass the case, and both must be equal JSON. When the case expects an error, the command line must end with exit code 1 and an empty stdout.
+
+The runner then runs all MCP cases a second time over HTTP, with a random token. It also sends requests with no token, a wrong token and two tokens, and each must get status 401. The token must not occur in the head or the body of any HTTP answer, on stdout or on stderr.
 
 The program reads `corpus/handbook` from the commit of `HEAD`. So the runner stops when this directory has a change that is not committed.
 

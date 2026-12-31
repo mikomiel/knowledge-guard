@@ -46,6 +46,9 @@ func TestRun(t *testing.T) {
 		{name: "version with a command", args: []string{"--version", "index"}, code: 2, stderr: usage + "\n"},
 		{name: "index with an argument", args: []string{"index", "a"}, code: 2, stderr: usage + "\n"},
 		{name: "mcp with an argument", args: []string{"mcp", "a"}, code: 2, stderr: usage + "\n"},
+		{name: "token file without HTTP", args: []string{"mcp", "--token-file", "a"}, code: 2, stderr: usage + "\n"},
+		{name: "origin without HTTP", args: []string{"mcp", "--allow-origin", "https://a.example.org"}, code: 2, stderr: usage + "\n"},
+		{name: "empty address", args: []string{"mcp", "--http", ""}, code: 2, stderr: "invalid value \"\" for flag -http: it is empty\n" + usage + "\n"},
 		{name: "search without a query", args: []string{"search", "--json"}, code: 2, stderr: usage + "\n"},
 		{name: "search with an empty query", args: []string{"search", "--json", " "}, code: 2, stderr: usage + "\n"},
 		{name: "search with two queries", args: []string{"search", "--json", "a", "b"}, code: 2, stderr: usage + "\n"},
@@ -80,7 +83,7 @@ func TestFailures(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "gone.yaml")
 	// The missing file shows that the arguments were accepted.
-	for _, args := range [][]string{{"index"}, {"mcp"}, {"search", "--json", "a"}, {"search", "--json", "--", "-a"}, {"get", "--json", "--mode", "full", "--offset", "7", "--", "-a"}} {
+	for _, args := range [][]string{{"index"}, {"mcp"}, {"mcp", "--http", ":0"}, {"search", "--json", "a"}, {"search", "--json", "--", "-a"}, {"get", "--json", "--mode", "full", "--offset", "7", "--", "-a"}} {
 		var stdout, stderr strings.Builder
 		if code := run(t.Context(), append([]string{"--config", missing}, args...), &stdout, &stderr); code != 1 {
 			t.Errorf("%q: exit code %d, want 1", args, code)
@@ -243,5 +246,28 @@ func TestMCPProcess(t *testing.T) {
 	cmd.Stdin = strings.NewReader(`{"jsonrpc"`)
 	if output, err := cmd.CombinedOutput(); err != nil || len(output) > 0 {
 		t.Errorf("half a message: %v, output %q", err, output)
+	}
+}
+
+// The contract test runs the server with a token.
+func TestHTTPProcess(t *testing.T) {
+	t.Parallel()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const token = "a token that is not valid, because it has spaces"
+	for _, tc := range []struct{ variable, want string }{
+		{"", "knowledge-guard: MCP over HTTP needs a token. Set KNOWLEDGE_GUARD_TOKEN or use --token-file\n"},
+		{token, "knowledge-guard: the token in KNOWLEDGE_GUARD_TOKEN holds white space or another character that is not visible ASCII\n"},
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, executable, "--config", configuration(t), "mcp", "--http", "127.0.0.1:0")
+		cmd.Env = append(os.Environ(), "KNOWLEDGE_GUARD_TEST_MAIN=1", "KNOWLEDGE_GUARD_TOKEN="+tc.variable)
+		output, _ := cmd.CombinedOutput() // The exit code says more than the error.
+		if code := cmd.ProcessState.ExitCode(); code != 1 || string(output) != tc.want {
+			t.Errorf("token %q: exit code %d, output %q, want 1 and %q", tc.variable, code, output, tc.want)
+		}
 	}
 }

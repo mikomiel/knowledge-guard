@@ -22,6 +22,7 @@ import (
 
 	"github.com/mikomiel/knowledge-guard/internal/buildinfo"
 	"github.com/mikomiel/knowledge-guard/internal/config"
+	"github.com/mikomiel/knowledge-guard/internal/httpserver"
 	"github.com/mikomiel/knowledge-guard/internal/index"
 	"github.com/mikomiel/knowledge-guard/internal/policy"
 	"github.com/mikomiel/knowledge-guard/internal/read"
@@ -40,6 +41,9 @@ commands:
   get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
                         print a document or a part of it as JSON
   mcp                   serve MCP on standard input and output
+  mcp --http ADDRESS [--token-file FILE] [--allow-origin ORIGIN]...
+                        serve MCP over HTTP, with the token in
+                        KNOWLEDGE_GUARD_TOKEN or in the token file
 
 The default FILE is knowledge-guard.yaml in the current directory.
 A MODE is outline, summary, section or full. A DOCUMENT is a doc_id or a source
@@ -103,14 +107,23 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		flags.StringVar(&request.Section, "section", "", "")
 		flags.IntVar(&request.Offset, "offset", 0, "")
 	}
+	var web httpserver.Options
+	if name == "mcp" {
+		flags.Func("http", "", notEmpty(&web.Address))
+		flags.Func("token-file", "", notEmpty(&web.TokenFile))
+		flags.Func("allow-origin", "", func(origin string) error {
+			web.Origins = append(web.Origins, origin)
+			return nil
+		})
+	}
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w\n%w", err, errUsage)
 	}
 	switch {
 	case name == "index" && flags.NArg() == 0:
 		return buildIndex(ctx, *file, stdout, stderr)
-	case name == "mcp" && flags.NArg() == 0:
-		return serve(ctx, *file, stderr)
+	case name == "mcp" && flags.NArg() == 0 && (web.Address != "" || web.TokenFile == "" && web.Origins == nil):
+		return serve(ctx, *file, web, stderr)
 	case asJSON && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
 		return printAnswer(*file, stdout, func(c *config.Config, rules *policy.Policy) (any, error) {
 			if name == "search" {
@@ -127,6 +140,18 @@ func newFlags() *flag.FlagSet {
 	flags := flag.NewFlagSet("knowledge-guard", flag.ContinueOnError)
 	flags.SetOutput(io.Discard) // command prints the message with the usage.
 	return flags
+}
+
+// notEmpty refuses the value of an unset shell variable. Without that, an empty
+// --http would start the server on standard input and output.
+func notEmpty(value *string) func(string) error {
+	return func(s string) error {
+		if s == "" {
+			return errors.New("it is empty")
+		}
+		*value = s
+		return nil
+	}
 }
 
 func load(file string) (*config.Config, *policy.Policy, error) {
@@ -206,14 +231,20 @@ func printAnswer(file string, stdout io.Writer, ask func(*config.Config, *policy
 	return err
 }
 
-func serve(ctx context.Context, file string, stderr io.Writer) error {
+func serve(ctx context.Context, file string, web httpserver.Options, stderr io.Writer) error {
 	c, rules, err := load(file)
 	if err != nil {
 		return err
 	}
 	find := search.New(c.Index, c.Fingerprint(), rules).Search
 	get := read.New(c.Index, c.Fingerprint(), rules).Read
-	err = server.New(find, get, slog.New(slog.NewTextHandler(stderr, nil))).Run(ctx, &mcp.StdioTransport{})
+	log := slog.New(slog.NewTextHandler(stderr, nil))
+	tools := server.New(find, get, log)
+	if web.Address != "" {
+		web.Token = os.Getenv(httpserver.TokenVariable)
+		return httpserver.Serve(ctx, tools, web, log)
+	}
+	err = tools.Run(ctx, &mcp.StdioTransport{})
 	// A signal is a usual way to end a server, and so is a client that goes
 	// away in the middle of a message.
 	if ctx.Err() != nil || errors.Is(err, io.ErrUnexpectedEOF) {

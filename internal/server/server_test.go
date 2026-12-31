@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -176,6 +178,20 @@ func TestDocumentErrors(t *testing.T) {
 			t.Errorf("%s: log = %q, want the details without the document", tc.name, log)
 		}
 	}
+}
+
+func TestSlowCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, _ := connect(t, func(ctx context.Context, _ string) (search.Answer, error) {
+			<-ctx.Done()
+			return search.Answer{}, ctx.Err()
+		}, nil)
+		start := time.Now()
+		result, text := call(t, client, "search_knowledge", map[string]any{"query": "ferry"})
+		if took := time.Since(start); !result.IsError || !strings.HasPrefix(text, "The call took too long") || took != time.Minute {
+			t.Errorf("%q after %v, want an error after a minute", text, took)
+		}
+	})
 }
 
 func TestErrors(t *testing.T) {
