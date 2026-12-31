@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/mikomiel/knowledge-guard/internal/config"
@@ -78,10 +79,6 @@ func WriteRecord(index string, report Report, failure *Failure) (err error) {
 	if err != nil {
 		return err
 	}
-	// A commit can have made the file, readable for all users.
-	if err := file.Chmod(0o600); err != nil {
-		return err
-	}
 	// In this order, the file always starts with the mark of a record, also when the
 	// program is killed here.
 	if _, err := file.WriteAt(data, 0); err != nil {
@@ -124,6 +121,10 @@ func openRecord(index string) (*os.File, error) {
 	if info, e := root.Lstat(name); err != nil || e != nil || !info.Mode().IsRegular() || !os.SameFile(info, opened) {
 		return nil, errors.Join(fmt.Errorf("%s is not a regular file", recordPath(index)), file.Close())
 	}
+	// A checkout makes such a file. Another mode would not close it for a user who has it open.
+	if runtime.GOOS != "windows" && opened.Mode().Perm()&0o077 != 0 {
+		return nil, errors.Join(fmt.Errorf("other users have access to %s: look at it, then remove it", recordPath(index)), file.Close())
+	}
 	return file, nil
 }
 
@@ -156,8 +157,7 @@ func readRecord(file *os.File, index string) (Record, error) {
 	if err != nil {
 		return Record{}, err
 	}
-	mark := []byte(`{"format":"` + recordFormat + `"`)
-	if len(data) > maxRecord || !bytes.HasPrefix(data, mark) && !bytes.HasPrefix(mark, data) {
+	if len(data) > maxRecord || len(data) > 0 && !bytes.HasPrefix(data, []byte(`{"format":"`+recordFormat+`"`)) {
 		return Record{}, fmt.Errorf("%s is not a record of a build: look at it, then move it or choose another path for the index", recordPath(index))
 	}
 	var record Record
