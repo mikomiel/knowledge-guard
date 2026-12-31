@@ -1,6 +1,6 @@
 # Benchmark
 
-Two programs measure a build of LoreCite against the limits of [issue 3](https://github.com/mikomiel/lorecite/issues/3). `generate` writes a large synthetic corpus. `measure` runs the build and prints a table. `measure` runs on Linux only.
+Two programs measure a build of LoreCite against the limits of [issue 3](https://github.com/mikomiel/lorecite/issues/3). The peak of `check` has no limit there, so it gets the one of the index build. `generate` writes a large synthetic corpus. `measure` runs the build and prints a table. `measure` runs on Linux only.
 
 ## Run it
 
@@ -55,6 +55,7 @@ All searches go through the MCP tool `search_knowledge` over standard input and 
 | Row | Method |
 |---|---|
 | Peak during index build | The maximum RSS that Linux reports for the finished process, for the first build without an old index. It includes a child process, such as Git, when that one is larger. Linux starts this value at the RSS of the parent, so a peak below the size of `measure` (some 10 MiB) is not visible. The time and the size of the index come from the same build. |
+| Peak during check | As for the index build, for one run of `check` on the generated corpus, after the build. The exit codes 0 and 1 pass, because both mean that `check` read all documents. The time of the same run is in the second table. The generated documents link only to web addresses, which `check` does not follow. So this row measures the reading of documents and not a large graph of links. A test of `internal/check` limits the time for 5000 documents with 100000 links. |
 | Idle RSS | `VmRSS` in `/proc/PID/status` after the MCP initialisation and `tools/list`, when five samples in 0.4 seconds differ by at most 1 percent. |
 | RSS after 100 searches | `VmRSS` of the same process, directly after the last of the 100 queries. |
 | p95 search latency | The time at the client from the request to the decoded reply, for the same 100 calls, one after the other. A percentile is the nearest rank. The first call counts, and the second table also shows it alone. |
