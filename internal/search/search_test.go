@@ -35,7 +35,7 @@ func (f scanFunc) Scan(ctx context.Context, d policy.Document) (policy.Verdict, 
 }
 
 // The reference configuration of tests/contract. A text with "flagme" is flagged.
-func newPolicy(t *testing.T) *policy.Policy {
+func newPolicy(t *testing.T) policy.Rules {
 	t.Helper()
 	p, err := policy.New(policy.Config{
 		Status:      policy.Filter{Allow: []string{"active"}},
@@ -50,7 +50,7 @@ func newPolicy(t *testing.T) *policy.Policy {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return p
+	return policy.Rules{"handbook": p, "vault": p, "book": p}
 }
 
 // vault makes a source from pairs of a path and a text.
@@ -345,6 +345,114 @@ func TestQueryTerms(t *testing.T) {
 			t.Errorf("63 other words and %q: %d results, want %d", add, len(got), want)
 		}
 	}
+	// The second dock takes no place, so the pump is the last of 64 words.
+	if got := mustSearch(t, s, strings.TrimPrefix(query.String(), "zz0 ")+"dock dock-pump").Results; len(got) != 1 {
+		t.Errorf("a repeated word: %d results, want 1", len(got))
+	}
+	// The 16 phrases have 32 words more, but those of single words come first.
+	var codes strings.Builder
+	for i := range 16 {
+		fmt.Fprintf(&codes, "%c-dock%c ", 'b'+i, 'b'+i)
+	}
+	if got := mustSearch(t, s, codes.String()+"pump").Results; len(got) != 1 {
+		t.Errorf("a word after 16 codes: %d results, want 1", len(got))
+	}
+}
+
+func TestQuestionWords(t *testing.T) {
+	t.Parallel()
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(
+		"anchor.md", "Zapasowa kotwica leży w skrzyni.",
+		"polish.md", "Jak to na razie. Jak to na złość.",
+		"jest.md", "Jest runs.",
+		"config.md", "The config file.",
+		"go.md", "Go builds.",
+		"modules.md", "Modules.",
+		"it.md", "IT desk.",
+		"apart.md", "state agent guard",
+		"exact.md", "The agent state guard.",
+	))
+	for _, test := range []struct {
+		query string
+		want  []string // documents, best first
+	}{
+		{"jak to na kotwica", []string{"anchor"}},
+		{"jak na kotwica", []string{"polish", "anchor"}},
+		{"jest config", []string{"jest", "config"}},
+		{"how do I config jest", []string{"jest", "config"}},
+		{"what do I do if the go modules", []string{"modules", "go"}},
+		{"go modules", []string{"modules", "go"}},
+		{"what is the IT for", []string{"it"}},
+		{"jak to na", []string{"polish"}},
+		{"agent_state_guard", []string{"exact", "apart"}},
+	} {
+		var want []string
+		for _, name := range test.want {
+			want = append(want, "vault/"+name+".md")
+		}
+		if got := documents(mustSearch(t, s, test.query)); !slices.Equal(got, want) {
+			t.Errorf("%s: documents %q, want %q", test.query, got, want)
+		}
+	}
+	// Neither the words that are left out nor the phrase of a code count.
+	for _, query := range []string{"jak to na kotwica", "agent_state_guard"} {
+		for _, r := range mustSearch(t, s, query).Results {
+			if r.Confidence != "high" {
+				t.Errorf("%s: %s has confidence %s, want high", query, r.DocID, r.Confidence)
+			}
+		}
+	}
+}
+
+// The 59 words of the long document are each in more than 500 sections, in
+// sum in more than a question may match. It leaves out the most frequent two.
+func TestFrequentWords(t *testing.T) {
+	t.Parallel()
+	var list []string
+	for i := range 57 {
+		list = append(list, string([]byte{'b' + byte(i/8), 'p' + byte(i%8)}))
+	}
+	common := strings.Join(list, " ")
+	pairs := []string{
+		"big.md", strings.Repeat("# Log\n\n"+common+" gamma delta\n\n", 520),
+		"rare.md", "# Lamp\n\nThe rowan lamp.\n",
+		"stem.md", "One delto.\n", // It has the stem of delta.
+		"two.md", "gamma delta\n",
+		"one.md", "delta\n",
+	}
+	dir := t.TempDir()
+	s := build(t, filepath.Join(dir, "one.db"), vault(pairs...))
+	results := func(query string) []search.Result {
+		results := mustSearch(t, s, query).Results
+		for i := range results {
+			results[i].Confidence = "" // It counts every word of the question.
+		}
+		return results
+	}
+	for query, first := range map[string]string{"delta gamma " + common + " rowan": "vault/rare.md", "delta gamma " + common + " delto": "vault/stem.md"} {
+		got, want := results(query), results(strings.TrimPrefix(query, "delta gamma "))
+		if len(got) == 0 || got[0].DocID != first || !reflect.DeepEqual(got, want) {
+			t.Errorf("results %+v, want %s first and those without the two most frequent words %+v", got, first, want)
+		}
+	}
+	// The hidden document would make the rare word the most frequent one.
+	hidden := "---\naudience: board\n---\n" + strings.Repeat("# Log\n\nrowan delto\n\n", 2000)
+	other := build(t, filepath.Join(dir, "two.db"), vault(append(pairs, "hidden.md", hidden)...))
+	for _, query := range []string{"delta gamma " + common + " rowan", "delta gamma " + common + " delto", "rowan"} {
+		if got, want := mustSearch(t, other, query), mustSearch(t, s, query); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: a hidden document changes the answer to\n%+v, want\n%+v", query, got, want)
+		}
+	}
+}
+
+// Each of the three words is in more than a third of what a question may match.
+func TestThreeWordsAlwaysCount(t *testing.T) {
+	t.Parallel()
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(
+		"big.md", strings.Repeat("# Log\n\nberth deck mast\n\n", 10_100), "one.md", "mast\n"))
+	if got := documents(mustSearch(t, s, "berth deck mast")); !slices.Contains(got, "vault/one.md") {
+		t.Errorf("documents %q, want the one with only the most frequent word", got)
+	}
 }
 
 func TestHostileQueries(t *testing.T) {
@@ -427,7 +535,7 @@ func TestIndexErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustSearch(t, search.New(path, fingerprint, closed), "pump").Results; len(got) > 0 {
+	if got := mustSearch(t, search.New(path, fingerprint, policy.Rules{"vault": closed}), "pump").Results; len(got) > 0 {
 		t.Errorf("a stricter policy shows %+v", got)
 	}
 	if err := os.Remove(path); err != nil {
@@ -494,7 +602,7 @@ func TestReleasedText(t *testing.T) {
 	for _, r := range mustSearch(t, s, "berth").Results {
 		flags[r.DocID] = r.SecurityFlags
 		for _, text := range []string{r.DisplayText, r.Hierarchy} {
-			released, err := rules.Release(policy.Metadata{}, false, text)
+			released, err := rules["vault"].Release(policy.Metadata{}, false, text)
 			if err != nil || released.Text() != text {
 				t.Errorf("%s: %q still has active HTML", r.DocID, text)
 			}

@@ -22,7 +22,9 @@ import (
 )
 
 // Source is one source to index. Commit is empty for a source without Git. An
-// error of Files ends the build.
+// error of Files ends the build. Build reads Files in a goroutine of its own,
+// ahead of the writer. That goroutine has ended when Build returns. A file belongs
+// to Build then: Files must not use its Text again.
 type Source struct {
 	Name, Commit string
 	Files        iter.Seq2[source.File, error]
@@ -52,7 +54,7 @@ const (
 // Build writes a new index file and then replaces the file at path with it.
 // After an error the old file is unchanged. The fingerprint stands for the
 // configuration: a search with another one refuses the index.
-func Build(ctx context.Context, path, fingerprint string, rules *policy.Policy, sources []Source) (Report, error) {
+func Build(ctx context.Context, path, fingerprint string, rules policy.Rules, sources []Source) (Report, error) {
 	dir, base := filepath.Split(path)
 	dir = filepath.Clean(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {

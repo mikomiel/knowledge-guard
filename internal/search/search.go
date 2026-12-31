@@ -39,11 +39,11 @@ type Result struct {
 // Searcher searches one index file. It is safe for concurrent use.
 type Searcher struct {
 	path, fingerprint string
-	rules             *policy.Policy
+	rules             policy.Rules
 }
 
 // New does not open the file. Each search reads the file that is there then.
-func New(path, fingerprint string, rules *policy.Policy) *Searcher {
+func New(path, fingerprint string, rules policy.Rules) *Searcher {
 	return &Searcher{path: path, fingerprint: fingerprint, rules: rules}
 }
 
@@ -87,6 +87,10 @@ func (s *Searcher) search(ctx context.Context, query string) (Answer, error) {
 	if err != nil {
 		return Answer{}, err
 	}
+	match, err := matchQuery(ctx, file, parts)
+	if err != nil {
+		return Answer{}, err
+	}
 	shown := map[int64]int{} // sections of each document
 	full := map[int64]bool{} // sections of the documents that have no place left
 	// add reports whether the answer has a place for more.
@@ -112,7 +116,7 @@ func (s *Searcher) search(ctx context.Context, query string) (Answer, error) {
 	}
 
 	if len(owners) > 0 {
-		if err := eachHit(ctx, file, parts, owners, true, add); err != nil {
+		if err := eachHit(ctx, file, match, owners, true, add); err != nil {
 			return Answer{}, err
 		}
 		// The word search does not find each owner.
@@ -135,7 +139,7 @@ func (s *Searcher) search(ctx context.Context, query string) (Answer, error) {
 		}
 	}
 	if len(answer.Results) < maxResults {
-		if err := eachHit(ctx, file, parts, owners, false, add); err != nil {
+		if err := eachHit(ctx, file, match, owners, false, add); err != nil {
 			return Answer{}, err
 		}
 	}

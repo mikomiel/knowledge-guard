@@ -1,6 +1,8 @@
 package search
 
 import (
+	"cmp"
+	"math"
 	"slices"
 	"strings"
 	"unicode"
@@ -16,7 +18,8 @@ const maxTerms = 64
 // Without that order, ADR-0031 would find every document with an ADR.
 type part []words.Term
 
-// queryParts returns the different parts of the query in their order.
+// queryParts returns the different parts of the query in their order. Of a code
+// without a digit, such as read-only, these are its words and also its phrase.
 func queryParts(query string) []part {
 	var parts []part
 	left := maxTerms
@@ -29,20 +32,86 @@ func queryParts(query string) []part {
 			left -= len(p)
 		}
 	}
-	for _, field := range strings.Fields(query) {
-		terms := words.Terms(field)
-		if strings.ContainsFunc(field, unicode.IsDigit) {
-			// The start of a code is another code, so it counts only as a whole.
-			if len(terms) <= left {
-				add(terms)
+	var phrases []part // They come last, so that they take no place of a word.
+	read := func(leftOut map[string]bool) {
+		for _, field := range strings.Fields(query) {
+			terms := words.Terms(field)
+			if strings.ContainsFunc(field, unicode.IsDigit) {
+				// The start of a code is another code, so it counts only as a whole.
+				if len(terms) <= left {
+					add(terms)
+				}
+				continue
 			}
-			continue
+			// A word in capitals, such as IT or WHO, is a name.
+			if len(terms) == 1 && leftOut[terms[0].Word] && (len(terms[0].Word) == 1 || strings.ToUpper(field) != field) {
+				continue
+			}
+			for i := range terms {
+				if left > 0 {
+					add(terms[i : i+1])
+				}
+			}
+			if len(terms) > 1 {
+				phrases = append(phrases, terms)
+			}
 		}
-		for i := range terms[:min(len(terms), left)] {
-			add(terms[i : i+1])
+	}
+	read(functionWords(query))
+	if len(parts) == 0 {
+		read(nil)
+	}
+	for _, p := range phrases {
+		if len(p) <= left {
+			add(p)
 		}
 	}
 	return parts
+}
+
+// repeats reports the phrase of a code without a digit. Its words are parts of
+// their own, so confidence does not count it too.
+func (p part) repeats() bool {
+	return len(p) > 1 && !slices.ContainsFunc(p, func(term words.Term) bool {
+		return strings.ContainsFunc(term.Word, unicode.IsDigit)
+	})
+}
+
+const (
+	// leastParts are always searched, so a short question never loses a word.
+	leastParts = 3
+	// maxMatches bounds the sum of the sections that the parts of a longer
+	// question match, because each match costs time.
+	maxMatches = 30_000
+)
+
+// rarest leaves frequent words out of a question that would match too many
+// sections. They cost the most time and say the least about a section. The map
+// holds the number of sections of each frequent term.
+func rarest(parts []part, frequent map[string]int) []part {
+	// A rare word stays rare when its stem is also the stem of a frequent one.
+	word := func(p part) int {
+		n := math.MaxInt
+		for _, term := range p {
+			n = min(n, frequent[term.Word])
+		}
+		return n
+	}
+	parts = slices.Clone(parts)
+	slices.SortStableFunc(parts, func(a, b part) int { return cmp.Compare(word(a), word(b)) })
+	var kept []part
+	matches := 0
+	for _, p := range parts {
+		n := word(p)
+		if len(p) == 1 {
+			n = max(n, frequent[p[0].Stem])
+		}
+		if len(kept) < leastParts || matches+n <= maxMatches {
+			kept = append(kept, p)
+			matches += n
+		}
+	}
+	return kept
 }
 
 // startsAt reports whether the part stands in terms at position i.

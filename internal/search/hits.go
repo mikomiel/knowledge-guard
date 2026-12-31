@@ -18,6 +18,9 @@ WHERE identifier IN (SELECT value FROM json_each(?)) ORDER BY document`
 	sectionsQuery = `
 SELECT id FROM sections WHERE document = ? ORDER BY trim(text, char(32, 9, 10, 13)) = '', id`
 
+	frequentQuery = `
+SELECT term, sections FROM frequent WHERE term IN (SELECT value FROM json_each(?))`
+
 	// There is no LIMIT: one long document can have more hits than any limit.
 	// The rank of FTS5 is negative, also for very common words, because its idf
 	// has a lower limit above 0. The last bits of the score differ between
@@ -45,17 +48,46 @@ func findOwners(ctx context.Context, file *index.Reader, query string) ([]int64,
 	return queryIDs(ctx, file, ownersQuery, string(candidates))
 }
 
-// eachHit gives the sections that the word search finds to add, best first,
-// until add returns false. They are those of the owners or all others.
-func eachHit(ctx context.Context, file *index.Reader, parts []part, owners []int64, exact bool, add func(hit) (bool, error)) error {
-	if len(parts) == 0 {
+// matchQuery returns the FTS5 query for the parts that are searched, or "".
+func matchQuery(ctx context.Context, file *index.Reader, parts []part) (string, error) {
+	var terms []string
+	for _, p := range parts {
+		for _, term := range p {
+			terms = append(terms, term.Word, term.Stem)
+		}
+	}
+	list, err := json.Marshal(terms)
+	if err != nil {
+		return "", err
+	}
+	rows, err := file.QueryContext(ctx, frequentQuery, string(list))
+	if err != nil {
+		return "", fmt.Errorf("read the frequent words: %w", err)
+	}
+	defer rows.Close()
+	frequent := map[string]int{}
+	for rows.Next() {
+		var term string
+		var sections int
+		if err := rows.Scan(&term, &sections); err != nil {
+			return "", fmt.Errorf("read the frequent words: %w", err)
+		}
+		frequent[term] = sections
+	}
+	return matchExpression(rarest(parts, frequent)), rows.Err()
+}
+
+// eachHit gives the sections that match to add, best first, until add returns
+// false. They are those of the owners or all others.
+func eachHit(ctx context.Context, file *index.Reader, match string, owners []int64, exact bool, add func(hit) (bool, error)) error {
+	if match == "" {
 		return nil
 	}
 	list, err := json.Marshal(owners)
 	if err != nil {
 		return err
 	}
-	rows, err := file.QueryContext(ctx, hitsQuery, matchExpression(parts), string(list), exact)
+	rows, err := file.QueryContext(ctx, hitsQuery, match, string(list), exact)
 	if err != nil {
 		return fmt.Errorf("search words: %w", err)
 	}

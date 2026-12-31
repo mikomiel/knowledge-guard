@@ -125,7 +125,7 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	case name == "mcp" && flags.NArg() == 0 && (web.Address != "" || web.TokenFile == "" && web.Origins == nil):
 		return serve(ctx, *file, web, stderr)
 	case asJSON && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
-		return printAnswer(*file, stdout, func(c *config.Config, rules *policy.Policy) (any, error) {
+		return printAnswer(*file, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
 			if name == "search" {
 				return search.New(c.Index, c.Fingerprint(), rules).Search(ctx, flags.Arg(0))
 			}
@@ -154,14 +154,16 @@ func notEmpty(value *string) func(string) error {
 	}
 }
 
-func load(file string) (*config.Config, *policy.Policy, error) {
+func load(file string) (*config.Config, policy.Rules, error) {
 	c, err := config.Load(file)
 	if err != nil {
 		return nil, nil, err
 	}
-	rules, err := policy.New(c.Policy, nil)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", file, err)
+	rules := policy.Rules{}
+	for _, s := range c.Sources {
+		if rules[s.Name], err = policy.New(s.Policy, nil); err != nil {
+			return nil, nil, fmt.Errorf("%s: source %s: %w", file, s.Name, err)
+		}
 	}
 	return c, rules, nil
 }
@@ -211,7 +213,7 @@ func printReport(report index.Report, took time.Duration, stdout, stderr io.Writ
 	return err
 }
 
-func printAnswer(file string, stdout io.Writer, ask func(*config.Config, *policy.Policy) (any, error)) error {
+func printAnswer(file string, stdout io.Writer, ask func(*config.Config, policy.Rules) (any, error)) error {
 	c, rules, err := load(file)
 	if err != nil {
 		return err

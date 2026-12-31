@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"iter"
 	"maps"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mikomiel/knowledge-guard/internal/index"
@@ -33,13 +35,13 @@ func (f scanFunc) Scan(ctx context.Context, d policy.Document) (policy.Verdict, 
 	return f(ctx, d)
 }
 
-func newPolicy(t *testing.T, scanner policy.Scanner) *policy.Policy {
+func newPolicy(t *testing.T, scanner policy.Scanner) policy.Rules {
 	t.Helper()
 	p, err := policy.New(policy.Config{Status: policy.Filter{Allow: []string{"active"}}}, scanner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return p
+	return policy.Rules{"handbook": p, "vault": p}
 }
 
 func files(list ...source.File) iter.Seq2[source.File, error] {
@@ -54,7 +56,7 @@ func files(list ...source.File) iter.Seq2[source.File, error] {
 
 func file(path, text string) source.File { return source.File{Path: path, Text: []byte(text)} }
 
-func mustBuild(t *testing.T, path string, rules *policy.Policy, sources ...index.Source) index.Report {
+func mustBuild(t *testing.T, path string, rules policy.Rules, sources ...index.Source) index.Report {
 	t.Helper()
 	report, err := index.Build(t.Context(), path, fingerprint, rules, sources)
 	if err != nil {
@@ -186,6 +188,27 @@ func TestSections(t *testing.T) {
 	}
 }
 
+func TestFrequentTerms(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "index.db")
+	mustBuild(t, path, newPolicy(t, nil), index.Source{Name: "vault", Files: files(
+		file("a.md", strings.Repeat("# Ferry\n\nferries stop\n", 499)), file("b.md", "ferries"),
+		file("hidden.md", "---\naudience: board\n---\n"+strings.Repeat("# Stop\n\nstop secret\n", 600)))})
+	r, err := index.Open(t.Context(), path, fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	var got string
+	if err := r.QueryRowContext(t.Context(), "SELECT group_concat(term || ' ' || sections) FROM frequent").Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	// Each section counts once, whatever column has the term.
+	if want := "ferr 500,ferries 500"; got != want {
+		t.Errorf("frequent terms %q, want %q", got, want)
+	}
+}
+
 func TestFailedBuildKeepsTheOldIndex(t *testing.T) {
 	t.Parallel()
 	good := file("a.md", "text")
@@ -237,6 +260,113 @@ func TestFailedBuildKeepsTheOldIndex(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Later files are ready before the large first one. The rows, the duplicate
+// check and the scanner still follow the order of the files.
+func TestBuildKeepsTheOrderOfTheFiles(t *testing.T) {
+	t.Parallel()
+	list := []source.File{file("00.md", "---\nid: doc.first\n---\n"+strings.Repeat("# Part\n\nwords of the ferry\n\n", 2000))}
+	for i := 1; i < 30; i++ {
+		list = append(list, file(fmt.Sprintf("%02d.md", i), "text"))
+	}
+	list = append(list, file("30.md", "---\nid: doc.first\n---\ntext\n"))
+	var scanned []string // without a lock: the race detector sees a second caller
+	scanner := scanFunc(func(_ context.Context, d policy.Document) (policy.Verdict, error) {
+		scanned = append(scanned, d.Path)
+		return policy.VerdictPass, nil
+	})
+	path := filepath.Join(t.TempDir(), "index.db")
+	report := mustBuild(t, path, newPolicy(t, scanner), index.Source{Name: "vault", Files: files(list...)})
+	var want []string
+	for _, f := range list {
+		want = append(want, f.Path)
+	}
+	if !slices.Equal(scanned, want) {
+		t.Errorf("scanned %q, want %q", scanned, want)
+	}
+	if len(report.Skipped) != 1 || report.Skipped[0].Path != "30.md" {
+		t.Errorf("skipped %+v, want only 30.md", report.Skipped)
+	}
+	r, err := index.Open(t.Context(), path, fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	var documents, wrong int
+	// The first document has 2000 sections, each other one has one.
+	if err := r.QueryRowContext(t.Context(), `SELECT
+		(SELECT count(*) FROM documents WHERE path = printf('%02d.md', id - 1)),
+		(SELECT count(*) FROM sections WHERE document <> max(1, id - 1999))`).Scan(&documents, &wrong); err != nil {
+		t.Fatal(err)
+	}
+	if documents != 30 || wrong != 0 {
+		t.Errorf("%d documents are in order, %d sections are not", documents, wrong)
+	}
+}
+
+// A build that ends early must not leave a goroutine that reads the source.
+// synctest.Wait returns when Build has returned or waits for the source.
+func TestBuildWaitsForTheSource(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name string
+		read func(cancel func(), yield func(source.File, error) bool)
+		want error
+	}{
+		{"source fails", func(_ func(), yield func(source.File, error) bool) {
+			yield(source.File{}, os.ErrPermission)
+		}, os.ErrPermission},
+		{"canceled with files left", func(cancel func(), yield func(source.File, error) bool) {
+			cancel()
+			for yield(file("a.md", "text"), nil) {
+			}
+		}, context.Canceled},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				closeSource := make(chan struct{})
+				blocked := index.Source{Name: "vault", Files: func(yield func(source.File, error) bool) {
+					test.read(cancel, yield)
+					<-closeSource
+				}}
+				returned := make(chan error, 1)
+				path := filepath.Join(t.TempDir(), "index.db")
+				rules := newPolicy(t, nil)
+				go func() {
+					_, err := index.Build(ctx, path, fingerprint, rules, []index.Source{blocked})
+					returned <- err
+				}()
+				synctest.Wait()
+				if len(returned) > 0 {
+					t.Error("Build() returned while Files was running")
+				}
+				close(closeSource)
+				if err := <-returned; !errors.Is(err, test.want) {
+					t.Errorf("Build() error = %v, want %v", err, test.want)
+				}
+			})
+		})
+	}
+}
+
+// A panic in a goroutine of the build would end the program at once.
+func TestPanicInTheSourceReachesTheCaller(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	broken := func(func(source.File, error) bool) { panic("broken source") }
+	defer func() {
+		if r := recover(); !strings.Contains(fmt.Sprint(r), "broken source") {
+			t.Errorf("recovered %v", r)
+		}
+		if got := names(t, dir); len(got) != 0 {
+			t.Errorf("files after the build: %q", got)
+		}
+	}()
+	mustBuild(t, filepath.Join(dir, "index.db"), newPolicy(t, nil), index.Source{Name: "vault", Files: broken})
 }
 
 func TestFailedRenameRemovesTheTemporaryFile(t *testing.T) {
@@ -372,6 +502,7 @@ func TestOpenRefusesAnotherIndex(t *testing.T) {
 		// It could show a document whose front matter has a look-alike of a policy field.
 		{"layout before the full comparison of names", change("UPDATE meta SET layout = 2"), "layout 2"},
 		{"layout without the headings", change("UPDATE meta SET layout = 3"), "layout 3"},
+		{"layout without the frequent terms", change("UPDATE meta SET layout = 4"), "layout 4"},
 		{"other layout", change("DROP TABLE meta; CREATE TABLE meta (layout); INSERT INTO meta VALUES (99)"), "layout 99"},
 		{"empty file", write(""), "no such table"},
 		{"no database", write(strings.Repeat("text ", 1000)), "not a database"},
