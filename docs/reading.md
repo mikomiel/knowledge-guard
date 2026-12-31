@@ -8,6 +8,8 @@ knowledge-guard get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUME
 
 `DOCUMENT` is a `doc_id` or a `source` from a search. The commit in a `source` is ignored: the answer comes from the current index, and its own `source` names the commit of the text.
 
+A read takes the text from the index and never opens a source file. A file that has changed, or that a link has replaced, has no effect before the next `index`.
+
 ## Modes
 
 | Mode | Answer |
@@ -41,3 +43,5 @@ After a change of the document and a new `index`, an old offset can point to ano
 | `invalid request` | For example an unknown mode, or an offset after the end |
 
 On the command line, the message is on stderr, stdout is empty and the exit code is 1. The MCP tool gives a fixed text for each error.
+
+Errors of the command line are for the operator and can name paths of the configuration. Answers of the MCP server never name them.

@@ -124,7 +124,8 @@ func TestRunWithFakes(t *testing.T) {
 					t.Errorf("the output has %q", private)
 				}
 			}
-			if result.Index == nil || result.Index.SizeBytes != 1 || result.Index.PeakBytes < sharedBytes || result.Index.PeakBytes > 1<<30 {
+			// Linux counts the peak only approximately, the more processors the less exactly.
+			if result.Index == nil || result.Index.SizeBytes != 1 || result.Index.PeakBytes < sharedBytes*3/4 || result.Index.PeakBytes > 1<<30 {
 				t.Errorf("index = %+v", result.Index)
 			}
 			if v := result.Searches; v == nil || len(v.Milliseconds) != 100 || v.IdleBytes < 1<<20 || v.AfterBytes < v.IdleBytes+sharedBytes*3/4 {
