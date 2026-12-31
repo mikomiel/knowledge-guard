@@ -4,4 +4,4 @@ sources:
     path: ./handbook
     git: true
 policy:
-  allow_audiences: [board]
+  audience: {allow: [board]}

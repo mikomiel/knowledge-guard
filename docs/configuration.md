@@ -20,11 +20,11 @@ sources:
     include: ["**/*.md"]
     exclude: ["templates/**", "**/private/**"]
     policy:
-      allow_audiences: [office]
+      audience: {allow: [office]}
       status: {allow: [active]}
       sensitivity: {allow: [public]}
 policy:
-  allow_audiences: [crew]
+  audience: {allow: [crew]}
   status: {allow: [active], required: false}
   sensitivity: {allow: [public], required: true}
   source_class: {allow: [curated]}
@@ -47,7 +47,7 @@ policy:
 | `sources[].drift.percent` | The allowed change of the number of documents, in percent of the last accepted number. The default is 30, see [large changes](#large-changes). |
 | `sources[].drift.minimum` | A change of at most this many documents is allowed, unless none is left. The default is 20. |
 | `policy` | Which documents a reader can see in each source without its own policy, see [visibility](visibility.md). |
-| `policy.allow_audiences` | The allowed audiences. The default is none. |
+| `policy.audience` | `allow` is the list of allowed audiences. **Every** audience of a document must be in it, while the other filters check one value. A document without an audience is not limited, and there is no `required`. The default is none. |
 | `policy.status`, `policy.sensitivity`, `policy.source_class` | `allow` is the list of allowed values. With `required: true`, a document without a value is hidden. The defaults are no value and `false`. |
 
 A relative path starts at the directory of the configuration file. A link in the path of the index or of a source is refused when it lies in a Git checkout, because a commit could lead it to other files. Each search and each read checks the path of the index again. Other links are followed. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a text that looks like a number, a date or a boolean in quotes, for example a status `"2026"`. The numbers of `drift` and the values `true` and `false` of a setting have no quotes.
@@ -62,7 +62,7 @@ A source without the key `policy` uses the policy of the file. A source with the
 
 | Left out in the source | Effect |
 |---|---|
-| `allow_audiences`, or `allow` of a filter | No value is allowed. The list of the file is **not** inherited. |
+| `allow` of `audience` or of a filter, or the whole key | No value is allowed. The list of the file is **not** inherited. |
 | `required` of a filter, or the whole filter | `required: true` of the file **stays**. Only a written `required: false` removes it. |
 
 In the example above, the source `vault` shows documents for `office` and not for `crew`. Its policy has no `source_class`, so it hides a document that has one. A document without a `sensitivity` stays hidden, because the file requires the value. `policy: {}` is valid and allows no value at all. `policy:` without a value is an error.

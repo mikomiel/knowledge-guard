@@ -40,7 +40,7 @@ sources:
     path: ./notes
     drift: {minimum: 1000000}
 policy:
-  allow_audiences: []
+  audience: {allow: []}
   status: {allow: [active, "2"], required: true}
   sensitivity: {allow: [public], required: false}
 `)
@@ -115,7 +115,15 @@ func TestLoadRefuses(t *testing.T) {
 		{"null for a number", source + "    drift: {minimum: }\n", "line 5: sources[0].drift.minimum: must be a whole number from 0 to 1000000"},
 		{"unknown key in drift", source + "    drift: {max: 2}\n", "line 5: sources[0].drift.max: unknown key"},
 		{"number for drift", source + "    drift: 30\n", "line 5: sources[0].drift: must be a mapping"},
-		{"string for a list", valid + "policy: {allow_audiences: crew}\n", "line 3: policy.allow_audiences: must be a list"},
+		{"old key for the audiences", valid + "policy: {allow_audiences: [crew]}\n", "line 3: policy.allow_audiences: unknown key"},
+		{"null for the audience", valid + "policy: {audience: }\n", "line 3: policy.audience: must be a mapping"},
+		{"list for the audience", valid + "policy: {audience: []}\n", "line 3: policy.audience: must be a mapping"},
+		{"string for the audience", valid + "policy: {audience: crew}\n", "line 3: policy.audience: must be a mapping"},
+		{"string for a list", valid + "policy: {audience: {allow: crew}}\n", "line 3: policy.audience.allow: must be a list"},
+		{"null for the audiences", valid + "policy: {audience: {allow: }}\n", "line 3: policy.audience.allow: must be a list"},
+		{"unknown key in the audience", valid + "policy: {audience: {alow: [a]}}\n", "line 3: policy.audience.alow: unknown key"},
+		{"required audience", valid + "policy:\n  audience:\n    allow: [a]\n    required: true\n", "line 6: policy.audience.required: no such setting"},
+		{"audience not required", valid + "policy: {audience: {required: false}}\n", "line 3: policy.audience.required: no such setting"},
 		{"null for a list", valid + "policy: {status: {allow: }}\n", "policy.status.allow: must be a list"},
 		{"null for required", valid + "policy: {status: {required: }}\n", "policy.status.required: must be true or false"},
 		{"number in a list", valid + "policy: {status: {allow: [2]}}\n", "policy.status.allow[0]: must be a string"},
@@ -314,7 +322,7 @@ func TestSourcePolicy(t *testing.T) {
 	load := func(own string) (*config.Config, error) {
 		file := filepath.Join(dir, "lorecite.yaml")
 		text := "index: index.db\nsources:\n  - {name: notes, path: .}\n  - {name: own, path: ., policy: " + own + "}\n" +
-			"policy:\n  allow_audiences: [crew]\n  status: {allow: [active], required: true}\n  sensitivity: {allow: [public]}\n"
+			"policy:\n  audience: {allow: [crew]}\n  status: {allow: [active], required: true}\n  sensitivity: {allow: [public]}\n"
 		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -323,7 +331,9 @@ func TestSourcePolicy(t *testing.T) {
 	required := policy.Filter{Required: true}
 	for own, want := range map[string]policy.Config{
 		"{}":                            {Status: required},
-		"{allow_audiences: [office]}":   {AllowAudiences: []string{"office"}, Status: required},
+		"{audience: {allow: [office]}}": {AllowAudiences: []string{"office"}, Status: required},
+		"{audience: {}}":                {Status: required},
+		"{audience: {allow: []}}":       {Status: required},
 		"{status: {allow: [draft]}}":    {Status: policy.Filter{Allow: []string{"draft"}, Required: true}},
 		"{status: {required: false}}":   {},
 		"{sensitivity: {allow: [low]}}": {Status: required, Sensitivity: policy.Filter{Allow: []string{"low"}}},
@@ -341,10 +351,11 @@ func TestSourcePolicy(t *testing.T) {
 		}
 	}
 	for own, want := range map[string]string{
-		"null":                        "sources[1].policy: must be a mapping",
-		"{audience: [crew]}":          "sources[1].policy.audience: unknown key",
-		"{status: {allow: active}}":   "sources[1].policy.status.allow: must be a list",
-		"{status: {required: maybe}}": "sources[1].policy.status.required: must be true or false",
+		"null":                         "sources[1].policy: must be a mapping",
+		"{audience: [crew]}":           "line 4: sources[1].policy.audience: must be a mapping",
+		"{audience: {required: true}}": "line 4: sources[1].policy.audience.required: no such setting",
+		"{status: {allow: active}}":    "sources[1].policy.status.allow: must be a list",
+		"{status: {required: maybe}}":  "sources[1].policy.status.required: must be true or false",
 	} {
 		if _, err := load(own); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: Load() error = %v, want %q", own, err, want)
