@@ -136,6 +136,8 @@ func TestAmbiguousComments(t *testing.T) {
 		{"code with spaces before it", "a:\n\n    print(\"%%b%%\")\n", "line 3: " + enclosed},
 		{"code with a tab before it", "a:\n\n\tb\n\tprint(\"%%b%%\")\n", "line 4: " + enclosed},
 		{"block that ends in such code", "%%\nSECRET\n\n    %%\n", "line 4: " + enclosed},
+		{"in a pre element", "<pre>\n\nprint(\"%%b%%\")\n\n</pre>\n", "line 3: " + enclosed},
+		{"in a textarea", "a\n\n<textarea>\n\n%%b%%\n\n</textarea>\n", "line 5: " + enclosed},
 		{"URL in brackets", "[https://h]%%b %%SECRET%% c %%\n", enclosed},
 		{"title", "---\ntitle: a %%x%%\n---\n", "%% in the id, the title or an alias"},
 		{"alias", "---\naliases: [a, \"%%x%%\"]\n---\n", "%% in the id, the title or an alias"},
