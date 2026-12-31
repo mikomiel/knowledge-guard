@@ -143,7 +143,7 @@ sources:
 ```
 
 - These settings count for the documents of the source with the link, and not for the source of the target.
-- A pattern of `ignore_links` is compared with the path of the target in its source, see [patterns](configuration.md#include-and-exclude-patterns). For a wikilink that leads to no document, it is compared with the name in the link.
+- A pattern of `ignore_links` is compared with the path of the target in its source, see [patterns](configuration.md#include-and-exclude-patterns). For a wikilink that leads to no document, it is compared with the name in the link, or with the path from the root of the source when the name starts with `./` or `../`. A path that leaves the source is compared as it is written.
 - **Use the root of the repository as `path`, and choose the documents with `include`.** A link to a file outside of all sources cannot be checked.
 
 ## Links
@@ -156,6 +156,7 @@ sources:
 
 - A path starts at the folder of the document. A path with a `/` at its start begins at the root of the source.
 - The case of letters counts, also on a system where it does not count for files.
+- A wikilink follows the [rules of `get`](reading.md#wikilinks), and can also start at the folder of the note. `[[../Rota]]` and `[[./Rota]]` always start there. They lead only to the file with this path, and never to an `id` or an alias. `[[crew/Rota]]` starts there when nothing fits it from the root. For a name with a folder, the source of the note comes before the other sources, and before an `id` or an alias. A `../` that leaves the source leads to nothing. In a source with `syntax: obsidian`, a Markdown link or image follows the same rules when its path does not exist, so `[text](../Rota)` opens `Rota.md`.
 - A link to a hidden document, or to one that `exclude` leaves out, gives the same finding as a link to a missing one. When the link is right, use `ignore_links`.
 - A link to another file or to a directory is right when it exists. A directory that has only hidden or excluded documents counts as missing.
 - A link out of all sources, through a symbolic link or into a submodule gives no finding, because nobody can know its target. `unchecked links` counts them.
