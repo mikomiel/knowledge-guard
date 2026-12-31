@@ -79,7 +79,7 @@ sources:
 | `get --json handbook:index.md` | Prints a document, or [a part of it](docs/reading.md). |
 | `collections --json` | Prints the sources with their number of documents. |
 | `status --json` | Prints when the index was built and whether it is complete. |
-| `doctor` | Checks the configuration, the index and its last build, see [doctor](docs/doctor.md). |
+| `doctor` | Checks the configuration, the sources and the index, see [doctor](docs/doctor.md). |
 | `mcp` | Serves MCP on standard input and output, or [over HTTP](docs/http.md). |
 
 For an Obsidian vault, add [`syntax: obsidian`](docs/configuration.md#obsidian-vaults) to its source: then its comments are not in the index.

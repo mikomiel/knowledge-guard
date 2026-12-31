@@ -16,6 +16,7 @@ import (
 
 	"github.com/mikomiel/knowledge-guard/internal/config"
 	"github.com/mikomiel/knowledge-guard/internal/index"
+	"github.com/mikomiel/knowledge-guard/internal/source"
 )
 
 const (
@@ -118,7 +119,7 @@ func diagnose(ctx context.Context, file string) diagnosis {
 		d.add("configuration", failure, message, "Correct the configuration, see docs/configuration.md")
 	}
 	if c == nil {
-		for _, name := range []string{"git", "index", "build", "documents", "skipped"} {
+		for _, name := range []string{"git", "source", "index", "build", "changes", "documents", "skipped"} {
 			d.add(name, notVerified, "there is no valid configuration", again)
 		}
 		return d
@@ -127,12 +128,32 @@ func diagnose(ctx context.Context, file string) diagnosis {
 		d.add("configuration", pass, fmt.Sprintf("sources: %d", len(c.Sources)), "")
 	}
 
+	_, noGit := exec.LookPath("git")
 	if !slices.ContainsFunc(c.Sources, func(s config.Source) bool { return s.Git }) {
 		d.add("git", pass, "no source needs it", "")
-	} else if _, err := exec.LookPath("git"); err != nil {
+	} else if err := noGit; err != nil {
 		d.add("git", failure, fmt.Sprintf("a source has git: true, but the program git cannot be used: %v", err), "Install git, or correct PATH for this user")
 	} else {
 		d.add("git", pass, "the program is in PATH", "")
+	}
+
+	digests := map[string]string{} // of each source that can be read
+	for _, s := range c.Sources {
+		if s.Git && noGit != nil {
+			d.add("source", notVerified, "it needs the program git", again).Source = s.Name
+			continue
+		}
+		count, digest, err := readAll(ctx, s)
+		switch {
+		case err != nil:
+			d.add("source", failure, "it cannot be read: "+err.Error(), "Check the path and the permissions of this source").Source = s.Name
+			continue
+		case count == 0:
+			d.add("source", warning, "it has no document", "Check path, include and exclude of this source, see docs/configuration.md").Source = s.Name
+		default:
+			d.add("source", pass, fmt.Sprintf("documents: %d", count), "").Source = s.Name
+		}
+		digests[s.Name] = digest
 	}
 
 	built, sources, err := indexed(ctx, c)
@@ -178,6 +199,24 @@ func diagnose(ctx context.Context, file string) diagnosis {
 			"Check this source. Accept its change only when it is right: "+indexCommand(file)+" --accept-change "+s.Source).Source = s.Source
 	}
 
+	for _, s := range c.Sources {
+		digest, readable := digests[s.Name]
+		var c *check
+		switch old := record.Digests[s.Name]; {
+		case !hasIndex:
+			c = d.add("changes", notVerified, "it needs the index", again)
+		case !readable:
+			c = d.add("changes", notVerified, "the source was not read", again)
+		case old == "":
+			c = d.add("changes", notVerified, "the documents of the last build are not known", rebuild())
+		case old != digest:
+			c = d.add("changes", warning, "the documents are not those of the last build", rebuild())
+		default:
+			c = d.uncommitted(ctx, s, rebuild)
+		}
+		c.Source = s.Name
+	}
+
 	if !hasIndex {
 		d.add("documents", notVerified, "it needs the index", again)
 		d.add("skipped", notVerified, "it needs the index", again)
@@ -219,6 +258,37 @@ func diagnose(ctx context.Context, file string) diagnosis {
 	}
 	d.add("skipped", warning, message, "Correct these documents. "+rebuild()).Documents = record.Skipped
 	return d
+}
+
+// uncommitted checks a source whose last commit is in the index.
+func (d *diagnosis) uncommitted(ctx context.Context, s config.Source, rebuild func() string) *check {
+	const same = "the documents are those of the last build"
+	if !s.Git {
+		return d.add("changes", pass, same, "")
+	}
+	n, err := source.Uncommitted(ctx, s)
+	switch {
+	case n > 0:
+		return d.add("changes", warning, fmt.Sprintf("changed documents that are not committed, so the index does not have the change: %d", n), "Commit them. "+rebuild())
+	case err != nil:
+		return d.add("changes", notVerified, fmt.Sprintf("cannot check for changes that are not committed: %v", err), "Correct this problem and run doctor again")
+	}
+	return d.add("changes", pass, same, "")
+}
+
+// readAll reads a source as index does. The number counts also what index skips.
+func readAll(ctx context.Context, s config.Source) (count int, digest string, err error) {
+	_, files, err := source.Read(ctx, s)
+	if err != nil {
+		return 0, "", err
+	}
+	for _, err := range source.WithDigest(files, func(sum string) { digest = sum }) {
+		if err != nil {
+			return 0, "", err
+		}
+		count++
+	}
+	return count, digest, nil
 }
 
 func indexed(ctx context.Context, c *config.Config) (built time.Time, sources []index.Change, err error) {
