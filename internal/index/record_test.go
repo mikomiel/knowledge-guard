@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -48,7 +47,7 @@ func TestRecord(t *testing.T) {
 		t.Errorf("without a record: error %v", err)
 	}
 	step("failure of the first build", failure, false)
-	report.Modified = mustBuild(t, path, newPolicy(t, nil)).Modified
+	report.Build = mustBuild(t, path, newPolicy(t, nil)).Build
 	step("good build", nil, true)
 	if info, err := os.Stat(file); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("mode of the record: %v, error %v", info, err)
@@ -64,6 +63,7 @@ func TestRecord(t *testing.T) {
 		}
 	}
 	// The index is newer when its build could not write the record.
+	mustBuild(t, path, newPolicy(t, nil))
 	setAge(path, time.Minute)
 	setAge(file, time.Hour)
 	if r, err := index.ReadRecord(path); err != nil || r.Failure != nil || r.Hidden != nil {
@@ -77,8 +77,8 @@ func TestRecord(t *testing.T) {
 	if err := os.Rename(path, backup); err != nil {
 		t.Fatal(err)
 	}
-	older := report.Modified
-	report.Modified = mustBuild(t, path, newPolicy(t, nil)).Modified
+	older := report.Build
+	report.Build = mustBuild(t, path, newPolicy(t, nil)).Build
 	step("good build again", nil, true)
 	if err := os.Rename(backup, path); err != nil {
 		t.Fatal(err)
@@ -87,9 +87,11 @@ func TestRecord(t *testing.T) {
 	step("second failure with an older index", failure, false)
 
 	// Two builds at the same time: the index of the second, the record of the first.
-	report.Modified = mustBuild(t, path, newPolicy(t, nil)).Modified
+	report.Build = mustBuild(t, path, newPolicy(t, nil)).Build
 	step("record of the index in use", nil, true)
-	report.Modified = older
+	report.Build = older
+	// The time of both files can be the same.
+	setAge(path, 0)
 	step("record of a replaced index", nil, false)
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
@@ -100,33 +102,10 @@ func TestRecord(t *testing.T) {
 	}
 }
 
-// The time identifies the index of a record, also for builds that end together.
-func TestBuildsAtTheSameTimeHaveDifferentTimes(t *testing.T) {
-	t.Parallel()
-	if runtime.GOOS != "linux" {
-		t.Skip("the clock can be too coarse for so many builds")
-	}
-	dir, rules := t.TempDir(), newPolicy(t, nil)
-	seen := map[time.Time]bool{}
-	var mu sync.Mutex
-	var builds sync.WaitGroup
-	for i := range 40 {
-		builds.Go(func() {
-			report, err := index.Build(t.Context(), filepath.Join(dir, fmt.Sprint(i)), fingerprint, time.Now(), rules, nil)
-			mu.Lock()
-			defer mu.Unlock()
-			if err != nil || seen[report.Modified] {
-				t.Errorf("Build() gives the time %v again, error %v", report.Modified, err)
-			}
-			seen[report.Modified] = true
-		})
-	}
-	builds.Wait()
-}
-
 func TestRecordReplacesOnlyARecord(t *testing.T) {
 	t.Parallel()
-	for _, text := range []string{"", "mine", "{}", `{"index": "index.db"}`} {
+	for _, text := range []string{"", "mine", "{}", `{"index": "index.db"}`,
+		`{"format": "knowledge-guard build record"}` + strings.Repeat(" ", 8<<20) + "mine"} {
 		path := filepath.Join(t.TempDir(), "index.db")
 		file := path + ".build.json"
 		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
@@ -134,7 +113,7 @@ func TestRecordReplacesOnlyARecord(t *testing.T) {
 		}
 		err := index.WriteRecord(path, index.Report{}, nil)
 		if got, _ := os.ReadFile(file); err == nil || string(got) != text {
-			t.Errorf("file %q: error %v, now %q", text, err, got)
+			t.Errorf("file %.60q: error %v, now %.60q", text, err, got)
 		}
 	}
 
