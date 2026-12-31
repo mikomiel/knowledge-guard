@@ -32,6 +32,27 @@ type Change struct {
 	Before, Now, Indexed int
 }
 
+// Sources returns the numbers of all sources by name. Before and Now differ only for
+// a source that the build blocked. They can count hidden documents, so they are for
+// the operator only.
+func (r *Reader) Sources(ctx context.Context) ([]Change, error) {
+	rows, err := r.QueryContext(ctx, `SELECT s.name, s.accepted, s.found, count(d.id)
+		FROM sources s LEFT JOIN documents d ON d.source = s.name GROUP BY s.name ORDER BY s.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var sources []Change
+	for rows.Next() {
+		var c Change
+		if err := rows.Scan(&c.Source, &c.Before, &c.Now, &c.Indexed); err != nil {
+			return nil, err
+		}
+		sources = append(sources, c)
+	}
+	return sources, rows.Err()
+}
+
 type oldSource struct {
 	accepted int
 	paths    map[string]bool // of its documents in the old index
