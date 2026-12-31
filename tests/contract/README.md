@@ -75,7 +75,9 @@ The runner refuses a case with an unknown key, an `mcp` case without any expecta
 |---|---|---|
 | `query` | string | The query as the caller wrote it |
 | `index_incomplete` | boolean | True when a part of the documents is not in the index, because it could not be read or a source changed too much |
-| `results` | array | The hits, best first. Empty when nothing matches, never null |
+| `results` | array | The hits, in order, best first: at most 5, and at most 2 of one document. Empty when nothing matches, never null |
+
+The order is the ranking, and an answer has no scores. The sections of a document that owns an identifier in the query come before all others. With four or more such documents, each has one section, so that up to five of them fit.
 
 Each result has all of these fields and no others:
 
@@ -85,10 +87,6 @@ Each result has all of these fields and no others:
 | `source` | string | The citation, see below |
 | `hierarchy` | string | The headings above the text, joined with ` > `. Empty before the first heading |
 | `display_text` | string, 1 to 400 characters | A snippet of the section |
-| `score` | number, 0 or more, no upper bound | Orders the results of one answer. Do not compare it between answers |
-| `dense_score` | number, 0 to 1, or null | Similarity of the vectors. Null when the search had no vectors for this hit |
-| `lexical_score` | number, 0 or more, or null | Score of the word search. Null when the lexical part did not find the hit |
-| `match_type` | `lexical`, `dense` or `hybrid` | `lexical` has only `lexical_score`, `dense` has only `dense_score`, `hybrid` has both |
 | `exact_id_match` | boolean | True only when the query holds an identifier that this document owns |
 | `confidence` | `high`, `medium` or `low` | A coarse class for the reader |
 | `security_flags` | array of `scan_flagged`, `html_sanitized` | Warnings about the text, each at most once |
