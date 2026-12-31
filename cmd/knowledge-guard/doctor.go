@@ -130,7 +130,7 @@ func diagnose(ctx context.Context, file string) diagnosis {
 	if !slices.ContainsFunc(c.Sources, func(s config.Source) bool { return s.Git }) {
 		d.add("git", pass, "no source needs it", "")
 	} else if _, err := exec.LookPath("git"); err != nil {
-		d.add("git", failure, fmt.Sprintf("a source has git: true, but the program git cannot be used: %v", err), "Install git, or remove git: true")
+		d.add("git", failure, fmt.Sprintf("a source has git: true, but the program git cannot be used: %v", err), "Install git, or correct PATH for this user")
 	} else {
 		d.add("git", pass, "the program is in PATH", "")
 	}

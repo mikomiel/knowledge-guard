@@ -169,7 +169,7 @@ func TestDoctor(t *testing.T) {
 	d.must(os.Chtimes(database, time.Time{}, old))
 	d.doctor("older index", 3, append([]string{"not_verified build : the record of the last build does not belong to this index "}, numbers...)...)
 	d.write(map[string]string{"index.db.build.json": "mine"})
-	d.doctor("foreign record", 3, append([]string{"not_verified build : .* is not a record of a build: remove the file "}, numbers...)...)
+	d.doctor("foreign record", 3, append([]string{"not_verified build : .* is not a record of a build: look at it, then move it "}, numbers...)...)
 	d.must(os.Remove(database + ".build.json"))
 	d.doctor("no record", 3, append([]string{"not_verified build : there is no record .*Run " + command}, numbers...)...)
 	d.call(2, "doctor", "a")
@@ -274,5 +274,5 @@ func TestDoctorNeedsGitOnlyForAGitSource(t *testing.T) {
 	d.call(0, "index")
 	d.doctor("git", 0, "pass configuration ", "pass git : the program is in PATH ")
 	t.Setenv("PATH", filepath.Join(d.dir, "hunter2"))
-	d.doctor("no git", 1, "pass configuration ", "failure git : a source has git: true, but the program git cannot be used: ")
+	d.doctor("no git", 1, "pass configuration ", "failure git : a source has git: true, but the program git cannot be used: .* \\| Install git, or correct PATH ")
 }
