@@ -39,7 +39,7 @@ A shared runner is noisy, and the job does not try a second time. A limit is cha
 
 ## The required gate
 
-Search quality does not depend on the computer, so the required job `checks` tests it too. On Linux, `go test ./...` runs `TestReferenceQuality`. It builds the program and applies two rows of the table to `tests/contract`. It fails when recall@5 is more than 0.03 below the baseline, or when an identifier query has a wrong first hit. A drop over 0.01 passes the test and is a warning in the job `budgets`. `go test -v` shows the questions that rank below the baseline. As for `measure`, commit a change of `tests/contract/corpus/handbook` first.
+Search quality does not depend on the computer, so the required job `checks` tests it too. On Linux, `go test ./...` runs `TestReferenceQuality`. It builds the program and applies two rows of the table to `tests/contract`. It fails when recall@5 is more than 0.03 below the baseline, or when an identifier query has a wrong first hit. A drop over 0.01 passes the test and is a warning in the job `budgets`. `go test -v -run TestReferenceQuality ./tests/bench/measure` shows the questions that rank below the baseline. As for `measure`, commit a change of `tests/contract/corpus/handbook` first.
 
 ## The corpus
 
