@@ -122,6 +122,7 @@ func openRecord(index string) (*os.File, error) {
 		return nil, errors.Join(fmt.Errorf("%s is not a regular file", recordPath(index)), file.Close())
 	}
 	// A checkout makes such a file. Another mode would not close it for a user who has it open.
+	// On Windows, the mode says nothing. The directory protects the record there, as the index.
 	if runtime.GOOS != "windows" && opened.Mode().Perm()&0o077 != 0 {
 		return nil, errors.Join(fmt.Errorf("other users have access to %s: look at it, then remove it", recordPath(index)), file.Close())
 	}
