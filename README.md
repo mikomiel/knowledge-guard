@@ -67,6 +67,8 @@ The server can also answer many clients over HTTP, with a token: see [MCP over H
 
 The server has four tools, and all of them only read. `search_knowledge` finds sections and `get_document` reads a document. `list_collections` lists the sources with their number of visible documents. `index_status` tells when the index was built and whether it is complete. [Read a document](docs/reading.md) describes how to read only the part that you need. The [contract](tests/contract/README.md) describes the answers.
 
+[The agent skill](docs/skill.md) tells an agent how to use these tools: search, read one section, cite it.
+
 An agent that reads one section loads less than with whole files when the files are long. For files from 16 KiB, a search and one section took 81 % less in [our benchmark](tests/bench/README.md#saved-context), by an estimate of the tokens; for files under 8 KiB, it took more.
 
 ## Contribute
