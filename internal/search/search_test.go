@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -79,18 +78,13 @@ func mustSearch(t *testing.T, s *search.Searcher, query string) search.Answer {
 	if err != nil {
 		t.Fatalf("Search(%.80q) error = %v", query, err)
 	}
-	if answer.Query != query || answer.Results == nil || len(answer.Results) > 10 {
+	if answer.Query != query || answer.Results == nil || len(answer.Results) > 5 {
 		t.Fatalf("Search(%.80q) = query %.80q with %d results", query, answer.Query, len(answer.Results))
 	}
-	last := math.Inf(1)
 	for _, r := range answer.Results {
 		if n := utf8.RuneCountInString(r.DisplayText); n < 1 || n > 400 {
 			t.Errorf("Search(%.80q): display_text with %d characters", query, n)
 		}
-		if r.Score < 0 || r.Score > last || r.LexicalScore == nil || *r.LexicalScore < 0 {
-			t.Errorf("Search(%.80q): score %v after %v", query, r.Score, last)
-		}
-		last = r.Score
 	}
 	return answer
 }
@@ -219,17 +213,11 @@ func TestResult(t *testing.T) {
 		t.Fatalf("answer = %+v, want one result", answer)
 	}
 	got := answer.Results[0]
-	if got.Score != *got.LexicalScore || got.Score == 0 {
-		t.Errorf("score %v, lexical_score %v", got.Score, *got.LexicalScore)
-	}
 	want := search.Result{
 		DocID:         "runbook.pump",
 		Source:        "handbook@" + commit + ":ops/pump.md#zażółć-gęślą",
 		Hierarchy:     "Pump > Zażółć & gęślą",
 		DisplayText:   "Turn the valve. flagme",
-		Score:         got.Score,
-		LexicalScore:  got.LexicalScore,
-		MatchType:     "lexical",
 		Confidence:    "low",
 		SecurityFlags: []string{"scan_flagged"},
 	}
@@ -293,9 +281,10 @@ func TestLimitsAndOrder(t *testing.T) {
 	}
 	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(pairs...))
 	var want []string
-	for i := range 5 {
+	for i := range 3 {
 		want = append(want, fmt.Sprintf("vault:n%02d.md#ferry", i), fmt.Sprintf("vault:n%02d.md#ferry-2", i))
 	}
+	want = want[:5] // The limit cuts the third document after its first section.
 	// Every section holds both words, so their idf is as low as it can be.
 	for range 3 {
 		var got []string
@@ -304,6 +293,43 @@ func TestLimitsAndOrder(t *testing.T) {
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+}
+
+// Each note has the identifier far more often than the document that owns it.
+func TestOwnerComesFirst(t *testing.T) {
+	t.Parallel()
+	pairs := []string{"owner.md", "---\naliases: [KF-PUMP-7]\n---\nSomething else.\n"}
+	for i := range 8 {
+		pairs = append(pairs, fmt.Sprintf("note%d.md", i), strings.Repeat("KF-PUMP-7 ", 20))
+	}
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(pairs...))
+	got := mustSearch(t, s, "KF-PUMP-7").Results
+	if len(got) != 5 || got[0].DocID != "vault/owner.md" || !got[0].ExactIDMatch || got[1].ExactIDMatch {
+		t.Errorf("results %+v, want 5 with the owner first", got)
+	}
+}
+
+// With two places for each, the first owners would leave none for the last.
+func TestManyOwners(t *testing.T) {
+	t.Parallel()
+	var pairs []string
+	for _, name := range []string{"A", "B", "C", "D", "E", "F"} {
+		pairs = append(pairs, name+".md", fmt.Sprintf("---\naliases: [KF-%s]\n---\n## One\n\nKF-%[1]s\n\n## Two\n\nKF-%[1]s\n", name))
+	}
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(pairs...))
+	for query, want := range map[string]int{
+		"KF-A KF-B KF-C":                3,
+		"KF-A KF-B KF-C KF-D":           4,
+		"KF-A KF-B KF-C KF-D KF-E":      5,
+		"KF-A KF-B KF-C KF-D KF-E KF-F": 5,
+	} {
+		answer := mustSearch(t, s, query)
+		answer.Results = slices.DeleteFunc(answer.Results, func(r search.Result) bool { return !r.ExactIDMatch })
+		got := documents(answer)
+		if len(got) != want || want > 3 && len(answer.Results) != want {
+			t.Errorf("Search(%q): %d sections of the owners %q, want %d owners", query, len(answer.Results), got, want)
 		}
 	}
 }
@@ -318,8 +344,8 @@ func TestLongDocument(t *testing.T) {
 	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(pairs...))
 
 	for _, query := range []string{"changelog", "ferry"} {
-		if got := documents(mustSearch(t, s, query)); len(got) != 9 || got[0] != "vault/big.md" {
-			t.Errorf("%s: documents %q, want the long one and 8 others", query, got)
+		if got := documents(mustSearch(t, s, query)); len(got) != 4 || got[0] != "vault/big.md" {
+			t.Errorf("%s: documents %q, want the long one and 3 others", query, got)
 		}
 	}
 	var got []string
@@ -595,11 +621,12 @@ func TestReleasedText(t *testing.T) {
 		"quoted.md", filler+"<a title=\"berth <img onerror=1 src=x>\">three</a> "+filler,
 		"space.md", "Berth <a\u00a0onclick=1> four.",
 		"heading.md", "# \\<img onerror=1 src=x\n\n## Berth\n",
-		"plain.md", "# Berth\n",
 	))
+	// An index of its own: one answer has no place for all six documents.
+	plain := build(t, filepath.Join(t.TempDir(), "index.db"), vault("plain.md", "# Berth\n"))
 	rules := newPolicy(t)
 	flags := map[string][]string{}
-	for _, r := range mustSearch(t, s, "berth").Results {
+	for _, r := range append(mustSearch(t, s, "berth").Results, mustSearch(t, plain, "berth").Results...) {
 		flags[r.DocID] = r.SecurityFlags
 		for _, text := range []string{r.DisplayText, r.Hierarchy} {
 			released, err := rules["vault"].Release(policy.Metadata{}, false, text)
