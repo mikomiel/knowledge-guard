@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/mikomiel/knowledge-guard/internal/config"
 	"github.com/mikomiel/knowledge-guard/internal/words"
@@ -17,7 +18,7 @@ import (
 // layout is the version of the tables below and of the text and the metadata in
 // them. Raise it with every change of these, also when internal/doc reads a file
 // in another way: Open refuses an index with another layout.
-const layout = 6
+const layout = 7
 
 // ErrNotReady reports an index that is missing, damaged or made for another
 // configuration or program version. "knowledge-guard index" makes a new one.
@@ -39,8 +40,13 @@ const applicationID = 0x4b474958 // "KGIX"
 // The next build compares with sources.accepted, and found is the number of this
 // build. They differ only for a blocked source. Both can count documents that are
 // hidden or withheld now, so no answer to a client may show them.
+//
+// meta.built is the start of the build in Unix seconds, before the choice of the
+// first commit. Every build that replaces the file must write a new one, also when
+// it blocks a source or finds no change: with an old one, the time would show a
+// client that a hidden document changed.
 const schema = `
-CREATE TABLE meta (layout INTEGER, words TEXT, fingerprint TEXT, incomplete INTEGER);
+CREATE TABLE meta (layout INTEGER, words TEXT, fingerprint TEXT, incomplete INTEGER, built INTEGER);
 CREATE TABLE sources (name TEXT PRIMARY KEY, accepted INTEGER, found INTEGER) WITHOUT ROWID;
 CREATE TABLE documents (
 	id INTEGER PRIMARY KEY, doc_id TEXT, title TEXT, source TEXT, revision TEXT, path TEXT,
@@ -75,7 +81,10 @@ type Reader struct {
 	*sql.Conn
 	// Incomplete means that the build could not read a document or blocked a source.
 	Incomplete bool
-	db         *sql.DB
+	// Built is the start of the build in UTC. A later change of a document may not
+	// be in the index.
+	Built time.Time
+	db    *sql.DB
 }
 
 // Open opens the index file at path for one answer. Every error is about the
@@ -131,8 +140,9 @@ func (r *Reader) check(ctx context.Context, fingerprint string) error {
 		return err
 	}
 	var gotWords, gotFingerprint string
-	err := r.QueryRowContext(ctx, "SELECT words, fingerprint, incomplete FROM meta").
-		Scan(&gotWords, &gotFingerprint, &r.Incomplete)
+	var built int64
+	err := r.QueryRowContext(ctx, "SELECT words, fingerprint, incomplete, built FROM meta").
+		Scan(&gotWords, &gotFingerprint, &r.Incomplete, &built)
 	switch {
 	case err != nil:
 		return err
@@ -141,6 +151,7 @@ func (r *Reader) check(ctx context.Context, fingerprint string) error {
 	case gotFingerprint != fingerprint:
 		return errors.New("the index was made with another configuration")
 	}
+	r.Built = time.Unix(built, 0).UTC()
 	return nil
 }
 

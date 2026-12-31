@@ -42,6 +42,8 @@ commands:
   search --json QUERY   print the answer as JSON
   get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
                         print a document or a part of it as JSON
+  collections --json    print the sources with their number of documents as JSON
+  status --json         print the time and the state of the index as JSON
   mcp                   serve MCP on standard input and output
   mcp --http ADDRESS [--token-file FILE] [--allow-origin ORIGIN]...
                         serve MCP over HTTP, with the token in
@@ -101,7 +103,7 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	asJSON := false
 	var request read.Request
 	switch name {
-	case "search":
+	case "search", "collections", "status":
 		flags.BoolVar(&asJSON, "json", false, "")
 	case "get":
 		flags.BoolVar(&asJSON, "json", false, "")
@@ -133,7 +135,15 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		return buildIndex(ctx, *file, accepted, stdout, stderr)
 	case name == "mcp" && flags.NArg() == 0 && (web.Address != "" || web.TokenFile == "" && web.Origins == nil):
 		return serve(ctx, *file, web, stderr)
-	case asJSON && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
+	case asJSON && name == "collections" && flags.NArg() == 0:
+		return printAnswer(*file, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
+			return read.New(c.Index, c.Fingerprint(), rules).Collections(ctx)
+		})
+	case asJSON && name == "status" && flags.NArg() == 0:
+		return printAnswer(*file, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
+			return read.New(c.Index, c.Fingerprint(), rules).Status(ctx)
+		})
+	case asJSON && (name == "search" || name == "get") && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
 		return printAnswer(*file, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
 			if name == "search" {
 				return search.New(c.Index, c.Fingerprint(), rules).Search(ctx, flags.Arg(0))
@@ -178,7 +188,7 @@ func load(file string) (*config.Config, policy.Rules, error) {
 }
 
 func buildIndex(ctx context.Context, file string, accepted []string, stdout, stderr io.Writer) error {
-	start := time.Now()
+	start := time.Now() // before the first source, because source.Read chooses the commit
 	c, rules, err := load(file)
 	if err != nil {
 		return err
@@ -209,7 +219,7 @@ func buildIndex(ctx context.Context, file string, accepted []string, stdout, std
 			notes = append(notes, fmt.Sprintf("source %s: changed documents that are not committed, so the index does not have the change: %d", s.Name, n))
 		}
 	}
-	report, err := index.Build(ctx, c.Index, c.Fingerprint(), rules, sources)
+	report, err := index.Build(ctx, c.Index, c.Fingerprint(), start, rules, sources)
 	if err != nil {
 		return err
 	}
@@ -299,9 +309,9 @@ func serve(ctx context.Context, file string, web httpserver.Options, stderr io.W
 		return err
 	}
 	find := search.New(c.Index, c.Fingerprint(), rules).Search
-	get := read.New(c.Index, c.Fingerprint(), rules).Read
+	reader := read.New(c.Index, c.Fingerprint(), rules)
 	log := slog.New(slog.NewTextHandler(stderr, nil))
-	tools := server.New(find, get, log)
+	tools := server.New(find, reader.Read, reader.Collections, reader.Status, log)
 	if web.Address != "" {
 		web.Token = os.Getenv(httpserver.TokenVariable)
 		return httpserver.Serve(ctx, tools, web, log)

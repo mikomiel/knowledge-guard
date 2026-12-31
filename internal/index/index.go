@@ -63,8 +63,9 @@ const (
 
 // Build writes a new index file and then replaces the file at path with it.
 // After an error the old file is unchanged. The fingerprint stands for the
-// configuration: a search with another one refuses the index.
-func Build(ctx context.Context, path, fingerprint string, rules policy.Rules, sources []Source) (Report, error) {
+// configuration: a search with another one refuses the index. The index keeps start
+// as its time, so start must be before the choice of the first commit.
+func Build(ctx context.Context, path, fingerprint string, start time.Time, rules policy.Rules, sources []Source) (Report, error) {
 	dir, base := filepath.Split(path)
 	dir = filepath.Clean(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -87,7 +88,7 @@ func Build(ctx context.Context, path, fingerprint string, rules policy.Rules, so
 		return Report{}, fmt.Errorf("create the new index: %w", err)
 	}
 
-	report, err := writeGuarded(ctx, temporary, fingerprint, rules, sources, readOld(ctx, path))
+	report, err := writeGuarded(ctx, temporary, fingerprint, start, rules, sources, readOld(ctx, path))
 	if err != nil {
 		return Report{}, fmt.Errorf("build the index: %w", err)
 	}

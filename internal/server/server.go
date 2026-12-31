@@ -2,6 +2,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -38,6 +39,12 @@ const (
 		`"mode":{"enum":["outline","summary","section","full"],"description":"Default: section if one is given, else outline, or full without headings. Text before the first heading is only in summary and full"},` +
 		`"section":{"type":"string","description":"A locator of the outline"},` +
 		`"offset":{"type":"integer","minimum":0}},"required":["document"],"additionalProperties":false}`
+
+	listDescription = "List the collections of the knowledge base with the number of documents. " +
+		"The source of a document starts with the name of its collection."
+	statusDescription = "Tell when the index was built. index_incomplete is true when documents are missing in it."
+	emptySchema       = `{"type":"object","properties":{},"additionalProperties":false}`
+	noArguments       = "The arguments are not valid. This tool takes none"
 )
 
 // callTime is below the time that the HTTP server has for an answer.
@@ -60,7 +67,8 @@ var errorTexts = []struct {
 type tool[In, Out any] struct {
 	name, description, schema string
 	badArguments, failed      string
-	// texts returns what the caller wrote, the required argument first.
+	// texts returns what the caller wrote, the required argument first. It is nil
+	// for a tool without arguments.
 	texts func(In) []string
 	run   func(context.Context, In) (Out, error)
 }
@@ -76,10 +84,12 @@ type getArguments struct {
 	Offset   int    `json:"offset"`
 }
 
-// New returns a server with the tools search_knowledge and get_document.
+// New returns a server with four tools. Each only reads.
 func New(
 	find func(ctx context.Context, query string) (search.Answer, error),
 	get func(ctx context.Context, request read.Request) (read.Answer, error),
+	list func(ctx context.Context) (read.Collections, error),
+	status func(ctx context.Context) (read.Status, error),
 	log *slog.Logger,
 ) *mcp.Server {
 	server := mcp.NewServer(
@@ -102,6 +112,16 @@ func New(
 			return get(ctx, read.Request(in))
 		},
 	})
+	add(server, log, tool[struct{}, read.Collections]{
+		name: "list_collections", description: listDescription, schema: emptySchema, badArguments: noArguments,
+		failed: "The list failed. The error output of the server has the details",
+		run:    func(ctx context.Context, _ struct{}) (read.Collections, error) { return list(ctx) },
+	})
+	add(server, log, tool[struct{}, read.Status]{
+		name: "index_status", description: statusDescription, schema: emptySchema, badArguments: noArguments,
+		failed: "The status failed. The error output of the server has the details",
+		run:    func(ctx context.Context, _ struct{}) (read.Status, error) { return status(ctx) },
+	})
 	return server
 }
 
@@ -114,14 +134,20 @@ func add[In, Out any](server *mcp.Server, log *slog.Logger, t tool[In, Out]) {
 		InputSchema: jsontext.Value(t.schema),
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		// MCP lets a client leave out the arguments.
+		sent := cmp.Or(string(request.Params.Arguments), "{}")
 		var arguments In
-		err := json.Unmarshal(request.Params.Arguments, &arguments, json.RejectUnknownMembers(true))
-		if err != nil || strings.TrimSpace(t.texts(arguments)[0]) == "" {
+		err := json.Unmarshal([]byte(sent), &arguments, json.RejectUnknownMembers(true))
+		var texts []string
+		if t.texts != nil {
+			texts = t.texts(arguments)
+		}
+		if err != nil || t.texts != nil && strings.TrimSpace(texts[0]) == "" {
 			return toolError(t.badArguments), nil
 		}
 		text, err := t.answer(ctx, arguments)
 		if err != nil {
-			log.Error(t.name+" failed", "error", withoutTexts(err.Error(), t.texts(arguments)))
+			log.Error(t.name+" failed", "error", withoutTexts(err.Error(), texts))
 			for _, known := range errorTexts {
 				if errors.Is(err, known.err) {
 					return toolError(known.text), nil

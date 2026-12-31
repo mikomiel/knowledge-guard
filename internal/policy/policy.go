@@ -13,8 +13,10 @@
 //     [Policy.Visible].
 //   - Answer with [ErrNotFound] for a hidden document and for a missing
 //     document alike, so that an answer never confirms a hidden document. There
-//     is one exception: the MCP tool index_status may report that the index is
-//     incomplete, as a flag without paths, titles, reasons or counts.
+//     is one exception: each answer may say that the index is incomplete, as a
+//     flag without paths, titles, reasons or counts. The MCP tool index_status
+//     gives only this flag and the time of the build.
+//   - Leave out the name of a source without a visible document.
 //   - Show an [Admission], its error and a path that belongs to it only in
 //     local operator output.
 //

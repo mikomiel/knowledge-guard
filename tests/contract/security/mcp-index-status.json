@@ -1,0 +1,7 @@
+{
+  "name": "mcp-index-status",
+  "mcp": { "tool": "index_status" },
+  "schema": "status",
+  "equals": { "/index_incomplete": true },
+  "absent": ["ledger", "hidden", "skipped", "reason", "audience", "front matter", "UTF-8"]
+}

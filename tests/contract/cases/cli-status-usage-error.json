@@ -1,0 +1,4 @@
+{
+  "name": "cli-status-usage-error",
+  "cli": { "args": ["status", "--json", "vault"], "exit_code": 2, "json": false }
+}

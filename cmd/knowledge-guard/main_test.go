@@ -53,6 +53,10 @@ func TestRun(t *testing.T) {
 		{name: "search with an empty query", args: []string{"search", "--json", " "}, code: 2, stderr: usage + "\n"},
 		{name: "search with two queries", args: []string{"search", "--json", "a", "b"}, code: 2, stderr: usage + "\n"},
 		{name: "search without --json", args: []string{"search", "a"}, code: 2, stderr: usage + "\n"},
+		{name: "collections without --json", args: []string{"collections"}, code: 2, stderr: usage + "\n"},
+		{name: "collections with an argument", args: []string{"collections", "--json", "a"}, code: 2, stderr: usage + "\n"},
+		{name: "status without --json", args: []string{"status"}, code: 2, stderr: usage + "\n"},
+		{name: "status with an argument", args: []string{"status", "--json", "a"}, code: 2, stderr: usage + "\n"},
 		{name: "help of get", args: []string{"get", "-h"}, stdout: usage + "\n"},
 		{name: "get without a document", args: []string{"get", "--json"}, code: 2, stderr: usage + "\n"},
 		{name: "get with an empty document", args: []string{"get", "--json", " "}, code: 2, stderr: usage + "\n"},
@@ -83,7 +87,7 @@ func TestFailures(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "gone.yaml")
 	// The missing file shows that the arguments were accepted.
-	for _, args := range [][]string{{"index"}, {"mcp"}, {"mcp", "--http", ":0"}, {"search", "--json", "a"}, {"search", "--json", "--", "-a"}, {"get", "--json", "--mode", "full", "--offset", "7", "--", "-a"}} {
+	for _, args := range [][]string{{"index"}, {"mcp"}, {"mcp", "--http", ":0"}, {"search", "--json", "a"}, {"search", "--json", "--", "-a"}, {"get", "--json", "--mode", "full", "--offset", "7", "--", "-a"}, {"collections", "--json"}, {"status", "--json"}} {
 		var stdout, stderr strings.Builder
 		if code := run(t.Context(), append([]string{"--config", missing}, args...), &stdout, &stderr); code != 1 {
 			t.Errorf("%q: exit code %d, want 1", args, code)
@@ -131,9 +135,10 @@ func TestSearchWithoutIndex(t *testing.T) {
 	if err := os.WriteFile(config, []byte("index: other.db\nsources: [{name: notes, path: .}]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"search", "get"} {
+	for _, args := range [][]string{{"search", "--json", "a"}, {"get", "--json", "a"}, {"collections", "--json"}, {"status", "--json"}} {
+		name := args[0]
 		var stdout, stderr strings.Builder
-		if code := run(t.Context(), []string{"--config", config, name, "--json", "a"}, &stdout, &stderr); code != 1 {
+		if code := run(t.Context(), append([]string{"--config", config}, args...), &stdout, &stderr); code != 1 {
 			t.Errorf("%s: exit code %d, want 1", name, code)
 		}
 		want := fmt.Sprintf(". The command index makes a new one. The configuration is %q\n", config)

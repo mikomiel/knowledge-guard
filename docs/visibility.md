@@ -41,6 +41,10 @@ A scanner can check each document when it is indexed. It can pass, flag or block
 
 A hidden document and a missing document give the same answer: `document not found`. This is also so for a request that names a section. There is one exception: an answer may say that the index is incomplete. It gives no paths, titles, reasons or counts. Only local output for the operator shows paths and reasons.
 
+`collections --json` and the MCP tool `list_collections` count only the visible documents in the index. A source without one is not listed, so it looks like a source that is not configured. This is also so after a blocked [large change](configuration.md#large-changes): the answer does not count the documents that wait. One difference stays: a file whose `id` has the form of a citation of a configured source is [skipped](configuration.md#which-files-are-documents), also when every document of that source is hidden.
+
+`status --json` and the MCP tool `index_status` give only the flag `index_incomplete` and the start of the last `index` that replaced the index file.
+
 ## When a hidden document disappears
 
 When you hide, move or delete a document, the change counts after the next `index` that replaces the index file. This is also so when `index` blocks a [large change](configuration.md#large-changes): a blocked source never keeps a document that is hidden or gone now.

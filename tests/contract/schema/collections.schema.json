@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Collections answer",
+  "description": "The sources with a visible document. The command line and the MCP tool list_collections return the same object.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["index_incomplete", "collections"],
+  "properties": {
+    "index_incomplete": {
+      "description": "True when a part of the documents is not in the index.",
+      "type": "boolean"
+    },
+    "collections": {
+      "description": "Sorted by name. Empty when no document is visible.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "documents"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+          "documents": {
+            "description": "The number of visible documents in the index.",
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    }
+  }
+}

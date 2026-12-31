@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/mikomiel/knowledge-guard/internal/index"
@@ -66,7 +67,7 @@ func vault(pairs ...string) index.Source {
 func build(t *testing.T, path string, sources ...index.Source) *search.Searcher {
 	t.Helper()
 	rules := newPolicy(t)
-	if _, err := index.Build(t.Context(), path, fingerprint, rules, sources); err != nil {
+	if _, err := index.Build(t.Context(), path, fingerprint, time.Now(), rules, sources); err != nil {
 		t.Fatalf("Build() error = %v", err)
 	}
 	return search.New(path, fingerprint, rules)
@@ -684,7 +685,7 @@ func TestSearchDuringReplacement(t *testing.T) {
 		})
 	}
 	for i := range 20 {
-		if _, err := index.Build(t.Context(), path, fingerprint, newPolicy(t), corpora[1-i%2:2-i%2]); err != nil {
+		if _, err := index.Build(t.Context(), path, fingerprint, time.Now(), newPolicy(t), corpora[1-i%2:2-i%2]); err != nil {
 			t.Errorf("Build() error = %v", err)
 		}
 	}

@@ -1,0 +1,16 @@
+{
+  "name": "mcp-list-collections",
+  "mcp": { "tool": "list_collections" },
+  "schema": "collections",
+  "equals": {
+    "": {
+      "index_incomplete": true,
+      "collections": [
+        { "name": "handbook", "documents": 12 },
+        { "name": "pages", "documents": 1 },
+        { "name": "vault", "documents": 5 }
+      ]
+    }
+  },
+  "absent": ["ledger", "hidden", "skipped", "reason", "audience", "front matter", "UTF-8"]
+}

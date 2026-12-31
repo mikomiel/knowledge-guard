@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/mikomiel/knowledge-guard/internal/index"
 	"github.com/mikomiel/knowledge-guard/internal/policy"
@@ -257,4 +259,31 @@ func TestOldIndexWithoutNumbers(t *testing.T) {
 			t.Errorf("%s: report %+v, want blocked %t", test.name, report, test.blocked)
 		}
 	}
+}
+
+// Each pass takes an hour of the clock of the bubble. A change of a document after
+// the start may not be in the index, so the time is the start of the first pass.
+func TestTimeOfTheBuild(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "index.db")
+		for _, n := range []int{100, 100, 10} { // The last build needs a second pass.
+			passes := 0
+			start := time.Now().UTC().Truncate(time.Second)
+			mustBuild(t, path, newPolicy(t, nil), index.Source{Name: "vault", Limit: usual, Files: func(yield func(source.File, error) bool) {
+				passes++
+				time.Sleep(time.Hour)
+				files(numbered(0, n, "")...)(yield)
+			}})
+			r, err := index.Open(t.Context(), path, fingerprint)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !r.Built.Equal(start) || r.Built.Location() != time.UTC || (passes == 2) != (n == 10) {
+				t.Errorf("%d documents: built %v after %d passes, want %v", n, r.Built, passes, start)
+			}
+			if err := r.Close(); err != nil {
+				t.Error(err)
+			}
+		}
+	})
 }

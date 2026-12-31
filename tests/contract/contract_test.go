@@ -40,6 +40,8 @@ const (
 	tokenVariable = "KNOWLEDGE_GUARD_TOKEN"
 	searchTool    = "search_knowledge"
 	readTool      = "get_document"
+	listTool      = "list_collections"
+	statusTool    = "index_status"
 	cliLimit      = 20 * time.Second
 	sessionLimit  = 60 * time.Second
 )
@@ -260,9 +262,13 @@ func (p program) runCases(ctx context.Context, t *testing.T, client mcpClient, c
 			compared[tc.MCP.Tool]++
 		})
 	}
-	for _, tool := range []string{searchTool, readTool} {
-		if compared[tool] == 0 {
-			t.Errorf("no case compares the MCP answer of %s with the CLI answer", tool)
+	// Each tool can show a hidden document, so none may be without a case.
+	for tool, err := range client.session.Tools(ctx, nil) {
+		if err != nil {
+			t.Fatalf("list the tools: %v", err)
+		}
+		if compared[tool.Name] == 0 {
+			t.Errorf("no case compares the MCP answer of %s with the CLI answer", tool.Name)
 		}
 	}
 	last := mcpCall{Tool: searchTool, Arguments: map[string]any{"query": "end of the session"}}
@@ -356,6 +362,7 @@ sources:
   - {name: handbook, path: %q, git: true}
   - {name: vault, path: %q}
   - {name: pages, path: %q}
+  - {name: ledger, path: %[3]q, policy: {status: {required: true}}}
 policy:
   status: {allow: [active]}
   sensitivity: {allow: [public]}
@@ -407,6 +414,12 @@ func (p program) callCLI(ctx context.Context, call cliCall) (answer, error) {
 
 // onCommandLine returns the call on the command line that must give the same answer.
 func (call mcpCall) onCommandLine() (cliCall, error) {
+	if command := map[string]string{listTool: "collections", statusTool: "status"}[call.Tool]; command != "" {
+		if len(call.Arguments) > 0 || call.Error != "" {
+			return cliCall{}, fmt.Errorf("a case of %s has arguments or an error", call.Tool)
+		}
+		return cliCall{Args: []string{command, "--json"}, JSON: true}, nil
+	}
 	command, required := "search", "query"
 	if call.Tool == readTool {
 		command, required = "get", "document"
@@ -950,6 +963,8 @@ func TestOnCommandLine(t *testing.T) {
 		{mcpCall{Tool: searchTool, Arguments: map[string]any{"query": "a"}}, cliCall{Args: []string{"search", "--json", "--", "a"}, JSON: true}},
 		{mcpCall{Tool: readTool, Arguments: map[string]any{"document": "a", "section": "b", "offset": 12000000.0}, Error: "gone"},
 			cliCall{Args: []string{"get", "--json", "--offset=12000000", "--section=b", "--", "a"}, ExitCode: 1}},
+		{mcpCall{Tool: listTool}, cliCall{Args: []string{"collections", "--json"}, JSON: true}},
+		{mcpCall{Tool: statusTool}, cliCall{Args: []string{"status", "--json"}, JSON: true}},
 	} {
 		if got, err := tt.call.onCommandLine(); err != nil || !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("onCommandLine() = %+v, %v, want %+v", got, err, tt.want)
@@ -959,6 +974,35 @@ func TestOnCommandLine(t *testing.T) {
 		_, err := mcpCall{Tool: readTool, Arguments: map[string]any{"query": "a"}}.onCommandLine()
 		return err
 	})
+}
+
+func TestCheckRefusesChangedLists(t *testing.T) {
+	const list = `{"index_incomplete": true, "collections": [{"name": "vault", "documents": 1}]}`
+	const status = `{"index_incomplete": true, "built_at": "2026-01-02T03:04:05Z"}`
+	check := func(schema, document string) error {
+		return contractCase{Schema: schema}.check(answer{document: []byte(document)})
+	}
+	if err := errors.Join(check("collections", list), check("collections", `{"index_incomplete": false, "collections": []}`), check("status", status)); err != nil {
+		t.Errorf("check() = %v, want nil", err)
+	}
+	for _, tt := range []struct{ schema, recorded, old, changed string }{
+		{"collections", list, `"documents": 1`, `"documents": 0`},
+		{"collections", list, `"documents": 1`, `"documents": 1, "hidden": 2`},
+		{"collections", list, `, "documents": 1`, ``},
+		{"collections", list, `"vault"`, `"vault/a.md"`},
+		{"collections", list, `[{"name": "vault", "documents": 1}]`, `null`},
+		{"collections", list, `"index_incomplete": true, `, ``},
+		{"collections", list, `"index_incomplete": true`, `"index_incomplete": true, "skipped": 2`},
+		{"status", status, `true`, `true, "skipped": 2`},
+		{"status", status, `"index_incomplete": true, `, ``},
+		{"status", status, `, "built_at": "2026-01-02T03:04:05Z"`, ``},
+		{"status", status, `05Z`, `05+01:00`},
+		{"status", status, `05Z`, `05.123Z`},
+	} {
+		refused(t, tt.schema+" with "+tt.changed, func() error {
+			return check(tt.schema, strings.Replace(tt.recorded, tt.old, tt.changed, 1))
+		})
+	}
 }
 
 func TestCheckRefusesUnexpectedAnswers(t *testing.T) {

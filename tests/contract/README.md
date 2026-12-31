@@ -1,12 +1,14 @@
 # Contract
 
-This directory describes what a client can expect from a search and from a read, on the command line and through MCP. The cases are JSON files, so they do not depend on the language of the program. The runner starts a program and checks its answers from the outside.
+This directory describes what a client can expect from a search, from a read, from the list of collections and from the status, on the command line and through MCP. The cases are JSON files, so they do not depend on the language of the program. The runner starts a program and checks its answers from the outside.
 
 | Path | Content |
 |---|---|
 | [schema/search.schema.json](schema/search.schema.json) | The JSON Schema of a search answer |
 | [schema/document.schema.json](schema/document.schema.json) | The JSON Schema of the answer to a read |
-| [pages](pages) | A third source, with a page that is longer than one answer |
+| [schema/collections.schema.json](schema/collections.schema.json) | The JSON Schema of the list of collections |
+| [schema/status.schema.json](schema/status.schema.json) | The JSON Schema of the status |
+| [pages](pages) | A third source, with a page that is longer than one answer. The source `ledger` has the same files, but its own policy hides them all |
 | [cases](cases) | One call and its expectations in each file |
 | [security](security) | The same format, for texts that must not be visible |
 | [contract_test.go](contract_test.go) | The runner |
@@ -29,15 +31,17 @@ go test ./tests/contract -args -binary=./my-program
 
 A relative path starts at the root of the repository. An empty path is an error. Name only this package, because the tests of other packages do not know the flag.
 
-The program must support these five forms:
+The program must support these seven forms:
 
 - `index` builds the index and ends with exit code 0.
 - `search --json QUERY` writes one search answer to stdout.
 - `get --json [--mode=MODE] [--section=LOCATOR] [--offset=N] DOCUMENT` writes one document answer to stdout. A `--` can stand before `DOCUMENT` and `QUERY`.
-- `mcp` serves MCP on stdin and stdout, with the tools `search_knowledge` and `get_document`. The input of the first is `{"query": string}`. The input of the second is `{"document": string}` with the optional keys `mode`, `section` and `offset`. It ends with exit code 0 when stdin closes.
+- `collections --json` writes the list of collections to stdout.
+- `status --json` writes the status to stdout.
+- `mcp` serves MCP on stdin and stdout, with exactly the tools `search_knowledge`, `get_document`, `list_collections` and `index_status`. The input of the first is `{"query": string}`. The input of the second is `{"document": string}` with the optional keys `mode`, `section` and `offset`. The other two take no arguments. It ends with exit code 0 when stdin closes.
 - `mcp --http 127.0.0.1:0` serves the same over streamable HTTP at the path `/mcp`, for callers with the token of the environment variable `KNOWLEDGE_GUARD_TOKEN`. It writes one line to stderr that ends with `address=` and the real address, such as `address=127.0.0.1:49152`. It ends with exit code 0 after an interrupt.
 
-The runner writes a `knowledge-guard.yaml` with the reference configuration of [REFERENCE.md](REFERENCE.md) and the source `pages` into an empty temporary directory. There it runs `index` once and then all cases. [Configuration](../../docs/configuration.md) describes the file. The environment holds only `PATH`, `HOME` and `USERPROFILE` with the path of an empty directory, and for HTTP the token. For each case that calls a tool, the runner also makes the same call on the command line. Each answer must pass the case, and both must be equal JSON. When the case expects an error, the command line must end with exit code 1 and an empty stdout.
+The runner writes a `knowledge-guard.yaml` with the reference configuration of [REFERENCE.md](REFERENCE.md) and the sources `pages` and `ledger` into an empty temporary directory. There it runs `index` once and then all cases. [Configuration](../../docs/configuration.md) describes the file. The environment holds only `PATH`, `HOME` and `USERPROFILE` with the path of an empty directory, and for HTTP the token. For each case that calls a tool, the runner also makes the same call on the command line. Each answer must pass the case, and both must be equal JSON. Each tool of the server needs such a case. When the case expects an error, the command line must end with exit code 1 and an empty stdout.
 
 The runner then runs all MCP cases a second time over HTTP, with a random token. It also sends requests with no token, a wrong token and two tokens, and each must get status 401. The token must not occur in the head or the body of any HTTP answer, on stdout or on stderr.
 
@@ -113,6 +117,22 @@ The pattern in the schema checks only a part of these rules. The runner also ref
 Each heading has a `level` from 1 to 6, a `title`, a `locator` and `chars`, the number of characters of its section with all subsections. [Read a document](../../docs/reading.md) describes the modes, the limits and the errors.
 
 A hidden document gives exactly the answer of a missing one, for its `doc_id`, its citation and its path.
+
+## A list of collections
+
+| Field | Type | Meaning |
+|---|---|---|
+| `index_incomplete` | boolean | As in a search answer |
+| `collections` | array | The sources with a visible document, sorted by name. Empty when there is none, never null |
+
+Each collection has a `name` and `documents`, the number of its visible documents in the index, 1 or more. A source without a visible document is not in the list. The answer never says that something was left out.
+
+## A status
+
+| Field | Type | Meaning |
+|---|---|---|
+| `index_incomplete` | boolean | As in a search answer |
+| `built_at` | string | The start of the last `index` that replaced the index file, in UTC, such as `2026-01-02T03:04:05Z`. A later change of a document may not be in the index |
 
 ## Security cases
 

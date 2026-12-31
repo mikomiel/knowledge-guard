@@ -3,6 +3,7 @@ package index
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/mikomiel/knowledge-guard/internal/policy"
 )
@@ -76,10 +77,10 @@ func readOld(ctx context.Context, path string) map[string]oldSource {
 // the end of a source, and the bytes of a deleted row can stay in the file. Each
 // pass adds only the first source, because its new documents can have taken the ids
 // of a later one.
-func writeGuarded(ctx context.Context, file, fingerprint string, rules policy.Rules, sources []Source, old map[string]oldSource) (Report, error) {
+func writeGuarded(ctx context.Context, file, fingerprint string, start time.Time, rules policy.Rules, sources []Source, old map[string]oldSource) (Report, error) {
 	withhold := map[string]bool{}
 	for {
-		report, err := write(ctx, file, fingerprint, rules, sources, old, withhold)
+		report, err := write(ctx, file, fingerprint, start, rules, sources, old, withhold)
 		if err != nil {
 			return Report{}, err
 		}

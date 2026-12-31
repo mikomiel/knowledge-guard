@@ -1,0 +1,4 @@
+{
+  "name": "cli-collections-usage-error",
+  "cli": { "args": ["collections"], "exit_code": 2, "json": false }
+}

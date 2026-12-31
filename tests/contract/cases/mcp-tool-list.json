@@ -5,6 +5,8 @@
     "/search_knowledge/name": "search_knowledge",
     "/search_knowledge/annotations/readOnlyHint": true,
     "/get_document/name": "get_document",
-    "/get_document/annotations/readOnlyHint": true
+    "/get_document/annotations/readOnlyHint": true,
+    "/list_collections/annotations/readOnlyHint": true,
+    "/index_status/annotations/readOnlyHint": true
   }
 }
