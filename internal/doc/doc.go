@@ -25,6 +25,24 @@ type Document struct {
 	Status, Sensitivity, SourceClass string
 	BodyStart                        int // first byte after the byte order mark and the front matter
 	Sections                         []Section
+	// Properties are the keys of the front matter in their order, without keys
+	// that are a list or a mapping. A value can be private text: neither the
+	// index nor an answer may hold it.
+	Properties []Property
+}
+
+// Property is one key of the front matter.
+type Property struct {
+	Name string
+	// Line is the line of the key in the raw file. In the front matter, YAML also
+	// ends a line at U+0085, U+2028 and U+2029, so each of them before the key
+	// adds one.
+	Line int
+	// Values are the scalars of a value or of a list, as YAML reads them and
+	// without white space around them. A null and an empty text give none.
+	// Aliases of one value share the slice.
+	Values []string
+	Plain  bool // true for a text, number, date, boolean or null, and for a list of these
 }
 
 // Section is one heading with its text. The offsets are bytes in the raw file.

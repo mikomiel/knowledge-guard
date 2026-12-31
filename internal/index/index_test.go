@@ -518,6 +518,19 @@ func TestIDWithActiveTag(t *testing.T) {
 	}
 }
 
+// The key is " status" and not status, so the policy cannot judge the document.
+func TestBuildSkipsAPolicyKeyWithASpaceFromAnAlias(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "index.db")
+	report := mustBuild(t, path, newPolicy(t, nil), index.Source{Name: "vault", Files: files(
+		file("alias.md", "---\nnote: &k \" status\"\n*k : active\n---\ntext\n"),
+		file("plain.md", "---\nstatus: active\n---\ntext\n"),
+	)})
+	if report.Documents != 1 || len(report.Skipped) != 1 || report.Skipped[0].Path != "alias.md" {
+		t.Errorf("report %+v, want only alias.md skipped", report)
+	}
+}
+
 func TestBuildRemovesAbandonedFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
