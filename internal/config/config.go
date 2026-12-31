@@ -40,6 +40,8 @@ type Source struct {
 	Policy policy.Config
 	// Drift is not in the fingerprint, because it changes nothing in a search.
 	Drift Drift
+	// Check is not in the fingerprint either, see [Check].
+	Check Check
 }
 
 // Drift is the change of the number of documents that a build accepts, see index.Limit.
@@ -391,6 +393,7 @@ func (c *Config) sourcesReader(dir string, references *[]profileRef, policies *[
 				},
 				"include": patternsReader(&s.Include),
 				"exclude": patternsReader(&s.Exclude),
+				"check":   checkReader(&s.Check),
 				"drift": mappingReader(map[string]reader{
 					"percent": numberReader(&s.Drift.Percent),
 					"minimum": numberReader(&s.Drift.Minimum),
