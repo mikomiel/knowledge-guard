@@ -52,7 +52,8 @@ commands:
 
 The default FILE is knowledge-guard.yaml in the current directory.
 A MODE is outline, summary, section or full. A DOCUMENT is a doc_id or a source
-from a search. Write -- before a QUERY or a DOCUMENT that starts with -.`
+from a search, or a link such as '[[NAME]]'. Write -- before a QUERY or a DOCUMENT
+that starts with -.`
 
 var errUsage = errors.New(usage)
 

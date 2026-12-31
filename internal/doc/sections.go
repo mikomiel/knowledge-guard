@@ -199,10 +199,7 @@ func following(n, root ast.Node) ast.Node {
 type locatorSet map[string]int
 
 func (used locatorSet) add(title string) string {
-	base := strings.Join(strings.FieldsFunc(strings.ToLower(title), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	}), "-")
-	base = cmp.Or(base, "section")
+	base := Locator(title)
 	locator := base
 	for used[locator] > 0 {
 		used[base]++
@@ -210,4 +207,11 @@ func (used locatorSet) add(title string) string {
 	}
 	used[locator] = 1
 	return locator
+}
+
+// Locator returns the locator of the first heading with this title.
+func Locator(title string) string {
+	return cmp.Or(strings.Join(strings.FieldsFunc(strings.ToLower(title), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}), "-"), "section")
 }

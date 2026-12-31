@@ -42,9 +42,9 @@ const (
 // there is no section, it asks for the outline, or for the full text of a
 // document without headings.
 type Request struct {
-	Document string // a doc_id or a citation
+	Document string // a doc_id, a citation or a wikilink
 	Mode     string
-	Section  string // a locator; it wins over the one in the citation
+	Section  string // a locator; it wins over the one in Document
 	Offset   int    // in characters, for an outline in headings
 }
 
@@ -80,9 +80,9 @@ func New(path, fingerprint string, rules policy.Rules) *Reader {
 	return &Reader{path: path, fingerprint: fingerprint, rules: rules}
 }
 
-// Read answers one request. An error wraps policy.ErrNotFound, ErrSection,
-// ErrRequest or index.ErrNotReady, or it is the error of ctx. Its text is for the
-// operator only, but it holds nothing of the request.
+// Read answers one request. An error wraps policy.ErrNotFound, ErrLink,
+// ErrSection, ErrRequest or index.ErrNotReady, or it is the error of ctx. Its text
+// is for the operator only, but it holds nothing of the request.
 func (r *Reader) Read(ctx context.Context, request Request) (Answer, error) {
 	switch request.Mode {
 	case "", modeOutline, modeSummary, modeSection, modeFull:
@@ -98,7 +98,7 @@ func (r *Reader) Read(ctx context.Context, request Request) (Answer, error) {
 		return Answer{}, fmt.Errorf("%w: only the mode section has a section", ErrRequest)
 	}
 	answer, err := r.read(ctx, request)
-	if ctx.Err() == nil && (errors.Is(err, policy.ErrNotFound) || errors.Is(err, ErrSection) || errors.Is(err, ErrRequest)) {
+	if ctx.Err() == nil && (errors.Is(err, policy.ErrNotFound) || errors.Is(err, ErrLink) || errors.Is(err, ErrSection) || errors.Is(err, ErrRequest)) {
 		return Answer{}, err
 	}
 	return answer, notReady(ctx, err)
@@ -123,20 +123,37 @@ func (r *Reader) read(ctx context.Context, request Request) (Answer, error) {
 	defer file.Close() // The file is only read, so there is nothing to lose.
 
 	d, cited, err := find(ctx, file, request.Document)
+	// Nothing about the document may be in an error before this decision. It comes
+	// before the link, because a hidden document can have the text of a link as its id.
+	if err == nil && !r.rules[d.source].Visible(d.meta) {
+		err = policy.ErrNotFound
+	}
+	var l link
+	if errors.Is(err, policy.ErrNotFound) {
+		var ok bool
+		if l, ok = parseLink(request.Document); ok {
+			d, err = l.find(ctx, file, r.rules)
+		}
+	}
 	if err != nil {
 		return Answer{}, err
 	}
-	// Nothing about the document may be in an error before this decision.
 	rules := r.rules[d.source]
-	if !rules.Visible(d.meta) {
-		return Answer{}, policy.ErrNotFound
-	}
 	section := cmp.Or(request.Section, cited)
 	sections, err := readSections(ctx, file, d.id)
 	if err != nil {
 		return Answer{}, err
 	}
 	mode := request.Mode
+	if section == "" && (l.block != "" || len(l.headings) > 0) && (mode == "" || mode == modeSection) {
+		at := l.section(sections)
+		if at < 0 {
+			return Answer{}, ErrSection
+		}
+		if section = sections[at].locator; section == "" {
+			mode = cmp.Or(mode, modeFull) // The block stands before the first heading.
+		}
+	}
 	if mode == "" {
 		switch {
 		case section != "":
@@ -212,14 +229,17 @@ func find(ctx context.Context, file *index.Reader, name string) (_ document, loc
 }
 
 func queryDocument(ctx context.Context, file *index.Reader, condition string, args ...any) (document, error) {
-	var d document
-	var metadata string
-	err := file.QueryRowContext(ctx, documentQuery+condition, args...).
-		Scan(&d.id, &d.docID, &d.title, &d.source, &d.commit, &d.path, &metadata, &d.flagged, &d.blank)
+	d, err := scanDocument(file.QueryRowContext(ctx, documentQuery+condition, args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return document{}, policy.ErrNotFound
 	}
-	if err != nil {
+	return d, err
+}
+
+func scanDocument(row interface{ Scan(...any) error }) (document, error) {
+	var d document
+	var metadata string
+	if err := row.Scan(&d.id, &d.docID, &d.title, &d.source, &d.commit, &d.path, &metadata, &d.flagged, &d.blank); err != nil {
 		return document{}, fmt.Errorf("read a document: %w", err)
 	}
 	if err := json.Unmarshal([]byte(metadata), &d.meta); err != nil {
@@ -233,6 +253,7 @@ func queryDocument(ctx context.Context, file *index.Reader, condition string, ar
 type part struct {
 	level                         int
 	title, locator, heading, text string
+	hierarchy                     []string
 }
 
 func readSections(ctx context.Context, file *index.Reader, document int64) ([]part, error) {
@@ -249,12 +270,11 @@ func readSections(ctx context.Context, file *index.Reader, document int64) ([]pa
 		if err := rows.Scan(&s.level, &headings, &s.locator, &s.heading, &s.text); err != nil {
 			return nil, fmt.Errorf("read the sections: %w", err)
 		}
-		var hierarchy []string
-		if err := json.Unmarshal([]byte(headings), &hierarchy); err != nil {
+		if err := json.Unmarshal([]byte(headings), &s.hierarchy); err != nil {
 			return nil, fmt.Errorf("read the headings of a section: %w", err)
 		}
-		if len(hierarchy) > 0 {
-			s.title = hierarchy[len(hierarchy)-1]
+		if len(s.hierarchy) > 0 {
+			s.title = s.hierarchy[len(s.hierarchy)-1]
 		}
 		list = append(list, s)
 	}
