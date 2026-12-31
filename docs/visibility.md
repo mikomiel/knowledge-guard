@@ -1,18 +1,15 @@
 # Visibility
 
-**Status:** the program can index, search and read documents. It has no scanner yet. The parts of this page about it describe what `internal/policy` does for a later version. [Configuration](configuration.md) describes the keys of the policy.
-
-The policy of its source decides whether a reader can see a document. This is the policy of the configuration file, unless the source has [its own](configuration.md#a-policy-for-one-source). It fails closed: a document is hidden when the policy does not know a value or cannot read the metadata.
+The policy of its source decides whether a reader can see a document. This is the policy of the [configuration](configuration.md) file, unless the source has [its own](configuration.md#a-policy-for-one-source). It fails closed: nobody sees a document with a value that the policy does not know, or with front matter that cannot be read.
 
 ## What is hidden by default
 
-Without any configuration, these documents are hidden:
+Without the key `policy`, these documents are hidden:
 
 - a document with an audience
 - a document with a status, a sensitivity or a source class
-- a document whose front matter cannot be read
 
-A document without any of these fields is visible. The front matter counts in every kind of document, also in a `.txt` file.
+A document without any of these fields is visible. A document whose front matter cannot be read does not count as hidden: `index` lists it as [skipped](configuration.md#which-files-are-documents), and the answers say that the index is incomplete. The front matter counts in every kind of document, also in a `.txt` file.
 
 A [profile](configuration.md#profiles) can give a source other names for these fields, for example `visibility` for `audience`. The rules on this page then apply to the value under the new name, and the default name means nothing in that source: a line `audience: crew` no longer hides a document there.
 
@@ -38,10 +35,6 @@ The policy decides when a document enters the index and again when text is shown
 Comments of Obsidian are removed only from a source with [`syntax: obsidian`](configuration.md#obsidian-vaults). In every other source `%%` is text, and HTML comments stay in all sources.
 
 A visible note can name a hidden one in a link or an embed. This is the text of the visible note, so it is shown. Nothing of the hidden note is added.
-
-## Scan
-
-A scanner can check each document when it is indexed. It can pass, flag or block the document. A scanner that fails, or that gives an unknown answer, also blocks the document. Without a scanner, nothing is flagged. The program contains no rules that find secrets.
 
 ## Hidden and missing documents
 
@@ -82,7 +75,7 @@ The policy decides what the answers of this program show. It is no access contro
 
 | Flag | Meaning |
 |---|---|
-| `scan_flagged` | The scanner flagged the document. The text is shown. |
+| `scan_flagged` | Reserved for a scanner. This version never sets it. |
 | `html_sanitized` | The sanitizer made an active HTML tag in this text inert. |
 
 The list is empty when nothing applies.

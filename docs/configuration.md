@@ -76,9 +76,15 @@ In the example above, the source `vault` shows documents for `office` and not fo
 ## Which files are documents
 
 - Files that end with `.md`, `.markdown`, `.mdx` or `.txt`, in upper or lower case, in the directory and everything below it. For a source without `git: true`, this includes a submodule or another checkout below the directory.
-- Front matter at the start of a file counts in all of these formats, so an audience in a `.txt` file hides it too. A `.txt` file that starts with a line `---` for another reason can be hidden, because the program cannot tell the two apart.
+- Front matter at the start of a file counts in all of these formats, so an audience in a `.txt` file hides it too. A file that starts with a line `---` for another reason, such as a thematic break, is skipped when the text after this line is no valid front matter.
 - Files and directories with a name that starts with `.` are left out, and so are symbolic links. A source with `git: true` also leaves out submodules.
-- These files are skipped: a file larger than 4 MiB, a file whose `id` has the form of a citation of a configured source, such as `handbook:index.md`, a note with an [ambiguous comment](#obsidian-vaults), and a file whose path a citation cannot hold, for example one with `#`, `\` or a control character. `index` prints each skipped file with the reason on the standard error output, and each answer then has `index_incomplete: true`.
+- `index` skips the files below. It prints each one with the reason on the standard error output, and each answer then has `index_incomplete: true`.
+  - A file or a directory that cannot be read, a file larger than 4 MiB, and a file that is not UTF-8.
+  - A file whose front matter cannot be read: it has no closing line, is not one valid YAML mapping (lines such as `title: Rota`), is larger than 64 KiB, has a repeated key or a merge key (`<<`), a value of a wrong type or an empty value of a [policy](visibility.md#rules) field, or has a key that is only [almost the name](#profiles) of such a field.
+  - A file whose first line with text is only similar to `---`, such as `----` or the `+++` of TOML, or is a `---` that is not at the very start of the file, for example after an empty line.
+  - A file whose `id` another document already has, has the form of a citation of a configured source, such as `handbook:index.md`, or holds an [active HTML tag](visibility.md#html-sanitizer).
+  - A file whose path a citation cannot hold, for example one with `#`, `\` or a control character.
+  - A note with an [ambiguous comment](#obsidian-vaults).
 
 ## Include and exclude patterns
 
@@ -127,7 +133,7 @@ The fields are `id`, `title`, `aliases`, `audience`, `status`, `sensitivity` and
 
 **A listed field has only the new name. The default name then means nothing in this source.** With `audience: visibility`, a line `audience: crew` does **not** hide a document: only `visibility: crew` does. So before you map a field of the [visibility](visibility.md) policy, check that every document of the source uses the new name. The reason for this rule is that a vault may use a name such as `status` for something else.
 
-The mapped name follows the same rules as the default name. A value of a wrong type, a repeated key, an empty value of a policy field and front matter that cannot be read hide the document. For `audience`, `status`, `sensitivity` and `source_class`, a key that differs from the mapped name only in the case of letters, in invisible characters or in the Unicode form of an accented letter, such as `Visibility`, hides the document too.
+The mapped name follows the same rules as the default name, so front matter that cannot be read keeps the document out of the index: it is [skipped](#which-files-are-documents). For `audience`, `status`, `sensitivity` and `source_class`, this includes a key that differs from the name only in the case of letters, in invisible characters or in the Unicode form of an accented letter, such as `Visibility`.
 
 A profile only gives a field another name. [`check.front_matter`](check.md#front-matter) checks the values, under the names in the file.
 
@@ -135,7 +141,9 @@ Two fields cannot have the same name, also not two names that differ only in one
 
 ## Obsidian vaults
 
-With `syntax: obsidian`, the text between two `%%` markers is not in the index, not in an answer and not given to a scanner. Without the key, it is text like any other. The key applies to every document of the source, also to `.txt` files. The front matter has no comments: its values stay as they are written.
+With `syntax: obsidian`, the text between two `%%` markers is not in the index and not in an answer. Without the key, it is text like any other. The key applies to every document of the source, also to `.txt` files. The front matter has no comments: its values stay as they are written.
+
+Leave out the folder of your templates, for example with `exclude: ["templates/**"]`. A placeholder such as `title: {{title}}` is no valid front matter, so the template is [skipped](#which-files-are-documents) and the index is incomplete. A note with a property such as `status: todo` is hidden until the [policy](visibility.md) allows the value, or a [profile](#profiles) gives `status` another name.
 
 | In a note | Result |
 |---|---|

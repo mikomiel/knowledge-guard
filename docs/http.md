@@ -81,6 +81,6 @@ reverse_proxy /mcp 127.0.0.1:8080 {
 
 - There is one token for all clients, and each client with it sees the same documents. The [policy](visibility.md) of the configuration decides which. For another group of readers, run a second server with its own configuration and token.
 - The server does not limit how often a client tries a token. A random token of 32 characters or more cannot be guessed, but one that a person thought of can.
-- The server does not write a log of requests, also not of refused ones. Use the log of the proxy for that.
+- The server does not write a log of requests, also not of those that it refuses with a status of the table above. Only a tool that fails, for example with `document not found`, gives a line on the standard error output, with the time, the tool and the error, but without the arguments. Use the log of the proxy for a log of all requests.
 - The number of connections has no limit of its own. When strangers can reach the server, limit it in the proxy or the firewall.
 - Each process of your user, and the administrator of the computer, can read the token file and the environment of the server.
