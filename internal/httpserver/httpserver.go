@@ -25,8 +25,8 @@ const (
 // Options say where to listen and whom to serve.
 type Options struct {
 	Address   string   // host:port. An empty host is 127.0.0.1.
-	Token     string   // the token itself, or
-	TokenFile string   // the file that holds it
+	Token     string   // the token itself
+	TokenFile string   // the file with the token, which wins over Token
 	Origins   []string // the browser origins that may call, such as https://example.org
 }
 

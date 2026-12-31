@@ -10,6 +10,8 @@ Your client can show the names of the tools with a prefix. When you do not have 
 
 ## Steps
 
+Each JSON block names a tool and its arguments. Make the call in the way of your client.
+
 1. **Search.** Call `search_knowledge` with a few words of the question, or with one identifier such as an error code:
 
    ```json
