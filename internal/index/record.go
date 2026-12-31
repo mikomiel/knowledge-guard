@@ -1,6 +1,7 @@
 package index
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -8,7 +9,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/mikomiel/knowledge-guard/internal/config"
@@ -28,7 +28,7 @@ const (
 // hidden and skipped documents, so it is for the operator only: no answer to a
 // client may use it.
 type Record struct {
-	Format string `json:"format"` // It marks the file as a record.
+	Format string `json:"format"` // It marks the file as a record, so it must be the first.
 	// Build is the number of the build that the values belong to. It is random, and
 	// the header of the index file has it as user_version.
 	Build uint32 `json:"build,omitzero"`
@@ -51,12 +51,17 @@ type Failure struct {
 // ignores the report and keeps what the record says about the index in use. It
 // makes no directory: that could be the missing directory of a source.
 //
-// As with the index file, the check of the old file and the rename are two steps.
-// So the directory must not belong to somebody who is not trusted.
-func WriteRecord(index string, report Report, failure *Failure) error {
-	record, err := ReadRecord(index)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err // Never replace the file of somebody else.
+// A checkout can change the path at any time. So this function writes to the open
+// file that it checked, and does not replace a file by its name.
+func WriteRecord(index string, report Report, failure *Failure) (err error) {
+	file, err := openRecord(index)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	record, err := readRecord(file, index)
+	if err != nil {
+		return err // Never change the file of somebody else.
 	}
 	if failure == nil {
 		record = Record{Build: report.Build, Hidden: report.Hidden, SkippedCount: len(report.Skipped)}
@@ -72,17 +77,42 @@ func WriteRecord(index string, report Report, failure *Failure) error {
 	if err != nil {
 		return err
 	}
-	// CreateTemp makes a file that only its owner can read. removeAbandoned knows the name.
-	file, err := os.CreateTemp(filepath.Dir(index), filepath.Base(index)+".*.tmp")
+	// In this order, the file always starts with the mark of a record, also when the
+	// program is killed here.
+	if _, err := file.WriteAt(data, 0); err != nil {
+		return err
+	}
+	return errors.Join(file.Truncate(int64(len(data))), file.Sync())
+}
+
+// openRecord opens the record to change it, and makes an empty one when it is missing.
+func openRecord(index string) (*os.File, error) {
+	path, flag := recordPath(index), os.O_RDWR
+	if _, err := config.IndexFile(path); errors.Is(err, fs.ErrNotExist) {
+		flag |= os.O_CREATE | os.O_EXCL
+	} else if err != nil {
+		return nil, err
+	}
+	file, err := os.OpenFile(path, flag, 0o600)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer os.Remove(file.Name()) // After the rename there is nothing to remove.
-	_, err = file.Write(data)
-	if err := errors.Join(err, file.Sync(), file.Close()); err != nil {
-		return err
+	// The path can be another one since the check, so check it for the open file.
+	real, err := config.IndexFile(path)
+	if err == nil {
+		var opened, checked fs.FileInfo
+		opened, err = file.Stat()
+		if err == nil {
+			checked, err = os.Lstat(real)
+		}
+		if err == nil && !os.SameFile(opened, checked) {
+			err = fmt.Errorf("%s changed at the same time", path)
+		}
 	}
-	return os.Rename(file.Name(), recordPath(index))
+	if err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+	return file, nil
 }
 
 // ReadRecord returns the record next to the index, without the parts that belong
@@ -102,6 +132,10 @@ func ReadRecord(index string) (Record, error) {
 		return Record{}, err
 	}
 	defer file.Close() // It was only read.
+	return readRecord(file, index)
+}
+
+func readRecord(file *os.File, index string) (Record, error) {
 	written, err := file.Stat()
 	if err != nil {
 		return Record{}, err
@@ -110,9 +144,12 @@ func ReadRecord(index string) (Record, error) {
 	if err != nil {
 		return Record{}, err
 	}
+	if len(data) > maxRecord || len(data) > 0 && !bytes.HasPrefix(data, []byte(`{"format":"`+recordFormat+`"`)) {
+		return Record{}, fmt.Errorf("%s is not a record of a build: look at it, then move it or choose another path for the index", file.Name())
+	}
 	var record Record
-	if err := json.Unmarshal(data, &record); err != nil || record.Format != recordFormat || len(data) > maxRecord {
-		return Record{}, fmt.Errorf("%s is not a record of a build: look at it, then move it or choose another path for the index", path)
+	if err := json.Unmarshal(data, &record); err != nil {
+		return Record{Format: recordFormat}, nil // A run writes it now, or was killed.
 	}
 	if build, err := readBuild(index); err == nil && build == record.Build && build != 0 {
 		return record, nil

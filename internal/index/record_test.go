@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -102,10 +103,86 @@ func TestRecord(t *testing.T) {
 	}
 }
 
+// A run can be killed at any time.
+func TestRecordThatIsCut(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "index.db")
+	report := index.Report{Build: mustBuild(t, path, newPolicy(t, nil)).Build, Hidden: map[policy.Reason]int{}}
+	for _, text := range []string{"", `{"format":"knowledge-guard build record"`, `{"format":"knowledge-guard build record"}]}`} {
+		if err := os.WriteFile(path+".build.json", []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if r, err := index.ReadRecord(path); err != nil || r.Hidden != nil || r.Failure != nil {
+			t.Errorf("record %q: %+v, error %v", text, r, err)
+		}
+		if err := index.WriteRecord(path, report, nil); err != nil {
+			t.Errorf("record %q: %v", text, err)
+		}
+		if r, err := index.ReadRecord(path); err != nil || r.Hidden == nil {
+			t.Errorf("after record %q: %+v, error %v", text, r, err)
+		}
+	}
+}
+
+// A checkout can change a file or a directory between the check and the write.
+func TestRecordWhilePathsChange(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS != "linux" {
+		t.Skip("an open file or directory cannot be moved on each system")
+	}
+	const name = "index.db.build.json"
+	must := func(err error) {
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	dir, outside := t.TempDir(), t.TempDir()
+	cache, moved, mine := filepath.Join(dir, "cache"), filepath.Join(dir, "moved"), filepath.Join(dir, "mine")
+	must(os.Mkdir(filepath.Join(dir, ".git"), 0o755))
+	must(os.Mkdir(cache, 0o755))
+	must(os.WriteFile(filepath.Join(outside, name), []byte("mine"), 0o600))
+	var changes sync.WaitGroup
+	done := make(chan struct{})
+	changes.Go(func() {
+		defer close(done)
+		for range 300 {
+			must(os.Rename(cache, moved))
+			must(os.Symlink(outside, cache))
+			time.Sleep(50 * time.Microsecond)
+			must(os.Remove(cache))
+			must(os.Rename(moved, cache))
+
+			must(os.WriteFile(mine, []byte("mine"), 0o600))
+			must(os.Rename(mine, filepath.Join(cache, name)))
+			time.Sleep(200 * time.Microsecond)
+			if got, err := os.ReadFile(filepath.Join(cache, name)); string(got) != "mine" {
+				t.Errorf("the record replaced a file: %.60q, error %v", got, err)
+			}
+			must(os.Remove(filepath.Join(cache, name)))
+			time.Sleep(50 * time.Microsecond)
+		}
+	})
+	written := 0
+	for running := true; running; {
+		select {
+		case <-done:
+			running = false
+		default:
+			if index.WriteRecord(filepath.Join(cache, "index.db"), index.Report{}, nil) == nil {
+				written++
+			}
+		}
+	}
+	changes.Wait()
+	if got, err := os.ReadFile(filepath.Join(outside, name)); string(got) != "mine" || len(names(t, outside)) != 1 || written == 0 {
+		t.Errorf("outside of the checkout: %.60q in %q, error %v, written %d times", got, names(t, outside), err, written)
+	}
+}
+
 func TestRecordReplacesOnlyARecord(t *testing.T) {
 	t.Parallel()
-	for _, text := range []string{"", "mine", "{}", `{"index": "index.db"}`,
-		`{"format": "knowledge-guard build record"}` + strings.Repeat(" ", 8<<20) + "mine"} {
+	for _, text := range []string{"mine", "{}", `{"index": "index.db"}`,
+		`{"format":"knowledge-guard build record"}` + strings.Repeat(" ", 8<<20) + "mine"} {
 		path := filepath.Join(t.TempDir(), "index.db")
 		file := path + ".build.json"
 		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
