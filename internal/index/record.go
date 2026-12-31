@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/mikomiel/knowledge-guard/internal/config"
@@ -77,6 +78,10 @@ func WriteRecord(index string, report Report, failure *Failure) (err error) {
 	if err != nil {
 		return err
 	}
+	// A commit can have made the file, readable for all users.
+	if err := file.Chmod(0o600); err != nil {
+		return err
+	}
 	// In this order, the file always starts with the mark of a record, also when the
 	// program is killed here.
 	if _, err := file.WriteAt(data, 0); err != nil {
@@ -86,31 +91,38 @@ func WriteRecord(index string, report Report, failure *Failure) (err error) {
 }
 
 // openRecord opens the record to change it, and makes an empty one when it is missing.
+//
+// It opens the directory first and then checks the path. So one change of the path
+// at any time cannot lead it to another directory.
 func openRecord(index string) (*os.File, error) {
-	path, flag := recordPath(index), os.O_RDWR
-	if _, err := config.IndexFile(path); errors.Is(err, fs.ErrNotExist) {
-		flag |= os.O_CREATE | os.O_EXCL
-	} else if err != nil {
-		return nil, err
-	}
-	file, err := os.OpenFile(path, flag, 0o600)
+	dir, name := filepath.Split(recordPath(index))
+	root, err := os.OpenRoot(filepath.Clean(dir))
 	if err != nil {
 		return nil, err
 	}
-	// The path can be another one since the check, so check it for the open file.
-	real, err := config.IndexFile(path)
-	if err == nil {
-		var opened, checked fs.FileInfo
-		opened, err = file.Stat()
-		if err == nil {
-			checked, err = os.Lstat(real)
-		}
-		if err == nil && !os.SameFile(opened, checked) {
-			err = fmt.Errorf("%s changed at the same time", path)
-		}
-	}
+	defer root.Close() // The open file does not need it.
+	real, err := config.RealPath(root.Name())
 	if err != nil {
-		return nil, errors.Join(err, file.Close())
+		return nil, err
+	}
+	opened, err := root.Stat(".")
+	if err != nil {
+		return nil, err
+	}
+	if info, err := os.Lstat(real); err != nil || !os.SameFile(info, opened) {
+		return nil, fmt.Errorf("%s changed at the same time", real)
+	}
+	flag := os.O_RDWR
+	if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
+		flag |= os.O_CREATE | os.O_EXCL // It does not follow a link.
+	}
+	file, err := root.OpenFile(name, flag, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	opened, err = file.Stat()
+	if info, e := root.Lstat(name); err != nil || e != nil || !info.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return nil, errors.Join(fmt.Errorf("%s is not a regular file", recordPath(index)), file.Close())
 	}
 	return file, nil
 }
@@ -144,8 +156,9 @@ func readRecord(file *os.File, index string) (Record, error) {
 	if err != nil {
 		return Record{}, err
 	}
-	if len(data) > maxRecord || len(data) > 0 && !bytes.HasPrefix(data, []byte(`{"format":"`+recordFormat+`"`)) {
-		return Record{}, fmt.Errorf("%s is not a record of a build: look at it, then move it or choose another path for the index", file.Name())
+	mark := []byte(`{"format":"` + recordFormat + `"`)
+	if len(data) > maxRecord || !bytes.HasPrefix(data, mark) && !bytes.HasPrefix(mark, data) {
+		return Record{}, fmt.Errorf("%s is not a record of a build: look at it, then move it or choose another path for the index", recordPath(index))
 	}
 	var record Record
 	if err := json.Unmarshal(data, &record); err != nil {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/mikomiel/knowledge-guard/internal/index"
 	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/knowledge-guard/internal/source"
 )
 
 func TestRecord(t *testing.T) {
@@ -108,8 +109,9 @@ func TestRecordThatIsCut(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "index.db")
 	report := index.Report{Build: mustBuild(t, path, newPolicy(t, nil)).Build, Hidden: map[policy.Reason]int{}}
-	for _, text := range []string{"", `{"format":"knowledge-guard build record"`, `{"format":"knowledge-guard build record"}]}`} {
-		if err := os.WriteFile(path+".build.json", []byte(text), 0o600); err != nil {
+	for _, text := range []string{"", `{"format":"know`, `{"format":"knowledge-guard build record"`, `{"format":"knowledge-guard build record"}]}`} {
+		// Each user can read the file, for example after a checkout.
+		if err := errors.Join(os.WriteFile(path+".build.json", []byte(text), 0o644), os.Chmod(path+".build.json", 0o644)); err != nil {
 			t.Fatal(err)
 		}
 		if r, err := index.ReadRecord(path); err != nil || r.Hidden != nil || r.Failure != nil {
@@ -120,6 +122,9 @@ func TestRecordThatIsCut(t *testing.T) {
 		}
 		if r, err := index.ReadRecord(path); err != nil || r.Hidden == nil {
 			t.Errorf("after record %q: %+v, error %v", text, r, err)
+		}
+		if info, err := os.Stat(path + ".build.json"); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+			t.Errorf("after record %q: mode %v, error %v", text, info, err)
 		}
 	}
 }
@@ -136,7 +141,7 @@ func TestRecordWhilePathsChange(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	dir, outside := t.TempDir(), t.TempDir()
+	dir, outside, empty := t.TempDir(), t.TempDir(), t.TempDir()
 	cache, moved, mine := filepath.Join(dir, "cache"), filepath.Join(dir, "moved"), filepath.Join(dir, "mine")
 	must(os.Mkdir(filepath.Join(dir, ".git"), 0o755))
 	must(os.Mkdir(cache, 0o755))
@@ -146,11 +151,13 @@ func TestRecordWhilePathsChange(t *testing.T) {
 	changes.Go(func() {
 		defer close(done)
 		for range 300 {
-			must(os.Rename(cache, moved))
-			must(os.Symlink(outside, cache))
-			time.Sleep(50 * time.Microsecond)
-			must(os.Remove(cache))
-			must(os.Rename(moved, cache))
+			for _, target := range []string{outside, empty} {
+				must(os.Rename(cache, moved))
+				must(os.Symlink(target, cache))
+				time.Sleep(50 * time.Microsecond)
+				must(os.Remove(cache))
+				must(os.Rename(moved, cache))
+			}
 
 			must(os.WriteFile(mine, []byte("mine"), 0o600))
 			must(os.Rename(mine, filepath.Join(cache, name)))
@@ -174,8 +181,23 @@ func TestRecordWhilePathsChange(t *testing.T) {
 		}
 	}
 	changes.Wait()
-	if got, err := os.ReadFile(filepath.Join(outside, name)); string(got) != "mine" || len(names(t, outside)) != 1 || written == 0 {
-		t.Errorf("outside of the checkout: %.60q in %q, error %v, written %d times", got, names(t, outside), err, written)
+	if got, err := os.ReadFile(filepath.Join(outside, name)); string(got) != "mine" || len(names(t, outside)) != 1 || len(names(t, empty)) != 0 || written == 0 {
+		t.Errorf("outside of the checkout: %.60q in %q and %q, error %v, written %d times", got, names(t, outside), names(t, empty), err, written)
+	}
+}
+
+// A checkout can put a file at the path of the index during a build.
+func TestBuildKeepsAFileThatCameDuringIt(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "index.db")
+	notes := index.Source{Name: "notes", Files: func(func(source.File, error) bool) {
+		if err := os.WriteFile(path, []byte("mine"), 0o600); err != nil {
+			t.Error(err)
+		}
+	}}
+	_, err := index.Build(t.Context(), path, fingerprint, time.Now(), newPolicy(t, nil), []index.Source{notes})
+	if got, _ := os.ReadFile(path); err == nil || string(got) != "mine" || len(names(t, filepath.Dir(path))) != 1 {
+		t.Errorf("Build() error %v, now %.60q", err, got)
 	}
 }
 
