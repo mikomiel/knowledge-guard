@@ -74,7 +74,7 @@ func linkSection(l wikilink.Link, sections []part, release func(string) policy.R
 			named[i].Blocks = wikilink.Blocks(s.heading + s.text)
 		}
 	}
-	return l.Section(named)
+	return wikilink.NewSections(named).Find(l)
 }
 
 // wholeTitles returns the hierarchy of each section with the whole headings. The

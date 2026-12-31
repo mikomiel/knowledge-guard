@@ -11,11 +11,13 @@ import (
 // Selects reports whether the patterns of the source keep the file. The path is
 // relative to the source and has slashes. An accented letter matches in both of
 // its Unicode forms, because nobody sees which one a file name has.
-func (s Source) Selects(file string) bool {
+func (s Source) Selects(file string) bool { return selects(s.Include, s.Exclude, file) }
+
+func selects(include, exclude []string, file string) bool {
 	split := func(path string) []string { return strings.Split(norm.NFC.String(path), "/") }
 	parts := split(file)
 	matches := func(pattern string) bool { return match(split(pattern), parts) }
-	return (len(s.Include) == 0 || slices.ContainsFunc(s.Include, matches)) && !slices.ContainsFunc(s.Exclude, matches)
+	return (len(include) == 0 || slices.ContainsFunc(include, matches)) && !slices.ContainsFunc(exclude, matches)
 }
 
 // checkPattern refuses also what could match nothing without a sign, because an
