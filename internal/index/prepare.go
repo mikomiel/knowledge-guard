@@ -30,13 +30,16 @@ type prepared struct {
 type preparedSection struct {
 	section       doc.Section
 	heading, text string
-	terms         [4]string // the columns of the table terms
+	// The columns text_words and text_stems of the table terms. Those of the head
+	// repeat a long title in each section, so the writer makes them one by one.
+	words, stems string
 }
 
 // prepareAll prepares the files of s in parallel and yields them in the order of
 // the source. When the loop over it ends, also early, no goroutine of it is left
 // and Files has returned. A panic in a goroutine goes on in the caller, so that
-// Build still removes its temporary file.
+// Build still removes its temporary file. After an early end it is dropped, because
+// the build has failed already.
 func prepareAll(s Source) iter.Seq2[prepared, error] {
 	type result struct {
 		p     prepared
@@ -102,7 +105,7 @@ func prepareAll(s Source) iter.Seq2[prepared, error] {
 	}
 }
 
-// prepare parses the file, cuts it into sections and makes their terms.
+// prepare parses the file, cuts it into sections and makes the terms of their text.
 func prepare(s Source, file source.File) prepared {
 	p := prepared{file: file, problem: file.Problem}
 	if p.problem != "" {
@@ -124,10 +127,8 @@ func prepare(s Source, file source.File) prepared {
 	}
 	p.document = d
 	add := func(section doc.Section, heading, text string) {
-		r := preparedSection{section: section, heading: heading, text: text}
-		r.terms[0], r.terms[1] = columns(Head(d.Title, section.Hierarchy))
-		r.terms[2], r.terms[3] = columns(text)
-		p.sections = append(p.sections, r)
+		words, stems := columns(text)
+		p.sections = append(p.sections, preparedSection{section, heading, text, words, stems})
 	}
 	preamble := file.Text[d.BodyStart:]
 	if len(d.Sections) > 0 {

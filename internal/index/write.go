@@ -196,7 +196,8 @@ func (w *writer) store(ctx context.Context, id int, docID string, s Source, p pr
 		if _, err := w.section.ExecContext(ctx, w.report.Sections, id, r.section.Level, string(list), r.section.Locator, r.heading, r.text); err != nil {
 			return err
 		}
-		if _, err := w.terms.ExecContext(ctx, w.report.Sections, r.terms[0], r.terms[1], r.terms[2], r.terms[3]); err != nil {
+		headWords, headStems := columns(Head(d.Title, r.section.Hierarchy))
+		if _, err := w.terms.ExecContext(ctx, w.report.Sections, headWords, headStems, r.words, r.stems); err != nil {
 			return err
 		}
 	}
