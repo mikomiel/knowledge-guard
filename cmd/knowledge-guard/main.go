@@ -44,7 +44,7 @@ commands:
                         print a document or a part of it as JSON
   collections --json    print the sources with their number of documents as JSON
   status --json         print the time and the state of the index as JSON
-  doctor [--json]       check the configuration, git, the index and its last build
+  doctor [--json]       check the configuration, the sources, the index and its last build
   mcp                   serve MCP on standard input and output
   mcp --http ADDRESS [--token-file FILE] [--allow-origin ORIGIN]...
                         serve MCP over HTTP, with the token in
