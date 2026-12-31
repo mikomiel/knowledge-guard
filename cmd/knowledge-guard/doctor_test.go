@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -269,11 +271,20 @@ func TestDoctorNamesABlockedSource(t *testing.T) {
 	d.must(os.Remove(filepath.Join(d.dir, "index.db.build.json")))
 	d.doctor("blocked without a record", 1, "not_verified build : there is no record", blocked, "not_verified documents ", "not_verified skipped ")
 
+	// The number can come back to the old one while the build runs.
+	db, err := sql.Open("sqlite", filepath.Join(d.dir, "index.db"))
+	d.must(err)
+	_, err = db.Exec("UPDATE sources SET accepted = found")
+	d.must(errors.Join(err, db.Close()))
+	d.doctor("equal numbers", 1, "not_verified build : ", "failure build notes: 3 documents before, 3 now, 1 in the index", "not_verified documents ", "not_verified skipped ")
+
 	database, err := os.ReadFile(filepath.Join(d.dir, "index.db"))
 	d.must(err)
-	d.write(map[string]string{"index.db": strings.ReplaceAll(string(database), "notes", "n\x1btes")})
-	if text := d.call(1, "doctor"); !strings.Contains(text, "build n tes: ") || strings.Contains(text, "\x1b") {
-		t.Errorf("a control character in the name of a source: %q", text)
+	d.must(os.Remove(filepath.Join(d.dir, "index.db")))
+	d.write(map[string]string{"index.db": strings.ReplaceAll(string(database), "notes", "n;ls\x1b")})
+	report, text := d.doctor("a source of somebody else", 1, "failure index : the file .* cannot be used: it has a source that the configuration does not have", "not_verified build ", "not_verified documents ", "not_verified skipped ")
+	if all := fmt.Sprint(report, text); strings.Contains(all, ";ls") {
+		t.Errorf("the name of the source in %s", all)
 	}
 }
 

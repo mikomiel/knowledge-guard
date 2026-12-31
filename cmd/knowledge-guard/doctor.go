@@ -75,7 +75,7 @@ func doctor(ctx context.Context, file string, asJSON bool, stdout io.Writer) err
 		fmt.Fprintf(&text, "%s\n", data)
 	} else {
 		for _, c := range d.Checks {
-			name := oneLine(strings.TrimSpace(c.Check + " " + c.Source)) // The source can come from the index file.
+			name := strings.TrimSpace(c.Check + " " + c.Source)
 			fmt.Fprintf(&text, "%-12s  %s: %s\n", c.Status, name, oneLine(c.Message))
 			for _, s := range c.Documents {
 				fmt.Fprintf(&text, "              %s", skippedLine(s))
@@ -151,7 +151,7 @@ func diagnose(ctx context.Context, file string) diagnosis {
 
 	record, err := index.ReadRecord(c.Index)
 	known := err == nil && record.Hidden != nil // The numbers belong to the index in use.
-	blocked := slices.DeleteFunc(slices.Clone(sources), func(s index.Change) bool { return s.Before == s.Now })
+	blocked := slices.DeleteFunc(slices.Clone(sources), func(s index.Change) bool { return s.Before == s.Now && s.Indexed == s.Now })
 	switch {
 	case record.Failure != nil:
 		message := fmt.Sprintf("the last build failed at %s: %s", record.Failure.Time.Format(time.RFC3339), record.Failure.Reason)
@@ -228,5 +228,14 @@ func indexed(ctx context.Context, c *config.Config) (built time.Time, sources []
 	}
 	defer file.Close() // It was only read.
 	sources, err = file.Sources(ctx)
-	return file.Built, sources, err
+	if err != nil {
+		return time.Time{}, nil, err
+	}
+	for _, s := range sources {
+		// The name goes into a command for the user, and the file can come from somebody else.
+		if !slices.ContainsFunc(c.Sources, func(known config.Source) bool { return known.Name == s.Source }) {
+			return time.Time{}, nil, errors.New("it has a source that the configuration does not have")
+		}
+	}
+	return file.Built, sources, nil
 }
