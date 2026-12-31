@@ -199,21 +199,25 @@ func buildIndex(ctx context.Context, file string, stdout, stderr io.Writer) erro
 		return err
 	}
 	for _, note := range notes {
-		fmt.Fprintln(stderr, note)
+		fmt.Fprintln(stderr, oneLine(note))
 	}
 	return printReport(report, time.Since(start), stdout, stderr)
+}
+
+// oneLine replaces the control characters of a text from a document or from Git.
+func oneLine(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, text)
 }
 
 func printReport(report index.Report, took time.Duration, stdout, stderr io.Writer) error {
 	for _, s := range report.Skipped {
 		// A document can put terminal control characters into both texts.
-		reason := strings.Map(func(r rune) rune {
-			if unicode.IsControl(r) {
-				return ' '
-			}
-			return r
-		}, s.Reason)
-		fmt.Fprintf(stderr, "skipped %s %q: %s\n", s.Source, s.Path, reason)
+		fmt.Fprintf(stderr, "skipped %s %q: %s\n", s.Source, s.Path, oneLine(s.Reason))
 	}
 	var text strings.Builder
 	for _, s := range report.Sources {

@@ -10,6 +10,7 @@ import (
 	"iter"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -75,7 +76,7 @@ func Uncommitted(ctx context.Context, s config.Source) (int, error) {
 	// The paths start at the top of the work tree, also in a subdirectory.
 	// A change of only the file mode leaves the text of the index as it is.
 	cmd := gitCommand(ctx, dir, "-c", "core.fileMode=false",
-		"status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all", "--", ".")
+		"status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all", "--", ".")
 	var warnings bytes.Buffer
 	cmd.Stderr = &warnings
 	status, err := cmd.Output()
@@ -85,12 +86,16 @@ func Uncommitted(ctx context.Context, s config.Source) (int, error) {
 	// A file that left the index but not the disk has two entries.
 	changed := map[string]bool{}
 	for entry := range strings.SplitSeq(string(status), "\x00") {
-		if len(entry) < 4 {
-			continue // The text after the last NUL is empty.
+		name, file := changedFile(entry)
+		path, inside := strings.CutPrefix(name, prefix)
+		if !inside || !config.IsDocument(path) || !s.Selects(path) {
+			continue
 		}
-		// XY SP PATH
-		path, inside := strings.CutPrefix(entry[3:], prefix)
-		if inside && config.IsDocument(path) && s.Selects(path) {
+		if strings.HasPrefix(entry, "? ") {
+			info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(path)))
+			file = err == nil && info.Mode().IsRegular()
+		}
+		if file {
 			changed[path] = true
 		}
 	}
@@ -99,6 +104,29 @@ func Uncommitted(ctx context.Context, s config.Source) (int, error) {
 		return len(changed), fmt.Errorf("git status: %s", message)
 	}
 	return len(changed), nil
+}
+
+// changedFile reads one entry of "git status --porcelain=v2 -z". It says if a file
+// with content was changed, added or deleted. A change of a link or of only the
+// mode is none, because the index has no links and no modes. For a new file, the
+// entry has only the name.
+func changedFile(entry string) (name string, changed bool) {
+	kind, rest, _ := strings.Cut(entry, " ")
+	switch kind {
+	case "1": // XY SUBMODULE MODE-HEAD MODE-INDEX MODE-DISK HASH-HEAD HASH-INDEX PATH
+		f := strings.SplitN(rest, " ", 8)
+		if len(f) < 8 {
+			return "", false
+		}
+		before, after := strings.HasPrefix(f[2], "100"), strings.HasPrefix(f[4], "100")
+		return f[7], before != after || before && (f[5] != f[6] || !strings.HasSuffix(f[0], "."))
+	case "u": // a conflict: XY SUBMODULE, four modes, three hashes, PATH
+		f := strings.SplitN(rest, " ", 10)
+		return f[len(f)-1], len(f) == 10
+	case "?":
+		return rest, false
+	}
+	return "", false
 }
 
 // readTree returns nil when yield wants no more files.
