@@ -156,7 +156,7 @@ func (r *Reader) read(ctx context.Context, request Request) (Answer, error) {
 	if err != nil {
 		return Answer{}, err
 	}
-	rules := r.rules[d.source]
+	a := &answerer{rules: r.rules[d.source], document: d}
 	section := cmp.Or(request.Section, cited)
 	sections, err := readSections(ctx, file, d.id)
 	if err != nil {
@@ -164,7 +164,7 @@ func (r *Reader) read(ctx context.Context, request Request) (Answer, error) {
 	}
 	mode := request.Mode
 	if section == "" && (l.Block != "" || len(l.Headings) > 0) && (mode == "" || mode == modeSection) {
-		at := linkSection(l, sections)
+		at := linkSection(l, sections, a.release)
 		if at < 0 {
 			return Answer{}, ErrSection
 		}
@@ -191,7 +191,6 @@ func (r *Reader) read(ctx context.Context, request Request) (Answer, error) {
 		return Answer{}, ErrSection
 	}
 
-	a := &answerer{rules: rules, document: d}
 	citation := index.Citation(d.source, d.commit, d.path, section)
 	a.answer = Answer{
 		DocID:           a.show(d.docID),
