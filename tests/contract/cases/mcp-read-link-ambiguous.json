@@ -1,0 +1,4 @@
+{
+  "name": "mcp-read-link-ambiguous",
+  "mcp": { "tool": "get_document", "arguments": {"document": "[[getting-started]]"}, "error": "The link fits more than one document. Write the whole path, such as [[folder/name]] or [[/name]], or pass a doc_id or a source" }
+}

@@ -116,7 +116,9 @@ The pattern in the schema checks only a part of these rules. The runner also ref
 
 Each heading has a `level` from 1 to 6, a `title`, a `locator` and `chars`, the number of characters of its section with all subsections. [Read a document](../../docs/reading.md) describes the modes, the limits and the errors.
 
-A hidden document gives exactly the answer of a missing one, for its `doc_id`, its citation and its path.
+A hidden document gives exactly the answer of a missing one, for its `doc_id`, its citation, its path and a wikilink to it.
+
+`DOCUMENT` can also be a [wikilink](../../docs/reading.md#wikilinks) such as `[[Rota#Night shift|the rota]]`. When it fits more than one visible document, the error is `the link fits more than one document` on the command line and `The link fits more than one document. Write the whole path, such as [[folder/name]] or [[/name]], or pass a doc_id or a source` through MCP. A hidden document with the same name changes nothing.
 
 ## A list of collections
 
