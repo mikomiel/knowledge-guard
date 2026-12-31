@@ -24,14 +24,21 @@ import (
 type (
 	finder = func(context.Context, string) (search.Answer, error)
 	getter = func(context.Context, read.Request) (read.Answer, error)
+	lister = func(context.Context) (read.Collections, error)
+	stater = func(context.Context) (read.Status, error)
 )
 
 // connect returns a client and the log of the server. Read the log only after a reply.
 func connect(t *testing.T, find finder, get getter) (*mcp.ClientSession, *strings.Builder) {
 	t.Helper()
+	return connectAll(t, find, get, nil, nil)
+}
+
+func connectAll(t *testing.T, find finder, get getter, list lister, status stater) (*mcp.ClientSession, *strings.Builder) {
+	t.Helper()
 	var log strings.Builder
 	serverSide, clientSide := mcp.NewInMemoryTransports()
-	serverSession, err := server.New(find, get, slog.New(slog.NewTextHandler(&log, nil))).Connect(t.Context(), serverSide, nil)
+	serverSession, err := server.New(find, get, list, status, slog.New(slog.NewTextHandler(&log, nil))).Connect(t.Context(), serverSide, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +76,7 @@ func TestToolList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	limits := map[string]int{"search_knowledge": 700, "get_document": 1000} // bytes
+	limits := map[string]int{"search_knowledge": 700, "get_document": 1000, "list_collections": 400, "index_status": 350} // bytes
 	if len(list.Tools) != len(limits) {
 		t.Fatalf("%d tools, want %d", len(list.Tools), len(limits))
 	}
@@ -144,6 +151,42 @@ func TestDocument(t *testing.T) {
 	}
 	if log.Len() > 0 {
 		t.Errorf("log = %q, want none", log)
+	}
+}
+
+func TestToolsWithoutArguments(t *testing.T) {
+	t.Parallel()
+	const detail = "/data/index.db"
+	var failure error
+	client, log := connectAll(t, nil, nil, func(context.Context) (read.Collections, error) {
+		return read.Collections{Collections: []read.Collection{{Name: "vault", Documents: 5}}}, failure
+	}, func(context.Context) (read.Status, error) {
+		return read.Status{IndexIncomplete: true, BuiltAt: "2026-01-02T03:04:05Z"}, failure
+	})
+	for tool, want := range map[string]struct{ answer, failed string }{
+		"list_collections": {`{"index_incomplete":false,"collections":[{"name":"vault","documents":5}]}`, "The list failed. The error output of the server has the details"},
+		"index_status":     {`{"index_incomplete":true,"built_at":"2026-01-02T03:04:05Z"}`, "The status failed. The error output of the server has the details"},
+	} {
+		failure = nil
+		if result, text := call(t, client, tool, nil); result.IsError || text != want.answer || result.StructuredContent == nil {
+			t.Errorf("%s: %s, want %s", tool, text, want.answer)
+		}
+		for _, arguments := range []any{map[string]any{"ferry": 1}, []string{"ferry"}} {
+			if result, text := call(t, client, tool, arguments); !result.IsError || text != "The arguments are not valid. This tool takes none" {
+				t.Errorf("%s with %v: %q, error %t", tool, arguments, text, result.IsError)
+			}
+		}
+		failure = errors.New(detail)
+		if result, text := call(t, client, tool, nil); !result.IsError || text != want.failed {
+			t.Errorf("%s: %q, want the error %q", tool, text, want.failed)
+		}
+		failure = fmt.Errorf("%w: %s", index.ErrNotReady, detail)
+		if result, text := call(t, client, tool, nil); !result.IsError || !strings.HasPrefix(text, "The index is not ready") || strings.Contains(text, detail) {
+			t.Errorf("%s: %q, want the error for a missing index", tool, text)
+		}
+	}
+	if strings.Count(log.String(), detail) != 4 {
+		t.Errorf("log = %q, want the details of 4 errors", log)
 	}
 }
 

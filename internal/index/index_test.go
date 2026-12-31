@@ -58,7 +58,7 @@ func file(path, text string) source.File { return source.File{Path: path, Text: 
 
 func mustBuild(t *testing.T, path string, rules policy.Rules, sources ...index.Source) index.Report {
 	t.Helper()
-	report, err := index.Build(t.Context(), path, fingerprint, rules, sources)
+	report, err := index.Build(t.Context(), path, fingerprint, time.Now(), rules, sources)
 	if err != nil {
 		t.Fatalf("Build() error = %v", err)
 	}
@@ -250,7 +250,7 @@ func TestFailedBuildKeepsTheOldIndex(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			report, err := index.Build(ctx, path, fingerprint, newPolicy(t, nil),
+			report, err := index.Build(ctx, path, fingerprint, time.Now(), newPolicy(t, nil),
 				[]index.Source{{Name: "vault", Files: test.files(cancel)}})
 			if !errors.Is(err, test.want) || !reflect.DeepEqual(report, index.Report{}) {
 				t.Errorf("Build() = %+v, %v, want error %v", report, err, test.want)
@@ -340,7 +340,7 @@ func TestBuildWaitsForTheSource(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "index.db")
 				rules := newPolicy(t, nil)
 				go func() {
-					_, err := index.Build(ctx, path, fingerprint, rules, []index.Source{blocked})
+					_, err := index.Build(ctx, path, fingerprint, time.Now(), rules, []index.Source{blocked})
 					returned <- err
 				}()
 				synctest.Wait()
@@ -384,7 +384,7 @@ func TestFailedRenameRemovesTheTemporaryFile(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	if _, err := index.Build(t.Context(), path, fingerprint, newPolicy(t, nil), []index.Source{{Name: "vault", Files: files}}); err == nil {
+	if _, err := index.Build(t.Context(), path, fingerprint, time.Now(), newPolicy(t, nil), []index.Source{{Name: "vault", Files: files}}); err == nil {
 		t.Error("Build() replaced a directory")
 	}
 	if got := names(t, dir); !slices.Equal(got, []string{"index.db"}) {
@@ -399,7 +399,7 @@ func TestBuildReplacesOnlyAnIndex(t *testing.T) {
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, err := index.Build(t.Context(), path, fingerprint, newPolicy(t, nil), nil)
+		_, err := index.Build(t.Context(), path, fingerprint, time.Now(), newPolicy(t, nil), nil)
 		if (err == nil) != replaced {
 			t.Errorf("%q: Build() error = %v", text, err)
 		}
@@ -424,7 +424,7 @@ func TestBuildKeepsAnotherDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := index.Build(t.Context(), path, fingerprint, newPolicy(t, nil), nil); err == nil {
+	if _, err := index.Build(t.Context(), path, fingerprint, time.Now(), newPolicy(t, nil), nil); err == nil {
 		t.Error("Build() replaced the database of another program")
 	}
 	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, old) {
@@ -507,6 +507,7 @@ func TestOpenRefusesAnotherIndex(t *testing.T) {
 		{"layout without the headings", change("UPDATE meta SET layout = 3"), "layout 3"},
 		{"layout without the frequent terms", change("UPDATE meta SET layout = 4"), "layout 4"},
 		{"layout without the accepted numbers", change("UPDATE meta SET layout = 5"), "layout 5"},
+		{"layout without the time of the build", change("UPDATE meta SET layout = 6"), "layout 6"},
 		{"other layout", change("DROP TABLE meta; CREATE TABLE meta (layout); INSERT INTO meta VALUES (99)"), "layout 99"},
 		{"empty file", write(""), "no such table"},
 		{"no database", write(strings.Repeat("text ", 1000)), "not a database"},

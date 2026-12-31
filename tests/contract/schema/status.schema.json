@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Status answer",
+  "description": "The state of the index. The command line and the MCP tool index_status return the same object.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["index_incomplete", "built_at"],
+  "properties": {
+    "index_incomplete": {
+      "description": "True when a part of the documents is not in the index.",
+      "type": "boolean"
+    },
+    "built_at": {
+      "description": "The start of the build, in UTC with full seconds.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  }
+}

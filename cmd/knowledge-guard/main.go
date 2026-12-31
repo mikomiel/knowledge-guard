@@ -42,6 +42,8 @@ commands:
   search --json QUERY   print the answer as JSON
   get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
                         print a document or a part of it as JSON
+  collections --json    print the sources with their number of documents as JSON
+  status --json         print the time and the state of the index as JSON
   mcp                   serve MCP on standard input and output
   mcp --http ADDRESS [--token-file FILE] [--allow-origin ORIGIN]...
                         serve MCP over HTTP, with the token in
@@ -101,7 +103,7 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	asJSON := false
 	var request read.Request
 	switch name {
-	case "search":
+	case "search", "collections", "status":
 		flags.BoolVar(&asJSON, "json", false, "")
 	case "get":
 		flags.BoolVar(&asJSON, "json", false, "")
@@ -133,7 +135,15 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		return buildIndex(ctx, *file, accepted, stdout, stderr)
 	case name == "mcp" && flags.NArg() == 0 && (web.Address != "" || web.TokenFile == "" && web.Origins == nil):
 		return serve(ctx, *file, web, stderr)
-	case asJSON && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
+	case asJSON && name == "collections" && flags.NArg() == 0:
+		return printAnswer(*file, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
+			return read.New(c.Index, c.Fingerprint(), rules).Collections(ctx)
+		})
+	case asJSON && name == "status" && flags.NArg() == 0:
+		return printAnswer(*file, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
+			return read.New(c.Index, c.Fingerprint(), rules).Status(ctx)
+		})
+	case asJSON && (name == "search" || name == "get") && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
 		return printAnswer(*file, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
 			if name == "search" {
 				return search.New(c.Index, c.Fingerprint(), rules).Search(ctx, flags.Arg(0))
@@ -163,10 +173,12 @@ func notEmpty(value *string) func(string) error {
 	}
 }
 
+// load returns the configuration together with an error when only the directory of
+// a source is wrong.
 func load(file string) (*config.Config, policy.Rules, error) {
 	c, err := config.Load(file)
 	if err != nil {
-		return nil, nil, err
+		return c, nil, err
 	}
 	rules := policy.Rules{}
 	for _, s := range c.Sources {
@@ -178,9 +190,9 @@ func load(file string) (*config.Config, policy.Rules, error) {
 }
 
 func buildIndex(ctx context.Context, file string, accepted []string, stdout, stderr io.Writer) error {
-	start := time.Now()
+	start := time.Now() // before the first source, because source.Read chooses the commit
 	c, rules, err := load(file)
-	if err != nil {
+	if c == nil {
 		return err
 	}
 	for _, name := range accepted {
@@ -188,12 +200,42 @@ func buildIndex(ctx context.Context, file string, accepted []string, stdout, std
 			return fmt.Errorf("--accept-change: no source has the name %q", name)
 		}
 	}
+	var report index.Report
+	var notes []string
+	if err == nil {
+		report, notes, err = buildSources(ctx, c, rules, accepted, start)
+	}
+	var failure *index.Failure
+	if err != nil {
+		if ctx.Err() != nil {
+			return err // An interrupted build shows no problem, so the old record stays true.
+		}
+		failure = &index.Failure{Time: start.UTC(), Reason: oneLine(err.Error())}
+		notes = nil
+	}
+	if err := index.WriteRecord(c.Index, report, failure); err != nil {
+		notes = append(notes, fmt.Sprintf("cannot write the record of this build: %v", err))
+	}
+	for _, note := range notes {
+		fmt.Fprintln(stderr, oneLine(note))
+	}
+	if err != nil {
+		return err
+	}
+	if err := printReport(report, time.Since(start), stdout, stderr); err != nil {
+		return err
+	}
+	return blocked(report.Blocked, file)
+}
+
+// buildSources also returns notes for the operator, for a build that succeeds.
+func buildSources(ctx context.Context, c *config.Config, rules policy.Rules, accepted []string, start time.Time) (index.Report, []string, error) {
 	var sources []index.Source
-	var notes []string // for the operator, when the build succeeds
+	var notes []string
 	for _, s := range c.Sources {
 		commit, files, err := source.Read(ctx, s)
 		if err != nil {
-			return fmt.Errorf("source %s: %w", s.Name, err)
+			return index.Report{}, nil, fmt.Errorf("source %s: %w", s.Name, err)
 		}
 		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields,
 			Limit: index.Limit{Percent: s.Drift.Percent, Minimum: s.Drift.Minimum, Accept: slices.Contains(accepted, s.Name)}})
@@ -209,17 +251,8 @@ func buildIndex(ctx context.Context, file string, accepted []string, stdout, std
 			notes = append(notes, fmt.Sprintf("source %s: changed documents that are not committed, so the index does not have the change: %d", s.Name, n))
 		}
 	}
-	report, err := index.Build(ctx, c.Index, c.Fingerprint(), rules, sources)
-	if err != nil {
-		return err
-	}
-	for _, note := range notes {
-		fmt.Fprintln(stderr, oneLine(note))
-	}
-	if err := printReport(report, time.Since(start), stdout, stderr); err != nil {
-		return err
-	}
-	return blocked(report.Blocked, file)
+	report, err := index.Build(ctx, c.Index, c.Fingerprint(), start, rules, sources)
+	return report, notes, err
 }
 
 // blocked returns the error for the sources that changed too much. It has only
@@ -299,9 +332,9 @@ func serve(ctx context.Context, file string, web httpserver.Options, stderr io.W
 		return err
 	}
 	find := search.New(c.Index, c.Fingerprint(), rules).Search
-	get := read.New(c.Index, c.Fingerprint(), rules).Read
+	reader := read.New(c.Index, c.Fingerprint(), rules)
 	log := slog.New(slog.NewTextHandler(stderr, nil))
-	tools := server.New(find, get, log)
+	tools := server.New(find, reader.Read, reader.Collections, reader.Status, log)
 	if web.Address != "" {
 		web.Token = os.Getenv(httpserver.TokenVariable)
 		return httpserver.Serve(ctx, tools, web, log)

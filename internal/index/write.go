@@ -8,9 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mikomiel/knowledge-guard/internal/policy"
 	"github.com/mikomiel/knowledge-guard/internal/words"
@@ -63,7 +66,7 @@ type writer struct {
 	document, identifier, section, terms *sql.Stmt
 }
 
-func write(ctx context.Context, file, fingerprint string, rules policy.Rules, sources []Source, old map[string]oldSource, withhold map[string]bool) (_ Report, err error) {
+func write(ctx context.Context, file, fingerprint string, start time.Time, rules policy.Rules, sources []Source, old map[string]oldSource, withhold map[string]bool) (_ Report, err error) {
 	// The file is thrown away after an error, so it needs no journal.
 	db, err := open(file, "mode=rw&_pragma=journal_mode(OFF)&_pragma=synchronous(OFF)")
 	if err != nil {
@@ -75,11 +78,13 @@ func write(ctx context.Context, file, fingerprint string, rules policy.Rules, so
 		return Report{}, err
 	}
 	defer tx.Rollback() // It does nothing after the commit.
-	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d;", applicationID)+schema+hashSize); err != nil {
+	// SQLite takes a signed number, and a file without one has 0.
+	build := 1 + rand.Uint32N(math.MaxInt32)
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d; PRAGMA user_version = %d;", applicationID, build)+schema+hashSize); err != nil {
 		return Report{}, err
 	}
 
-	w := &writer{rules: rules, report: Report{Hidden: map[policy.Reason]int{}}, owners: map[string]string{}, sources: sources}
+	w := &writer{rules: rules, report: Report{Build: build, Hidden: map[policy.Reason]int{}}, owners: map[string]string{}, sources: sources}
 	for _, statement := range []struct {
 		target **sql.Stmt
 		text   string
@@ -130,8 +135,8 @@ func write(ctx context.Context, file, fingerprint string, rules policy.Rules, so
 			return Report{}, err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO meta VALUES (?, ?, ?, ?)",
-		layout, words.Version, fingerprint, len(w.report.Skipped)+len(w.report.Blocked) > 0); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO meta VALUES (?, ?, ?, ?, ?)",
+		layout, words.Version, fingerprint, len(w.report.Skipped)+len(w.report.Blocked) > 0, start.Unix()); err != nil {
 		return Report{}, err
 	}
 	if _, err := tx.ExecContext(ctx, frequentQuery); err != nil {

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/mikomiel/knowledge-guard/internal/config"
 	"github.com/mikomiel/knowledge-guard/internal/index"
@@ -38,7 +39,7 @@ func TestLinkAfterTheIndex(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := index.Build(t.Context(), path, fingerprint, rules, []index.Source{{Name: "vault", Files: files}}); err != nil {
+		if _, err := index.Build(t.Context(), path, fingerprint, time.Now(), rules, []index.Source{{Name: "vault", Files: files}}); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(path)

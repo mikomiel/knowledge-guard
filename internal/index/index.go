@@ -41,6 +41,7 @@ type Report struct {
 	Hidden              map[policy.Reason]int
 	Skipped             []Skipped
 	Blocked             []Change // The new index is in use, but incomplete.
+	Build               uint32   // The number of this build, see Record.
 }
 
 // SourceReport counts the documents of a source that are in the index.
@@ -51,7 +52,9 @@ type SourceReport struct {
 
 // Skipped is a document that could not be read, so the index is incomplete.
 type Skipped struct {
-	Source, Path, Reason string
+	Source string `json:"source"`
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
 }
 
 const (
@@ -63,8 +66,9 @@ const (
 
 // Build writes a new index file and then replaces the file at path with it.
 // After an error the old file is unchanged. The fingerprint stands for the
-// configuration: a search with another one refuses the index.
-func Build(ctx context.Context, path, fingerprint string, rules policy.Rules, sources []Source) (Report, error) {
+// configuration: a search with another one refuses the index. The index keeps start
+// as its time, so start must be before the choice of the first commit.
+func Build(ctx context.Context, path, fingerprint string, start time.Time, rules policy.Rules, sources []Source) (Report, error) {
 	dir, base := filepath.Split(path)
 	dir = filepath.Clean(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -87,12 +91,16 @@ func Build(ctx context.Context, path, fingerprint string, rules policy.Rules, so
 		return Report{}, fmt.Errorf("create the new index: %w", err)
 	}
 
-	report, err := writeGuarded(ctx, temporary, fingerprint, rules, sources, readOld(ctx, path))
+	report, err := writeGuarded(ctx, temporary, fingerprint, start, rules, sources, readOld(ctx, path))
 	if err != nil {
 		return Report{}, fmt.Errorf("build the index: %w", err)
 	}
 	if err := syncFile(temporary); err != nil {
 		return Report{}, fmt.Errorf("sync the new index: %w", err)
+	}
+	// The build can take minutes, and a checkout can put another file there.
+	if err := checkOld(path); err != nil {
+		return Report{}, err
 	}
 	if err := replace(ctx, temporary, path); err != nil {
 		return Report{}, fmt.Errorf("replace the index: %w", err)
@@ -103,25 +111,34 @@ func Build(ctx context.Context, path, fingerprint string, rules policy.Rules, so
 // checkOld refuses to replace a file that is not an index, also a database of
 // another program, for example after a mistake in the configuration.
 func checkOld(path string) error {
-	file, err := os.Open(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+	_, err := readBuild(path)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errEmpty) {
+		return nil // Nothing is lost.
 	}
+	return err
+}
+
+var errEmpty = errors.New("the file is empty")
+
+// readBuild returns the number of the build that made the index file.
+func readBuild(path string) (uint32, error) {
+	file, err := os.Open(path)
 	if err != nil {
-		return fmt.Errorf("open the old index: %w", err)
+		return 0, fmt.Errorf("open the old index: %w", err)
 	}
 	defer file.Close() // It was only read.
 	const magic = "SQLite format 3\x00"
-	const idAt = 68 // https://www.sqlite.org/fileformat2.html
+	// The places of user_version and application_id: https://www.sqlite.org/fileformat2.html
+	const buildAt, idAt = 60, 68
 	header := make([]byte, idAt+4)
 	n, err := io.ReadFull(file, header)
 	if n == 0 && err == io.EOF {
-		return nil // Nothing is lost.
+		return 0, errEmpty
 	}
 	if err != nil || !bytes.HasPrefix(header, []byte(magic)) || binary.BigEndian.Uint32(header[idAt:]) != applicationID {
-		return fmt.Errorf("%s is not an index: remove the file or choose another path", path)
+		return 0, fmt.Errorf("%s is not an index: remove the file or choose another path", path)
 	}
-	return nil
+	return binary.BigEndian.Uint32(header[buildAt:]), nil
 }
 
 func removeAbandoned(dir, base string) error {

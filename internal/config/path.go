@@ -112,7 +112,7 @@ func IndexFile(path string) (string, error) {
 func indexesItself(source, index string) bool {
 	root, err := os.Stat(source)
 	if err != nil {
-		return false // The source was checked before.
+		return false // Without its directory, a source has no documents.
 	}
 	for dir := filepath.Dir(index); ; dir = filepath.Dir(dir) {
 		if info, err := os.Stat(dir); err == nil && os.SameFile(info, root) {

@@ -1,4 +1,4 @@
-// Package read gives a document or a part of it from the index.
+// Package read gives documents, the list of collections and the status from the index.
 package read
 
 import (
@@ -98,15 +98,21 @@ func (r *Reader) Read(ctx context.Context, request Request) (Answer, error) {
 		return Answer{}, fmt.Errorf("%w: only the mode section has a section", ErrRequest)
 	}
 	answer, err := r.read(ctx, request)
-	switch {
-	case err == nil:
-		return answer, nil
-	case ctx.Err() != nil:
-		return Answer{}, ctx.Err()
-	case errors.Is(err, policy.ErrNotFound), errors.Is(err, ErrSection), errors.Is(err, ErrRequest):
+	if ctx.Err() == nil && (errors.Is(err, policy.ErrNotFound) || errors.Is(err, ErrSection) || errors.Is(err, ErrRequest)) {
 		return Answer{}, err
 	}
-	return Answer{}, fmt.Errorf("%w: %w", index.ErrNotReady, err)
+	return answer, notReady(ctx, err)
+}
+
+// notReady says that an error is about the index, unless ctx has ended.
+func notReady(ctx context.Context, err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	}
+	return fmt.Errorf("%w: %w", index.ErrNotReady, err)
 }
 
 func (r *Reader) read(ctx context.Context, request Request) (Answer, error) {

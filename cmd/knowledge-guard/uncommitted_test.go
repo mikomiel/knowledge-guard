@@ -1,12 +1,15 @@
 package main
 
 import (
+	"encoding/json/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // gitRun runs without the variables of a hook and without the settings of the user.
@@ -87,5 +90,49 @@ func TestIndexNamesUncommittedChanges(t *testing.T) {
 	const failed = "source book: cannot check for changes that are not committed: git status: "
 	if code != 0 || !strings.HasPrefix(stdout, want) || !strings.HasPrefix(stderr, failed) {
 		t.Errorf("broken: exit code %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
+
+// A commit after the start may not be in the index, so the time must not be later
+// than the choice of the commit. "git status" runs after it, and here the filter
+// makes it slow.
+func TestStatusHasATimeBeforeTheCommitIsRead(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		"knowledge-guard.yaml": "index: index.db\nsources: [{name: book, path: book, git: true}]\n",
+		"book/a.md":            "a\n",
+	})
+	book := filepath.Join(dir, "book")
+	gitRun(t, book, "init", "-q")
+	gitRun(t, book, "add", "-A")
+	gitRun(t, book, "commit", "-q", "-m", "test")
+	gitRun(t, book, "config", "filter.slow.clean", "date +%s >>.git/started; sleep 1; cat")
+	writeFiles(t, book, map[string]string{".git/info/attributes": "a.md filter=slow\n", "a.md": "A\n"})
+
+	var stdout, stderr strings.Builder
+	for _, args := range [][]string{{"index"}, {"status", "--json"}} {
+		stdout.Reset()
+		if code := run(t.Context(), append([]string{"--config", filepath.Join(dir, "knowledge-guard.yaml")}, args...), &stdout, &stderr); code != 0 {
+			t.Fatalf("%q: exit code %d, stderr %q", args, code, &stderr)
+		}
+	}
+	started, err := os.ReadFile(filepath.Join(book, ".git", "started"))
+	if err != nil {
+		t.Fatal(err) // The filter did not run, so the test would prove nothing.
+	}
+	first, _, _ := strings.Cut(string(started), "\n")
+	seconds, err := strconv.ParseInt(first, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var status struct {
+		BuiltAt time.Time `json:"built_at"`
+	}
+	if err := json.Unmarshal([]byte(stdout.String()), &status); err != nil {
+		t.Fatal(err)
+	}
+	if limit := time.Unix(seconds, 0); status.BuiltAt.IsZero() || status.BuiltAt.After(limit) {
+		t.Errorf("built_at %v, want no time after %v", status.BuiltAt, limit)
 	}
 }

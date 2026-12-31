@@ -65,6 +65,8 @@ type profileRef struct {
 var sourceName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 // Load reads the file. A relative path in it starts at the directory of the file.
+// When the only problem is the directory of a source, it returns the configuration
+// together with the error.
 func Load(file string) (*Config, error) {
 	text, err := os.ReadFile(file)
 	if err != nil {
@@ -74,12 +76,9 @@ func Load(file string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find the configuration: %w", err)
 	}
-	c, err := parse(text, filepath.Dir(absolute))
+	c, err := parse(text, absolute)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", file, err)
-	}
-	if err := checkReplace(c.Index, absolute); err != nil {
-		return nil, fmt.Errorf("%s: index: %w", file, err)
+		return c, fmt.Errorf("%s: %w", file, err)
 	}
 	return c, nil
 }
@@ -102,11 +101,12 @@ func checkReplace(index, file string) error {
 	return nil
 }
 
-func parse(text []byte, dir string) (*Config, error) {
+func parse(text []byte, file string) (*Config, error) {
+	dir := filepath.Dir(file)
 	var document yaml.Node
 	// Load refuses an empty file and more than one document.
 	if err := yaml.Load(text, &document); err != nil {
-		return nil, err
+		return nil, doc.YAMLError(err)
 	}
 	root := &document
 	if root.Kind == yaml.DocumentNode {
@@ -116,10 +116,11 @@ func parse(text []byte, dir string) (*Config, error) {
 	var profiles []profile
 	var references []profileRef // one for each source
 	var policies []policyRef    // the same
+	var nodes []*yaml.Node      // the same
 	err := readMapping(root, "", map[string]reader{
 		"index":    pathReader(&c.Index, dir),
 		"profiles": profilesReader(&profiles),
-		"sources":  c.sourcesReader(dir, &references, &policies),
+		"sources":  c.sourcesReader(dir, &references, &policies, &nodes),
 		"policy":   policyReader(&c.Policy),
 	})
 	if err != nil {
@@ -145,6 +146,18 @@ func parse(text []byte, dir string) (*Config, error) {
 	for _, s := range c.Sources {
 		if indexesItself(s.Path, c.Index) {
 			return nil, fmt.Errorf("index: the file would be a document of the source %s: use another ending, such as .db", s.Name)
+		}
+	}
+	if err := checkReplace(c.Index, file); err != nil {
+		return nil, fmt.Errorf("index: %w", err)
+	}
+	// The last check, because its caller can use the path of the index.
+	for i, s := range c.Sources {
+		key := fmt.Sprintf("sources[%d].path", i)
+		if info, err := os.Stat(s.Path); err != nil {
+			return c, problem(nodes[i], key, err.Error())
+		} else if !info.IsDir() {
+			return c, problem(nodes[i], key, "not a directory")
 		}
 	}
 	return c, nil
@@ -331,7 +344,7 @@ func patternsReader(to *[]string) reader {
 	}
 }
 
-func (c *Config) sourcesReader(dir string, references *[]profileRef, policies *[]policyRef) reader {
+func (c *Config) sourcesReader(dir string, references *[]profileRef, policies *[]policyRef, nodes *[]*yaml.Node) reader {
 	return func(n *yaml.Node, key string) error {
 		n = target(n)
 		if n.Kind != yaml.SequenceNode || len(n.Content) == 0 {
@@ -374,14 +387,10 @@ func (c *Config) sourcesReader(dir string, references *[]profileRef, policies *[
 			if s.Path == "" {
 				return problem(item, key+".path", "the key is missing")
 			}
-			if info, err := os.Stat(s.Path); err != nil {
-				return problem(item, key+".path", err.Error())
-			} else if !info.IsDir() {
-				return problem(item, key+".path", "not a directory")
-			}
 			c.Sources = append(c.Sources, s)
 			*references = append(*references, r)
 			*policies = append(*policies, p)
+			*nodes = append(*nodes, item)
 		}
 		return nil
 	}

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/mikomiel/knowledge-guard/internal/doc"
@@ -63,7 +64,7 @@ func build(t *testing.T, commit string, pairs ...string) (reader *read.Reader, p
 			}
 		}
 	}
-	if _, err := index.Build(t.Context(), path, fingerprint, rules, []index.Source{{Name: "vault", Commit: commit, Files: files}}); err != nil {
+	if _, err := index.Build(t.Context(), path, fingerprint, time.Now(), rules, []index.Source{{Name: "vault", Commit: commit, Files: files}}); err != nil {
 		t.Fatal(err)
 	}
 	return read.New(path, fingerprint, rules), path

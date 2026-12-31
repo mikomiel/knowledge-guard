@@ -3,6 +3,7 @@ package index
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/mikomiel/knowledge-guard/internal/policy"
 )
@@ -36,17 +37,15 @@ type oldSource struct {
 	paths    map[string]bool // of its documents in the old index
 }
 
-// readOld returns nothing for a missing or damaged index and for one with another
-// layout, because a build must be able to replace it. Then there is no limit.
+// readOld returns nothing for an index that is missing, damaged or without these
+// tables, because a build must be able to replace it. Then there is no limit. It
+// does not look at the layout: a new program must not accept a change unasked.
 func readOld(ctx context.Context, path string) map[string]oldSource {
 	r, err := openFile(ctx, path)
 	if err != nil {
 		return nil
 	}
 	defer r.Close() // It was only read.
-	if r.checkLayout(ctx) != nil {
-		return nil
-	}
 	rows, err := r.QueryContext(ctx, `SELECT s.name, s.accepted, coalesce(d.path, '')
 		FROM sources s LEFT JOIN documents d ON d.source = s.name`)
 	if err != nil {
@@ -76,10 +75,10 @@ func readOld(ctx context.Context, path string) map[string]oldSource {
 // the end of a source, and the bytes of a deleted row can stay in the file. Each
 // pass adds only the first source, because its new documents can have taken the ids
 // of a later one.
-func writeGuarded(ctx context.Context, file, fingerprint string, rules policy.Rules, sources []Source, old map[string]oldSource) (Report, error) {
+func writeGuarded(ctx context.Context, file, fingerprint string, start time.Time, rules policy.Rules, sources []Source, old map[string]oldSource) (Report, error) {
 	withhold := map[string]bool{}
 	for {
-		report, err := write(ctx, file, fingerprint, rules, sources, old, withhold)
+		report, err := write(ctx, file, fingerprint, start, rules, sources, old, withhold)
 		if err != nil {
 			return Report{}, err
 		}
