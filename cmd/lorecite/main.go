@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"os/exec"
 	"os/signal"
 	"runtime"
 	"slices"
@@ -63,7 +64,7 @@ var errUsage = errors.New(usage)
 var program = "lorecite"
 
 func main() {
-	program = programName(os.Args[0], runtime.GOOS == "windows")
+	program = programName(os.Args[0], runtime.GOOS == "windows", inPath)
 	stall.Limit()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	// A second signal ends the program at once.
@@ -314,21 +315,37 @@ func commandLine(file, command string) string {
 }
 
 // programName returns the name that the user wrote, because the program does not have
-// to be in PATH. A name that needs quotes becomes "lorecite": PowerShell does not run
-// a quoted name.
-func programName(written string, windows bool) string {
-	for _, r := range written {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', strings.ContainsRune("./_-", r):
-		case windows && (r == '\\' || r == ':'):
-		default:
-			return "lorecite"
-		}
+// to be in PATH. On Windows, no form of a name with quotes works in cmd.exe and in
+// PowerShell, so such a name becomes "lorecite" or the placeholder PROGRAM.
+func programName(written string, windows bool, inPath func() bool) string {
+	unsafe := func(r rune) bool {
+		letter := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+		return !letter && !strings.ContainsRune("./_-", r) && !(windows && strings.ContainsRune(`\:`, r))
 	}
-	if written == "" {
+	switch {
+	case written != "" && !strings.ContainsFunc(written, unsafe):
+		return written
+	case written != "" && !windows:
+		return argument(written, "PROGRAM", false)
+	case inPath():
 		return "lorecite"
 	}
-	return written
+	return "PROGRAM"
+}
+
+// inPath tells whether the command lorecite starts this program.
+func inPath() bool {
+	found, err := exec.LookPath("lorecite")
+	if err != nil {
+		return false
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	a, errA := os.Stat(found)
+	b, errB := os.Stat(self)
+	return errA == nil && errB == nil && os.SameFile(a, b)
 }
 
 func indexCommand(file string) string { return commandLine(file, "index") }

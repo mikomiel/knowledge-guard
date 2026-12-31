@@ -27,7 +27,7 @@ next: lorecite --config 'examples/lorecite.yaml' get 'handbook:lost-property.md#
 
 ## Next steps
 
-A line that starts with `next:` holds a complete command, with the program as you called it and the configuration in use. When the name of the program needs quotes, the command has `lorecite`. In the command after an outline, replace `LOCATOR` with a locator of the outline. The word `CITATION` stands for a citation that no quotes make safe to paste. Then copy the citation yourself and check how your shell reads it. In the same way, `FILE` stands for the path of such a configuration. When the citation holds `�`, take it from the answer with `--json`, because a copy of the text names no document.
+A line that starts with `next:` holds a complete command, with the program as you called it and the configuration in use. In the command after an outline, replace `LOCATOR` with a locator of the outline. The word `CITATION` stands for a citation that no quotes make safe to paste. Then copy the citation yourself and check how your shell reads it. In the same way, `FILE` stands for the path of such a configuration, and `PROGRAM` for such a name of the program. When the citation holds `�`, take it from the answer with `--json`, because a copy of the text names no document.
 
 ## Exit codes and errors
 

@@ -67,20 +67,25 @@ func TestArgument(t *testing.T) {
 
 func TestProgramName(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ written, unix, windows string }{
-		{"lorecite", "lorecite", "lorecite"},
-		{"./lorecite", "./lorecite", "./lorecite"},
-		{"/opt/lore-cite_1.0/lorecite", "/opt/lore-cite_1.0/lorecite", "/opt/lore-cite_1.0/lorecite"},
-		{`C:\bin\lorecite.exe`, "lorecite", `C:\bin\lorecite.exe`},
-		{"/my programs/lorecite", "lorecite", "lorecite"},
-		{"/$HOME/lorecite", "lorecite", "lorecite"},
-		{"", "lorecite", "lorecite"},
+	for _, tc := range []struct{ written, unix, windows, installed string }{
+		{"lorecite", "lorecite", "lorecite", "lorecite"},
+		{"./lorecite", "./lorecite", "./lorecite", "./lorecite"},
+		{"/opt/lore-cite_1.0/lorecite", "/opt/lore-cite_1.0/lorecite", "/opt/lore-cite_1.0/lorecite", "/opt/lore-cite_1.0/lorecite"},
+		{`C:\bin\lorecite.exe`, `'C:\bin\lorecite.exe'`, `C:\bin\lorecite.exe`, `C:\bin\lorecite.exe`},
+		{"/my programs/lorecite", "'/my programs/lorecite'", "PROGRAM", "lorecite"},
+		{"/$HOME/it's/lorecite", `'/$HOME/it'\''s/lorecite'`, "PROGRAM", "lorecite"},
+		{"/żółw/lorecite", "'/żółw/lorecite'", "PROGRAM", "lorecite"},
+		{"/a\nb/lorecite", "PROGRAM", "PROGRAM", "lorecite"},
+		{"", "PROGRAM", "PROGRAM", "lorecite"},
 	} {
-		if got := programName(tc.written, false); got != tc.unix {
-			t.Errorf("programName(%q, false) = %q, want %q", tc.written, got, tc.unix)
-		}
-		if got := programName(tc.written, true); got != tc.windows {
-			t.Errorf("programName(%q, true) = %q, want %q", tc.written, got, tc.windows)
+		for _, system := range []struct {
+			windows, inPath bool
+			want            string
+		}{{false, false, tc.unix}, {true, false, tc.windows}, {true, true, tc.installed}} {
+			got := programName(tc.written, system.windows, func() bool { return system.inPath })
+			if got != system.want {
+				t.Errorf("programName(%q, %t, %t) = %q, want %q", tc.written, system.windows, system.inPath, got, system.want)
+			}
 		}
 	}
 }
