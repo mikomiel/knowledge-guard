@@ -27,6 +27,7 @@ type report struct {
 	Processes   *processValues  `json:"processes"`
 	Rebuild     *rebuildValues  `json:"rebuild"`
 	Contract    *contractValues `json:"contract"`
+	Context     []contextValues `json:"context"`
 	Hidden      *hiddenValues   `json:"hidden"`
 	Rows        []row           `json:"rows"`
 }
@@ -80,6 +81,9 @@ type hiddenValues struct {
 	Leaks     int      `json:"leaks"`
 	Documents []string `json:"documents"`
 }
+
+// bytesPerToken is an estimate for the table, see README.md. The JSON has bytes.
+const bytesPerToken = 4
 
 const (
 	ok          = "ok"
@@ -232,6 +236,29 @@ func (r *report) annotations(w io.Writer) error {
 	return err
 }
 
+// below names the questions with a worse rank than in the baseline.
+func (v contractValues) below() string {
+	var names []string
+	for _, q := range v.Questions {
+		switch {
+		case q.Baseline == nil || (q.Rank != nil && *q.Rank <= *q.Baseline):
+		case q.Rank == nil:
+			names = append(names, fmt.Sprintf("%s (%d, now none)", q.ID, *q.Baseline))
+		default:
+			names = append(names, fmt.Sprintf("%s (%d, now %d)", q.ID, *q.Baseline, *q.Rank))
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+func (v contractValues) wrong() string {
+	var names []string
+	for _, w := range v.WrongIdentifiers {
+		names = append(names, w.Identifier)
+	}
+	return strings.Join(names, ", ")
+}
+
 func (r *report) markdown(w io.Writer) error {
 	var out []byte
 	line := func(format string, args ...any) { out = fmt.Appendf(out, format+"\n", args...) }
@@ -259,6 +286,20 @@ func (r *report) markdown(w io.Writer) error {
 	if v := r.Contract; v != nil {
 		line("| recall@5 (baseline) | %s (%s) |", number(v.Recall), number(v.BaselineRecall))
 		line("| MRR (baseline) | %s (%s) |", number(v.MRR), number(v.BaselineMRR))
+		if below := v.below(); below != "" {
+			line("| Questions below the baseline | %s |", below)
+		}
+		if wrong := v.wrong(); wrong != "" {
+			line("| Wrong identifiers | %s |", wrong)
+		}
+	}
+
+	line("\n| Context for one question | Questions | Whole file | Search | Section | Saved |\n|---|---|---|---|---|---|")
+	for _, v := range r.Context {
+		if v.Questions > 0 {
+			n := int64(v.Questions) * bytesPerToken
+			line("| %s | %d | %d | %d | %d | %.0f %% |", v.Group, v.Questions, v.WholeBytes/n, v.SearchBytes/n, v.SectionBytes/n, 100*v.saved())
+		}
 	}
 	_, err := w.Write(out)
 	return err

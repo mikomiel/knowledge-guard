@@ -7,10 +7,10 @@ Two programs measure a build of knowledge-guard against the limits of [issue 3](
 From the repository root:
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -buildvcs=true -o /tmp/knowledge-guard ./cmd/knowledge-guard
-go run ./tests/bench/generate -out /tmp/bench-corpus
-go run ./tests/bench/measure -binary /tmp/knowledge-guard -corpus /tmp/bench-corpus -json /tmp/bench.json
+bash tests/bench/run.sh /tmp/bench -json /tmp/bench.json
 ```
+
+The script builds the program with the flags of `scripts/build_wheels.py`, generates the default corpus in `/tmp/bench/corpus` and runs `measure`. The directory must be new or empty. Flags after it go to `measure`, and the exit code is the one of `measure`.
 
 Use a computer that has no other work. `measure` deletes the index file in the corpus directory and builds it again. Run only one `measure` for a corpus directory at a time. Commit a change of `tests/contract/corpus/handbook` first: the program reads it from the commit, so with an uncommitted change the two rows of the reference corpus fail.
 
@@ -20,13 +20,11 @@ Use a computer that has no other work. `measure` deletes the index file in the c
 | 1 | At least one row needs a fix. |
 | 2 | A measurement failed. The standard error output has the reason, and the row says `failed`. |
 
-`go run` prints the exit code of the program, but always exits with 1 itself. Build `measure` first when a script needs the code.
-
 The table and the JSON file have no host name, user name or absolute path. The standard error output can have paths.
 
 ## In CI
 
-The job `budgets` in [ci.yml](../../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on `ubuntu-24.04`. It builds the program with the flags of `scripts/build_wheels.py`, generates the default corpus and runs `measure` once with `-annotate`.
+The job `budgets` in [ci.yml](../../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on `ubuntu-24.04`. It runs `run.sh` once with `-annotate`.
 
 | Verdict | In the job |
 |---|---|
@@ -38,6 +36,10 @@ The job `budgets` in [ci.yml](../../.github/workflows/ci.yml) runs on each pull 
 The tables are in the log and in the summary of the run. A failure before the tables, such as a wrong input, is only in the log. A change in a value that stays at or under its target is not reported.
 
 A shared runner is noisy, and the job does not try a second time. A limit is changed only with a reason. The job is not a required check, but merge-guard merges only when every check is green, so a red result stops an automatic merge until somebody runs the job again.
+
+## The required gate
+
+Search quality does not depend on the computer, so the required job `checks` tests it too. On Linux, `go test ./...` runs `TestReferenceQuality`. It builds the program and applies two rows of the table to `tests/contract`. It fails when recall@5 is more than 0.03 below the baseline, or when an identifier query has a wrong first hit. A drop over 0.01 passes the test and is a warning in the job `budgets`. `go test -v` shows the questions that rank below the baseline. As for `measure`, commit a change of `tests/contract/corpus/handbook` first.
 
 ## The corpus
 
@@ -61,9 +63,31 @@ All searches go through the MCP tool `search_knowledge` over standard input and 
 | recall@5 | The 40 questions of `tests/contract` on its corpus. This corpus has documents that cannot be read on purpose, so `index_incomplete: true` is right here. The row shows the recall of the baseline minus the measured recall. Results of the same document count once. The JSON file has the rank for each question. |
 | Identifier queries | The first hit for each entry of `golden/identifiers.json`. For an entry with `null`, the answer may not show a hidden document or the identifier. |
 | Section boundaries | Not measured here. The tests of `internal/doc` compare them with the golden files. |
-| Hidden documents | Every reply of all rows, also one that breaks the contract, and a search for the identifiers of the hidden documents (at most 200 searches). A reply shows a hidden document when its id, path or alias stands anywhere in the structured content or in the other content, in upper or lower case. Only the field `query` of a JSON answer may repeat the question. Without a leak, the row says `failed` when a search or a reader failed. |
+| Hidden documents | Every search reply of all rows, also one that breaks the contract, and a search for the identifiers of the hidden documents (at most 200 searches). A reply shows a hidden document when its id, path or alias stands anywhere in the structured content or in the other content, in upper or lower case. Only the field `query` of a JSON answer may repeat the question. Without a leak, the row says `failed` when a search or a reader failed. |
 
 MRR has no limit in issue 3, so it is in the second table. When the program returns only a few results, a document on a later place has no rank and lowers the MRR.
+
+## Saved context
+
+The last table compares what an agent loads for one question in two ways: the whole file, or the answer of `search_knowledge` and then the section of its first result, read with `get_document` to its end. It has no limit and fails nothing. A token is estimated as bytes / 4, which is only an estimate: JSON and Polish text usually have more tokens than that.
+
+| Context for one question (estimated tokens) | Questions | Whole file | Search | Section | Saved |
+|---|---|---|---|---|---|
+| files under 8 KiB | 22 | 1099 | 1563 | 729 | -109 % |
+| files from 8 to 16 KiB | 43 | 3003 | 1721 | 987 | 10 % |
+| files from 16 KiB | 27 | 15044 | 1713 | 2141 | 74 % |
+| reference corpus | 40 | 225 | 1212 | 180 | -518 % |
+
+**With small files the program costs more than reading the file.** The search answer alone can be larger than the file. The reference corpus has only very small files. The first three rows use the queries of the generated corpus that have a result.
+
+Read the numbers with these limits:
+
+- The agent that reads the whole file gets the right file for free. What it would cost to find it is not counted.
+- The definitions of the tools come once in a session and are not counted.
+- About half of a search answer on the generated corpus is not `display_text` but other fields and JSON.
+- The generated corpus has invented words and synthetic sections. It shows the effect of the file size, not the saving on real documents.
+
+The numbers change with the search answer and the queries. To make the table again, run `bash tests/bench/run.sh /tmp/bench` with a new or empty directory. The JSON file of `-json` holds the sums in bytes, so you can count tokens in another way.
 
 ## What it does not show
 

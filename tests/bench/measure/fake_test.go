@@ -102,6 +102,19 @@ func fake(mode string, args []string) error {
 			}
 			return nil, answer, err
 		})
+		mcp.AddTool(server, &mcp.Tool{Name: "get_document"}, func(_ context.Context, _ *mcp.CallToolRequest, in struct {
+			Document string `json:"document"`
+			Offset   int    `json:"offset,omitempty"`
+		}) (*mcp.CallToolResult, any, error) {
+			if mode == "no sections" {
+				return nil, nil, errors.New("section not found")
+			}
+			answer := map[string]any{"text": "ten bytes.", "truncated": in.Offset == 0}
+			if in.Offset == 0 {
+				answer["next_offset"] = 10
+			}
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "ten bytes."}}}, answer, nil
+		})
 		return server.Run(context.Background(), &mcp.StdioTransport{})
 	}
 	return fmt.Errorf("arguments %q", args)
@@ -244,7 +257,11 @@ func setup(t *testing.T, mode string) options {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(corpus, "docs", "a"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	for name, content := range map[string]string{
+		"docs/a/b.md":  strings.Repeat("x", 1000),
 		"queries.json": string(data), "one.md": "# One\n", "knowledge-guard.yaml": "index: index.db\n",
 		// An old index must not count.
 		"index.db": "xxxxx",

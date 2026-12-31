@@ -98,6 +98,7 @@ func run(ctx context.Context, o options, stdout, stderr io.Writer) (int, error) 
 			{"searches with 10 processes", m.manyProcesses},
 			{"readers during a rebuild", func(ctx context.Context) error { return m.rebuild(ctx, log) }},
 			{"search for hidden documents", m.probeHidden},
+			{"saved context", m.saveContext},
 		} {
 			complete = step(s.name, s.work) && complete
 		}

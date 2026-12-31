@@ -46,6 +46,7 @@ func TestRunWithFakes(t *testing.T) {
 		{"leaks in an invalid answer", nil, 1, map[string]string{readers: needsFix, hidden: needsFix}},
 		{"dies in a rebuild", nil, 2, map[string]string{recall: ok, readers: needsFix, hidden: failed}},
 		{"wrong reference answers", nil, 1, map[string]string{recall: needsFix, exact: needsFix, readers: ok, hidden: needsFix}},
+		{"no sections", nil, 2, map[string]string{recall: ok, exact: ok, readers: ok, hidden: failed}},
 		{"finds nothing", nil, 2, map[string]string{idle: failed, latency: failed, pss: failed, readers: failed, hidden: failed}},
 		{"finds one word", nil, 2, map[string]string{idle: failed, latency: failed, pss: failed, readers: failed, hidden: failed}},
 		{"exits early", nil, 2, map[string]string{idle: failed, latency: failed, pss: failed, recall: failed, readers: failed, hidden: failed}},
@@ -135,6 +136,10 @@ func TestRunWithFakes(t *testing.T) {
 			}
 			if v := result.Rebuild; v == nil || len(v.Runs) < 2 || v.Searches < 200 {
 				t.Errorf("rebuild = %+v", v)
+			}
+			if v := result.Context; len(v) != 4 || v[0].Questions != 100 || v[0].WholeBytes != 100_000 || v[0].SectionBytes != 2000 ||
+				v[0].SearchBytes == 0 || v[1].Questions != 0 || v[3].Questions != 40 || v[3].SectionBytes != 800 {
+				t.Errorf("context = %+v", v)
 			}
 			if v := result.Contract; v == nil || v.Recall != 1 || v.MRR != 1 || len(v.Questions) != 40 {
 				t.Errorf("contract = %+v", v)
@@ -245,8 +250,8 @@ func TestLinkToTheCorpus(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if m.report.CorpusFiles != 1 || m.report.CorpusBytes != 6 {
-			t.Errorf("%s: %d files with %d bytes, want 1 with 6", o.corpus, m.report.CorpusFiles, m.report.CorpusBytes)
+		if m.report.CorpusFiles != 2 || m.report.CorpusBytes != 1006 {
+			t.Errorf("%s: %d files with %d bytes, want 2 with 1006", o.corpus, m.report.CorpusFiles, m.report.CorpusBytes)
 		}
 	}
 }
@@ -520,6 +525,37 @@ func TestIndexPath(t *testing.T) {
 		}
 		if _, err := indexPath(config); (err == nil) != valid {
 			t.Errorf("%q: error = %v", line, err)
+		}
+	}
+}
+
+// The tables say which question and which identifier failed, only when one did.
+func TestMarkdownNamesFailures(t *testing.T) {
+	values := contractValues{
+		Questions: []questionRank{
+			{"q01", new(1), new(1)}, {"q02", new(4), new(2)}, {"q03", nil, new(13)}, {"q04", new(2), nil},
+		},
+		WrongIdentifiers: []wrongIdentifier{{Identifier: "ADR-0007"}, {Identifier: "ADR-0015"}},
+	}
+	for _, test := range []struct {
+		values contractValues
+		want   []string
+	}{
+		{values, []string{"| Questions below the baseline | q02 (2, now 4), q03 (13, now none) |\n",
+			"| Wrong identifiers | ADR-0007, ADR-0015 |\n"}},
+		{contractValues{Questions: values.Questions[:1]}, nil},
+	} {
+		var out strings.Builder
+		if err := (&report{Contract: &test.values}).markdown(&out); err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range test.want {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("no %q in %s", want, &out)
+			}
+		}
+		if test.want == nil && (strings.Contains(out.String(), "below the") || strings.Contains(out.String(), "Wrong")) {
+			t.Errorf("failures without one: %s", &out)
 		}
 	}
 }

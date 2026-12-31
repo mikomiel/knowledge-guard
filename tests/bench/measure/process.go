@@ -157,13 +157,12 @@ func (s *server) stop() {
 	}
 }
 
-// search returns the reply and the time from the request to the decoded reply.
-func (s *server) search(ctx context.Context, query string) (*mcp.CallToolResult, time.Duration, error) {
+// call returns the reply and the time from the request to the decoded reply.
+func (s *server) call(ctx context.Context, tool string, arguments map[string]any) (*mcp.CallToolResult, time.Duration, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.program.timeouts.call)
 	defer cancel()
 	start := time.Now()
-	reply, err := s.session.CallTool(ctx, &mcp.CallToolParams{
-		Name: "search_knowledge", Arguments: map[string]string{"query": query}})
+	reply, err := s.session.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: arguments})
 	took := time.Since(start)
 	if err != nil {
 		return nil, 0, fmt.Errorf("%w%s", err, s.stderr.suffix())
