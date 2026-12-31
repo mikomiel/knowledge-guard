@@ -1,7 +1,6 @@
 package index
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -54,15 +53,12 @@ func ValidCitation(s string) bool {
 const hashSize = "INSERT INTO terms (terms, rank) VALUES ('hashsize', 8388608);"
 
 type writer struct {
-	rules  policy.Rules
-	report Report
-	// owners holds the citation of the document for each doc_id.
-	owners map[string]string
+	admitter admitter
+	report   Report
 	// known has the paths of the old index when the source may add no others.
 	known map[string]bool
 	// withheld has the ids of the documents that the source left out for this.
 	withheld                             map[string]bool
-	sources                              []Source
 	document, identifier, section, terms *sql.Stmt
 }
 
@@ -84,7 +80,8 @@ func write(ctx context.Context, file, fingerprint string, start time.Time, rules
 		return Report{}, err
 	}
 
-	w := &writer{rules: rules, report: Report{Build: build, Hidden: map[policy.Reason]int{}}, owners: map[string]string{}, sources: sources}
+	w := &writer{report: Report{Build: build, Hidden: map[policy.Reason]int{}}}
+	w.admitter = newAdmitter(rules, sources, func(reason policy.Reason) { w.report.Hidden[reason]++ })
 	for _, statement := range []struct {
 		target **sql.Stmt
 		text   string
@@ -113,16 +110,16 @@ func write(ctx context.Context, file, fingerprint string, start time.Time, rules
 			}
 			problem, err := w.add(ctx, s, p)
 			if err != nil {
-				return Report{}, fmt.Errorf("source %s: %s: %w", s.Name, p.file.Path, err)
+				return Report{}, fmt.Errorf("source %s: %s: %w", s.Name, p.path, err)
 			}
 			if problem != "" {
-				w.report.Skipped = append(w.report.Skipped, Skipped{s.Name, p.file.Path, problem})
+				w.report.Skipped = append(w.report.Skipped, Skipped{s.Name, p.path, problem})
 			}
 		}
 		indexed := w.report.Sources[len(w.report.Sources)-1].Documents
 		change := Change{Source: s.Name, Before: old[s.Name].accepted, Now: indexed, Indexed: indexed}
 		for id := range w.withheld {
-			if _, exists := w.owners[id]; !exists { // A later document can have the id.
+			if _, exists := w.admitter.owners[id]; !exists { // A later document can have the id.
 				change.Now++
 			}
 		}
@@ -148,73 +145,28 @@ func write(ctx context.Context, file, fingerprint string, start time.Time, rules
 // add stores one document when the policy allows it. The problem says why the
 // document cannot be read; an error ends the build.
 func (w *writer) add(ctx context.Context, s Source, p prepared) (problem string, err error) {
-	if p.problem != "" {
-		return p.problem, nil
-	}
-	rules := w.rules[s.Name]
-	file, d, parseErr := p.file, p.document, p.err
-	meta := policy.Metadata{Invalid: parseErr != nil}
-	if parseErr == nil {
-		meta = policy.Metadata{Audience: d.Audience, Status: d.Status, Sensitivity: d.Sensitivity, SourceClass: d.SourceClass}
-	}
-	// A document that the policy hides is no problem of the index.
-	if p.unclear != nil && rules.Visible(meta) {
-		return p.unclear.Error(), nil
-	}
-	admission, scanErr := rules.Admit(ctx, meta, policy.Document{Source: s.Name, Path: file.Path, Text: string(file.Text)})
-	if err := ctx.Err(); err != nil {
-		return "", err // A canceled scan is not a problem of the document.
-	}
-	if err := cmp.Or(parseErr, scanErr); err != nil {
-		return err.Error(), nil
-	}
-	if !admission.Allowed {
-		w.report.Hidden[admission.Reason]++
-		return "", nil
-	}
-
-	cited := Citation(s.Name, s.Commit, file.Path, "")
-	// The sanitizer can change a path, and then the citation names another file.
-	released, err := rules.Release(meta, admission.Flagged, cited)
-	if err != nil {
-		return "", err
-	}
-	if !ValidCitation(cited) || released.Text() != cited {
-		return "the path cannot be cited", nil
-	}
-	docID := cmp.Or(d.ID, s.Name+"/"+file.Path)
-	// A reader takes both an id and a citation, so an id must not name another document.
-	if name, _, _, ok := ParseCitation(docID); ok && slices.ContainsFunc(w.sources, func(s Source) bool { return s.Name == name }) {
-		return "the id has the form of a citation of the source " + name, nil
-	}
-	// An answer must name the id that the document has, and not a changed one.
-	if released, err = rules.Release(meta, admission.Flagged, docID); err != nil {
-		return "", err
-	}
-	if released.Text() != docID {
-		return "the id has an active HTML tag", nil
-	}
-	if owner, exists := w.owners[docID]; exists {
-		return fmt.Sprintf("the document %s has the same id %q", owner, docID), nil
+	d, problem, err := w.admitter.admit(ctx, s.Name, s.Commit, p.parsed)
+	if d.id == "" {
+		return problem, err
 	}
 	// A withheld document must not take the id from one that is in the index.
-	if w.known != nil && !w.known[file.Path] {
-		w.withheld[docID] = true
+	if w.known != nil && !w.known[p.path] {
+		w.withheld[d.id] = true
 		return "", nil
 	}
-	w.owners[docID] = cited
+	w.admitter.owners[d.id] = d.citation
 	w.report.Documents++
 	w.report.Sources[len(w.report.Sources)-1].Documents++
-	return "", w.store(ctx, w.report.Documents, docID, s, p, meta, admission.Flagged)
+	return "", w.store(ctx, w.report.Documents, s, p, d)
 }
 
-func (w *writer) store(ctx context.Context, id int, docID string, s Source, p prepared, meta policy.Metadata, flagged bool) error {
-	metadata, err := json.Marshal(meta)
+func (w *writer) store(ctx context.Context, id int, s Source, p prepared, a admitted) error {
+	metadata, err := json.Marshal(a.meta)
 	if err != nil {
 		return err
 	}
-	d := p.document
-	if _, err := w.document.ExecContext(ctx, id, docID, d.Title, s.Name, s.Commit, p.file.Path, string(metadata), flagged, p.blank); err != nil {
+	d := p.file.Document
+	if _, err := w.document.ExecContext(ctx, id, a.id, d.Title, s.Name, s.Commit, p.path, string(metadata), a.flagged, p.blank); err != nil {
 		return err
 	}
 	identifiers := []string{words.Identifier(d.ID)}

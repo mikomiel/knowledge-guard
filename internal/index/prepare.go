@@ -2,12 +2,9 @@ package index
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"iter"
-	"path"
 	"runtime/debug"
-	"strings"
 
 	"github.com/mikomiel/lorecite/internal/doc"
 	"github.com/mikomiel/lorecite/internal/source"
@@ -17,16 +14,9 @@ import (
 // and its words need several times as much memory.
 const parallel = 4
 
-// prepared is a file with all that needs no database and no other file. It is
-// made before the policy check, so it can hold a hidden document.
+// prepared is a parsed file with all that needs no database and no other file.
 type prepared struct {
-	file     source.File
-	problem  string
-	document *doc.Document
-	err      error // of the parser
-	// unclear means that the text can still hold a comment. Then only the metadata
-	// of the document counts, and the text is not here.
-	unclear  error
+	parsed
 	blank    string
 	sections []preparedSection
 }
@@ -111,50 +101,18 @@ func prepareAll(s Source) iter.Seq2[prepared, error] {
 
 // prepare parses the file, cuts it into sections and makes the terms of their text.
 func prepare(s Source, file source.File) prepared {
-	p := prepared{file: file, problem: file.Problem}
-	if p.problem != "" {
+	p := prepared{parsed: parse(s, file)}
+	if p.err != nil {
 		return p
 	}
-	parse := s.Fields.ParseMarkdown
-	switch strings.ToLower(path.Ext(file.Path)) {
-	case ".md", ".markdown", ".mdx":
-	case ".txt":
-		parse = s.Fields.ParseText
-	default:
-		p.problem = "unknown type of file"
-		return p
-	}
-	if s.Obsidian {
-		// Nothing below may see a comment.
-		clean, err := s.Fields.WithoutComments(file.Text)
-		if errors.Is(err, doc.ErrComment) {
-			p.document, p.err = s.Fields.ParseText(file.Text)
-			p.unclear, p.file.Text = err, nil
-			return p
-		}
-		if err != nil {
-			p.err = err
-			return p
-		}
-		file.Text, p.file.Text = clean, clean
-	}
-	d, err := parse(file.Text)
-	if err != nil {
-		p.err = err
-		return p
-	}
-	if s.Obsidian && d.Title == "" {
-		// The name of a note is the name of its file.
-		d.Title = strings.TrimSuffix(path.Base(file.Path), path.Ext(file.Path))
-	}
-	p.document = d
+	d, body := p.file.Document, p.file.Text
 	add := func(section doc.Section, heading, text string) {
 		words, stems := columns(text)
 		p.sections = append(p.sections, preparedSection{section, heading, text, words, stems})
 	}
-	preamble := file.Text[d.BodyStart:]
+	preamble := body[d.BodyStart:]
 	if len(d.Sections) > 0 {
-		preamble = file.Text[d.BodyStart:d.Sections[0].Start]
+		preamble = body[d.BodyStart:d.Sections[0].Start]
 	}
 	if len(bytes.TrimSpace(preamble)) == 0 {
 		p.blank = string(preamble)
@@ -162,7 +120,7 @@ func prepare(s Source, file source.File) prepared {
 		add(doc.Section{Hierarchy: []string{}}, "", string(preamble))
 	}
 	for _, section := range d.Sections {
-		text := string(file.Text[section.Start:section.OwnEnd])
+		text := string(body[section.Start:section.OwnEnd])
 		end := headingEnd(text)
 		add(section, text[:end], text[end:])
 	}
