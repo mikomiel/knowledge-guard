@@ -13,7 +13,7 @@ import (
 // Version names the result of Terms and Identifier. An index that holds another
 // version has to be built again. Raise the first number with every change of a
 // rule; the other parts follow the Unicode tables of the build.
-const Version = "1/" + unicode.Version + "/" + norm.Version
+const Version = "2/" + unicode.Version + "/" + norm.Version
 
 // Term is one word of a text.
 type Term struct {

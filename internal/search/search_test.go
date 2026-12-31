@@ -345,6 +345,63 @@ func TestQueryTerms(t *testing.T) {
 			t.Errorf("63 other words and %q: %d results, want %d", add, len(got), want)
 		}
 	}
+	// The second dock takes no place, so the pump is the last of 64 words.
+	if got := mustSearch(t, s, strings.TrimPrefix(query.String(), "zz0 ")+"dock dock-pump").Results; len(got) != 1 {
+		t.Errorf("a repeated word: %d results, want 1", len(got))
+	}
+	// The 16 phrases have 32 words more, but those of single words come first.
+	var codes strings.Builder
+	for i := range 16 {
+		fmt.Fprintf(&codes, "%c-dock%c ", 'b'+i, 'b'+i)
+	}
+	if got := mustSearch(t, s, codes.String()+"pump").Results; len(got) != 1 {
+		t.Errorf("a word after 16 codes: %d results, want 1", len(got))
+	}
+}
+
+func TestQuestionWords(t *testing.T) {
+	t.Parallel()
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(
+		"anchor.md", "Zapasowa kotwica leży w skrzyni.",
+		"polish.md", "Jak to na razie. Jak to na złość.",
+		"jest.md", "Jest runs.",
+		"config.md", "The config file.",
+		"go.md", "Go builds.",
+		"modules.md", "Modules.",
+		"it.md", "IT desk.",
+		"apart.md", "state agent guard",
+		"exact.md", "The agent state guard.",
+	))
+	for _, test := range []struct {
+		query string
+		want  []string // documents, best first
+	}{
+		{"jak to na kotwica", []string{"anchor"}},
+		{"jak na kotwica", []string{"polish", "anchor"}},
+		{"jest config", []string{"jest", "config"}},
+		{"how do I config jest", []string{"jest", "config"}},
+		{"what do I do if the go modules", []string{"modules", "go"}},
+		{"go modules", []string{"modules", "go"}},
+		{"what is the IT for", []string{"it"}},
+		{"jak to na", []string{"polish"}},
+		{"agent_state_guard", []string{"exact", "apart"}},
+	} {
+		var want []string
+		for _, name := range test.want {
+			want = append(want, "vault/"+name+".md")
+		}
+		if got := documents(mustSearch(t, s, test.query)); !slices.Equal(got, want) {
+			t.Errorf("%s: documents %q, want %q", test.query, got, want)
+		}
+	}
+	// Neither the words that are left out nor the phrase of a code count.
+	for _, query := range []string{"jak to na kotwica", "agent_state_guard"} {
+		for _, r := range mustSearch(t, s, query).Results {
+			if r.Confidence != "high" {
+				t.Errorf("%s: %s has confidence %s, want high", query, r.DocID, r.Confidence)
+			}
+		}
+	}
 }
 
 func TestHostileQueries(t *testing.T) {
