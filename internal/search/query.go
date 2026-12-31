@@ -16,7 +16,8 @@ const maxTerms = 64
 // Without that order, ADR-0031 would find every document with an ADR.
 type part []words.Term
 
-// queryParts returns the different parts of the query in their order.
+// queryParts returns the different parts of the query in their order. Of a code
+// without a digit, such as read-only, these are its words and also its phrase.
 func queryParts(query string) []part {
 	var parts []part
 	left := maxTerms
@@ -29,20 +30,41 @@ func queryParts(query string) []part {
 			left -= len(p)
 		}
 	}
-	for _, field := range strings.Fields(query) {
-		terms := words.Terms(field)
-		if strings.ContainsFunc(field, unicode.IsDigit) {
-			// The start of a code is another code, so it counts only as a whole.
-			if len(terms) <= left {
+	read := func(leftOut map[string]bool) {
+		for _, field := range strings.Fields(query) {
+			terms := words.Terms(field)
+			if strings.ContainsFunc(field, unicode.IsDigit) {
+				// The start of a code is another code, so it counts only as a whole.
+				if len(terms) <= left {
+					add(terms)
+				}
+				continue
+			}
+			// A word in capitals, such as IT or WHO, is a name.
+			if len(terms) == 1 && leftOut[terms[0].Word] && (len(terms[0].Word) == 1 || strings.ToUpper(field) != field) {
+				continue
+			}
+			for i := range terms[:min(len(terms), left)] {
+				add(terms[i : i+1])
+			}
+			if len(terms) > 1 && len(terms) <= left {
 				add(terms)
 			}
-			continue
-		}
-		for i := range terms[:min(len(terms), left)] {
-			add(terms[i : i+1])
 		}
 	}
+	read(functionWords(query))
+	if len(parts) == 0 {
+		read(nil)
+	}
 	return parts
+}
+
+// repeats reports the phrase of a code without a digit. Its words are parts of
+// their own, so confidence does not count it too.
+func (p part) repeats() bool {
+	return len(p) > 1 && !slices.ContainsFunc(p, func(term words.Term) bool {
+		return strings.ContainsFunc(term.Word, unicode.IsDigit)
+	})
 }
 
 // startsAt reports whether the part stands in terms at position i.

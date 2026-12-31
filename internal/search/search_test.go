@@ -347,6 +347,49 @@ func TestQueryTerms(t *testing.T) {
 	}
 }
 
+func TestQuestionWords(t *testing.T) {
+	t.Parallel()
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(
+		"anchor.md", "Zapasowa kotwica leży w skrzyni.",
+		"polish.md", "Jak to na razie. Jak to na złość.",
+		"jest.md", "Jest runs.",
+		"config.md", "The config file.",
+		"go.md", "Go builds.",
+		"modules.md", "Modules.",
+		"it.md", "IT desk.",
+		"apart.md", "state agent guard",
+		"exact.md", "The agent state guard.",
+	))
+	for _, test := range []struct {
+		query string
+		want  []string // documents, best first
+	}{
+		{"jak to na kotwica", []string{"anchor"}},
+		{"jak na kotwica", []string{"polish", "anchor"}},
+		{"jest config", []string{"jest", "config"}},
+		{"go modules", []string{"modules", "go"}},
+		{"what is the IT for", []string{"it"}},
+		{"jak to na", []string{"polish"}},
+		{"agent_state_guard", []string{"exact", "apart"}},
+	} {
+		var want []string
+		for _, name := range test.want {
+			want = append(want, "vault/"+name+".md")
+		}
+		if got := documents(mustSearch(t, s, test.query)); !slices.Equal(got, want) {
+			t.Errorf("%s: documents %q, want %q", test.query, got, want)
+		}
+	}
+	// Neither the words that are left out nor the phrase of a code count.
+	for _, query := range []string{"jak to na kotwica", "agent_state_guard"} {
+		for _, r := range mustSearch(t, s, query).Results {
+			if r.Confidence != "high" {
+				t.Errorf("%s: %s has confidence %s, want high", query, r.DocID, r.Confidence)
+			}
+		}
+	}
+}
+
 func TestHostileQueries(t *testing.T) {
 	t.Parallel()
 	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault("a.md", "# Pump\n\nChange the pump near the berth.\n"))
