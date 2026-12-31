@@ -24,6 +24,9 @@ var (
 	ErrRequest = errors.New("invalid request")
 	// ErrMode reports a mode that does not exist. It is an ErrRequest.
 	ErrMode = fmt.Errorf("%w: the mode is not outline, summary, section or full", ErrRequest)
+	// ErrNoSection reports the mode section with nothing that names a section. It
+	// is an ErrRequest.
+	ErrNoSection = fmt.Errorf("%w: the mode section needs a section", ErrRequest)
 	// ErrSection reports that a visible document has no section with the locator.
 	ErrSection = errors.New("section not found")
 )
@@ -49,6 +52,25 @@ type Request struct {
 	Mode     string
 	Section  string // a locator; it wins over the one in Document
 	Offset   int    // in characters, for an outline in headings
+}
+
+// Check reports what is wrong with a request whatever the document is. The error
+// wraps ErrRequest.
+func (request Request) Check() error {
+	switch request.Mode {
+	case "", modeOutline, modeSummary, modeSection, modeFull:
+	default:
+		return ErrMode
+	}
+	switch {
+	case request.Offset < 0:
+		return fmt.Errorf("%w: the offset is below 0", ErrRequest)
+	case request.Offset > 0 && request.Mode == modeSummary:
+		return fmt.Errorf("%w: a summary has no offset", ErrRequest)
+	case request.Section != "" && request.Mode != "" && request.Mode != modeSection:
+		return fmt.Errorf("%w: only the mode section has a section", ErrRequest)
+	}
+	return nil
 }
 
 // Answer is what the command line and MCP return. tests/contract describes it.
@@ -89,18 +111,8 @@ func New(path, fingerprint string, rules policy.Rules) *Reader {
 // ErrSection, ErrRequest or index.ErrNotReady, or it is the error of ctx. Its text
 // is for the operator only, but it holds nothing of the request.
 func (r *Reader) Read(ctx context.Context, request Request) (Answer, error) {
-	switch request.Mode {
-	case "", modeOutline, modeSummary, modeSection, modeFull:
-	default:
-		return Answer{}, ErrMode
-	}
-	switch {
-	case request.Offset < 0:
-		return Answer{}, fmt.Errorf("%w: the offset is below 0", ErrRequest)
-	case request.Offset > 0 && request.Mode == modeSummary:
-		return Answer{}, fmt.Errorf("%w: a summary has no offset", ErrRequest)
-	case request.Section != "" && request.Mode != "" && request.Mode != modeSection:
-		return Answer{}, fmt.Errorf("%w: only the mode section has a section", ErrRequest)
+	if err := request.Check(); err != nil {
+		return Answer{}, err
 	}
 	answer, err := r.read(ctx, request)
 	if ctx.Err() == nil && (errors.Is(err, policy.ErrNotFound) || errors.Is(err, ErrLink) || errors.Is(err, ErrSection) || errors.Is(err, ErrRequest)) {
@@ -174,7 +186,7 @@ func (r *Reader) read(ctx context.Context, request Request) (Answer, error) {
 	if mode != modeSection {
 		section = ""
 	} else if section == "" {
-		return Answer{}, fmt.Errorf("%w: the mode section needs a section", ErrRequest)
+		return Answer{}, ErrNoSection
 	} else if at = slices.IndexFunc(sections, func(s part) bool { return s.locator == section }); at < 0 {
 		return Answer{}, ErrSection
 	}

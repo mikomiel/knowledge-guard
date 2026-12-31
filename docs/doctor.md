@@ -33,23 +33,19 @@ Each check has one of these values as its `status`: `pass`, `warning`, `failure`
 Each check has a `message`. When it does not pass, `next` says what you can do. With `--json`, the output is one object. Here it is cut to one check:
 
 ```json
-{"status":"warning","checks":[{"check":"skipped","status":"warning","message":"not in the index: 1","next":"Correct these documents. Run lorecite --config 'lorecite.yaml' index","documents":[{"source":"notes","path":"b#.md","reason":"a citation cannot hold the character '#' of the path"}]}]}
+{"status":"warning","checks":[{"check":"skipped","status":"warning","message":"not in the index: 1","next":"Correct these documents. Run lorecite --config 'lorecite.yaml' index","skipped":[{"source":"notes","path":"b#.md","reason":"a citation cannot hold the character '#' of the path"}]}]}
 ```
 
 - The first `status` is `failure` when a check fails. Else it is `warning` when a check has a warning or is not verified, and else `pass`.
 - `source` is there only for a check of one source.
-- `documents` has at most 100 skipped documents, because the record has no more. The message always has the full number.
+- `skipped` has at most 100 skipped documents, because the record has no more. The message always has the full number.
+- `message` and `next` are texts for people and can change.
 
 The report has no text of a document and no value of an environment variable. It can have paths, names from the configuration, a key or an id from the front matter of a skipped document, and the messages of Git, which can repeat a value of the configuration of Git.
 
 ## Exit codes
 
-| Code | Meaning |
-|---|---|
-| 0 | Every check passed. |
-| 1 | At least one failure. |
-| 2 | The command line is wrong. |
-| 3 | No failure, but a warning or a check that is not verified. |
+`doctor` ends with 0 when every check passed, with 1 when at least one check fails, and with 3 when there is no failure but a warning or a check that is not verified. [Exit codes](configuration.md#exit-codes) lists the codes of all commands.
 
 ## What it does not check
 
