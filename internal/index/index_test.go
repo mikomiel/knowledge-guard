@@ -265,6 +265,60 @@ func TestFailedBuildKeepsTheOldIndex(t *testing.T) {
 	}
 }
 
+func TestObsidianNotes(t *testing.T) {
+	t.Parallel()
+	scanner := scanFunc(func(_ context.Context, d policy.Document) (policy.Verdict, error) {
+		if strings.Contains(d.Text, "secret") || strings.Contains(d.Text, "%%") {
+			t.Errorf("the scanner got the text of a comment of %s", d.Path)
+		}
+		return policy.VerdictPass, nil
+	})
+	path := filepath.Join(t.TempDir(), "index.db")
+	report := mustBuild(t, path, newPolicy(t, scanner), index.Source{Name: "vault", Obsidian: true, Files: files(
+		file("a/Rota.md", "\ufeffvisiblemarker %%secretone%%\r\n%%\r\n# secrettwo\r\n%%\r\n"),
+		file("titled.md", "# Real title\n"),
+		file("plain.txt", "text %%secretthree%%"),
+		file("hidden.md", "---\nstatus: draft\n---\n%%%secretfour\n"),
+		file("name.md", "---\ntitle: '%%secretfive%%'\naudience: board\n---\n"),
+		file("unclear.md", "a %%secretsix\n"),
+		file("broken.md", "---\nstatus: [draft\n---\n%%%secretseven\n"),
+	)})
+	if want := map[policy.Reason]int{policy.ReasonStatus: 1, policy.ReasonAudience: 1}; !maps.Equal(report.Hidden, want) {
+		t.Errorf("hidden = %v, want %v", report.Hidden, want)
+	}
+	want := []index.Skipped{{Source: "vault", Path: "unclear.md", Reason: "ambiguous comment: line 1: a comment that starts inside a line must end on it"}}
+	if len(report.Skipped) != 2 || report.Skipped[0] != want[0] || !strings.HasPrefix(report.Skipped[1].Reason, "malformed front matter") {
+		t.Errorf("skipped %+v, want %+v and broken.md", report.Skipped, want)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = bytes.ToLower(data)
+	for text, want := range map[string]bool{"visiblemarker": true, "secret": false} {
+		if bytes.Contains(data, []byte(text)) != want {
+			t.Errorf("the index holds %q: %t, want %t", text, !want, want)
+		}
+	}
+	r, err := index.Open(t.Context(), path, fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	var titles string
+	if err := r.QueryRowContext(t.Context(), "SELECT group_concat(title, '|') FROM (SELECT title FROM documents ORDER BY id)").Scan(&titles); err != nil {
+		t.Fatal(err)
+	}
+	if titles != "Rota|Real title|plain" {
+		t.Errorf("titles %q", titles)
+	}
+	var found string
+	if err := r.QueryRowContext(t.Context(), `SELECT path FROM documents JOIN sections ON sections.document = documents.id
+		JOIN terms ON terms.rowid = sections.id WHERE terms MATCH 'head_words : rota'`).Scan(&found); err != nil || found != "a/Rota.md" {
+		t.Errorf("a search for the file name found %q, error %v", found, err)
+	}
+}
+
 // Later files are ready before the large first one. The rows, the duplicate
 // check and the scanner still follow the order of the files.
 func TestBuildKeepsTheOrderOfTheFiles(t *testing.T) {

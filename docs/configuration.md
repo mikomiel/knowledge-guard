@@ -41,6 +41,7 @@ policy:
 | `sources[].path` | A directory. |
 | `sources[].git` | `true` reads the documents from Git, see below. The default is `false`. |
 | `sources[].profile` | The profile of this source. The default is none. |
+| `sources[].syntax` | `obsidian` reads the notes of an [Obsidian vault](#obsidian-vaults) without their comments. It is the only value. The default is none. |
 | `sources[].include`, `sources[].exclude` | Patterns that choose the files of the source, see [patterns](#include-and-exclude-patterns). |
 | `sources[].policy` | A policy for this source only, see [a policy for one source](#a-policy-for-one-source). The default is `policy`. |
 | `sources[].drift.percent` | The allowed change of the number of documents, in percent of the last accepted number. The default is 30, see [large changes](#large-changes). |
@@ -51,7 +52,7 @@ policy:
 
 A relative path starts at the directory of the configuration file. A link in the path of the index or of a source is refused when it lies in a Git checkout, because a commit could lead it to other files. Each search and each read checks the path of the index again. Other links are followed. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a text that looks like a number, a date or a boolean in quotes, for example a status `"2026"`. The numbers of `drift` and the values `true` and `false` of a setting have no quotes.
 
-After a change of `sources`, `policy`, `sources[].policy` or the profile of a source, run `index` again: a search or a read refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start. A change of `drift` needs no new index.
+After a change of `sources`, with all its keys, of `policy` or the profile of a source, run `index` again: a search or a read refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start. A change of `drift` needs no new index.
 
 The configuration file has no settings for [MCP over HTTP](http.md). Its address, token and origins come from flags and from the environment variable `KNOWLEDGE_GUARD_TOKEN`.
 
@@ -71,7 +72,7 @@ In the example above, the source `vault` shows documents for `office` and not fo
 - Files that end with `.md`, `.markdown`, `.mdx` or `.txt`, in upper or lower case, in the directory and everything below it. For a source without `git: true`, this includes a submodule or another checkout below the directory.
 - Front matter at the start of a file counts in all of these formats, so an audience in a `.txt` file hides it too. A `.txt` file that starts with a line `---` for another reason can be hidden, because the program cannot tell the two apart.
 - Files and directories with a name that starts with `.` are left out, and so are symbolic links. A source with `git: true` also leaves out submodules.
-- These files are skipped: a file larger than 4 MiB, a file whose `id` has the form of a citation of a configured source, such as `handbook:index.md`, and a file whose path a citation cannot hold, for example one with `#`, `\` or a control character. `index` prints each skipped file with the reason on the standard error output, and each answer then has `index_incomplete: true`.
+- These files are skipped: a file larger than 4 MiB, a file whose `id` has the form of a citation of a configured source, such as `handbook:index.md`, a note with an [ambiguous comment](#obsidian-vaults), and a file whose path a citation cannot hold, for example one with `#`, `\` or a control character. `index` prints each skipped file with the reason on the standard error output, and each answer then has `index_incomplete: true`.
 
 ## Include and exclude patterns
 
@@ -123,6 +124,40 @@ The fields are `id`, `title`, `aliases`, `audience`, `status`, `sensitivity` and
 The mapped name follows the same rules as the default name. A value of a wrong type, a repeated key, an empty value of a policy field and front matter that cannot be read hide the document. For `audience`, `status`, `sensitivity` and `source_class`, a key that differs from the mapped name only in the case of letters, in invisible characters or in the Unicode form of an accented letter, such as `Visibility`, hides the document too.
 
 Two fields cannot have the same name, also not two names that differ only in one of these three ways. This includes the default name of a field that is not listed: `title: status` is an error unless `status` has another name. An unknown field, an empty name, a profile without fields, an unknown profile and a profile that no source uses are errors.
+
+## Obsidian vaults
+
+With `syntax: obsidian`, the text between two `%%` markers is not in the index, not in an answer and not given to a scanner. Without the key, it is text like any other. The key applies to every document of the source, also to `.txt` files. The front matter has no comments: its values stay as they are written.
+
+| In a note | Result |
+|---|---|
+| `a %%x%% b` on one line | The comment is cut with its markers. |
+| A line that starts with `%%` | All is cut up to the next `%%`, over any number of lines. Without a next one, all is cut up to the end of the note. |
+| `%%` in inline code or in a fenced code block, and `\%\%` | It stays as text. |
+
+A note without a `title` and without a heading of level 1 has the name of its file as its title. Links, embeds such as `![[Rota]]`, block ids and callouts stay as they are written. An embed is never replaced by the text of the other note.
+
+**A note is skipped as a whole when the end of a comment is not certain.** Otherwise a wrong pair of markers could show the text of a comment. `index` prints `ambiguous comment` with one of these reasons and, except for the last one, the line. A note that the policy hides is not reported.
+
+| Reason | Repair |
+|---|---|
+| `a comment that starts inside a line must end on it` | Put both markers on one line, or start the comment at the beginning of a line, without spaces, `>` or `-` before it. |
+| `%% near math, a link, a table or HTML` | Put a blank line before and after the comment. See the list below. |
+| `%% in code inside a comment` | Remove the `%%` from the code. |
+| `more than two % in a row` | Write exactly two. |
+| `\ before %%` | Remove the `\`, or write `\%\%` for two percent signs. |
+| `%% in the id, the title or an alias` | Remove the comment from the front matter. |
+
+The reason `near` means that the paragraph of the comment has text that can start or end other syntax. The `%%` can then be a part of that syntax. The same holds for `%%` in code.
+
+- These are certain, so a comment can stand next to them: `[[Rota]]`, `[[Rota|name]]`, `![[Rota]]`, `[text](address)`, `[ ]`, `[!note]`, `[^1]`, `$x + y$` and one price such as `$5`.
+- These are not certain: code that starts with four spaces or a tab, the rest of a line after `~~~`, HTML, a character after `\`, an address in `<>`, the title of a link, a link over two lines, a second `$` that is not a part of such math, a URL, a domain or an email address that touches `%%`, and a lone `[`, `]` or backtick.
+- In a table, a comment with a `|` in it is not certain. A comment over more than one line cannot start or end in a table.
+- Some blocks can go on for many paragraphs: an HTML comment, a block of math that does not close, a tag such as `<pre>` or `<code>`, and code after a line with three backticks or `~~~` that the program cannot read in only one way. No comment is certain in them, and after such a tag or line none in the rest of the note.
+- After an HTML comment, or a tag that does not close on its line, these are not certain in the rest of the note: a comment over more than one line, a comment with inline code in it, `%%` in code, and a comment in a paragraph with a `>`.
+- A block of math has `$$` at the start of its first line and at the end of its last line, and no blank line.
+
+These rules follow the public help pages of Obsidian. Where these are silent, the program skips the note.
 
 ## Git sources
 

@@ -360,7 +360,7 @@ func (p program) indexCorpus(t *testing.T) {
 	config := fmt.Sprintf(`index: index.db
 sources:
   - {name: handbook, path: %q, git: true}
-  - {name: vault, path: %q}
+  - {name: vault, path: %q, syntax: obsidian}
   - {name: pages, path: %q}
   - {name: ledger, path: %[3]q, policy: {status: {required: true}}}
 policy:

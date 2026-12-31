@@ -2,6 +2,7 @@ package index
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"iter"
 	"path"
@@ -23,6 +24,9 @@ type prepared struct {
 	problem  string
 	document *doc.Document
 	err      error // of the parser
+	// unclear means that the text can still hold a comment. Then only the metadata
+	// of the document counts, and the text is not here.
+	unclear  error
 	blank    string
 	sections []preparedSection
 }
@@ -120,10 +124,28 @@ func prepare(s Source, file source.File) prepared {
 		p.problem = "unknown type of file"
 		return p
 	}
+	if s.Obsidian {
+		// Nothing below may see a comment.
+		clean, err := s.Fields.WithoutComments(file.Text)
+		if errors.Is(err, doc.ErrComment) {
+			p.document, p.err = s.Fields.ParseText(file.Text)
+			p.unclear, p.file.Text = err, nil
+			return p
+		}
+		if err != nil {
+			p.err = err
+			return p
+		}
+		file.Text, p.file.Text = clean, clean
+	}
 	d, err := parse(file.Text)
 	if err != nil {
 		p.err = err
 		return p
+	}
+	if s.Obsidian && d.Title == "" {
+		// The name of a note is the name of its file.
+		d.Title = strings.TrimSuffix(path.Base(file.Path), path.Ext(file.Path))
 	}
 	p.document = d
 	add := func(section doc.Section, heading, text string) {
