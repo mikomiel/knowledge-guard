@@ -1,0 +1,4 @@
+index: index.db
+sources:
+  - name: handbook
+    path: ./handbook

@@ -67,6 +67,14 @@ jobs:
         run: |
           CGO_ENABLED=0 go build -o "$RUNNER_TEMP/knowledge-guard" ./cmd/knowledge-guard
           "$RUNNER_TEMP/knowledge-guard" --version
+      - name: Run the quickstart of the README
+        env:
+          GOTOOLCHAIN: local
+          GOFLAGS: -mod=readonly
+        run: |
+          sed -n '/^<!-- CI runs this block/,/^```$/{/^<!--/d;/^```/d;p;}' README.md > "$RUNNER_TEMP/quickstart.sh"
+          sh -eux "$RUNNER_TEMP/quickstart.sh" > "$RUNNER_TEMP/quickstart.txt"
+          tail -n 1 "$RUNNER_TEMP/quickstart.txt" | grep 'The office keeps them for 14 days'
       - name: Fuzz the parser and the split into parts for a short time
         run: |
           go test -run '^$' -fuzz '^FuzzParseMarkdown$' -fuzztime 10s ./internal/doc
