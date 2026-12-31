@@ -58,6 +58,6 @@ After a change of the document and a new `index`, an old offset can point to ano
 | `section not found` | The document has no section with this locator, or not the heading or block of the wikilink |
 | `invalid request` | For example an unknown mode, or an offset after the end |
 
-On the command line, the message is on stderr, stdout is empty and the exit code is 1. The MCP tool gives a fixed text for each error.
+On the command line, the message is on stderr, stdout is empty and the exit code is 1. When the command line alone shows the error, such as an unknown mode, the [exit code](configuration.md#exit-codes) is 2 and the usage follows the message. The MCP tool gives a fixed text for each error.
 
 Errors of the command line are for the operator and can name paths of the configuration. Answers of the MCP server never name them.

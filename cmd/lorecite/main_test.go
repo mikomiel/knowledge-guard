@@ -64,6 +64,12 @@ func TestRun(t *testing.T) {
 		{name: "get with a flag after the document", args: []string{"get", "--json", "a", "--mode", "full"}, code: 2, stderr: usage + "\n"},
 		{name: "flag with a control character", args: []string{"get", "--a\x1b[2J", "b"}, code: 2, stderr: "flag provided but not defined: -a\ufffd[2J\n" + usage + "\n"},
 		{name: "search with a flag of get", args: []string{"search", "--json", "--mode", "full", "a"}, code: 2, stderr: "flag provided but not defined: -mode\n" + usage + "\n"},
+		{name: "unknown mode", args: []string{"get", "--mode", "all", "a"}, code: 2, stderr: "invalid request: the mode is not outline, summary, section or full\n" + usage + "\n"},
+		{name: "offset below 0", args: []string{"get", "--offset", "-1", "a"}, code: 2, stderr: "invalid request: the offset is below 0\n" + usage + "\n"},
+		{name: "offset of a summary", args: []string{"get", "--mode", "summary", "--offset", "1", "a"}, code: 2, stderr: "invalid request: a summary has no offset\n" + usage + "\n"},
+		{name: "section of the full text", args: []string{"get", "--mode", "full", "--section", "b", "a"}, code: 2, stderr: "invalid request: only the mode section has a section\n" + usage + "\n"},
+		{name: "offset that is no number", args: []string{"get", "--offset", "b", "a"}, code: 2, stderr: "invalid value \"b\" for flag -offset: parse error\n" + usage + "\n"},
+		{name: "mode section without a section", args: []string{"get", "--mode", "section", "a"}, code: 2, stderr: "invalid request: the mode section needs a section\n" + usage + "\n"},
 		{name: "query like a flag", args: []string{"search", "--json", "-a"}, code: 2, stderr: "flag provided but not defined: -a\n" + usage + "\n"},
 	}
 
@@ -193,8 +199,11 @@ func TestGet(t *testing.T) {
 		{args: []string{"get", "--json", "--mode", "section", "--section", "two", "--offset", "8", "notes/a.md"},
 			stdout: `{"doc_id":"notes/a.md","citation":"notes:a.md#two","title":"One","mode":"section","index_incomplete":false,"security_flags":[],"text":"<text>\n","truncated":false}` + "\n"},
 		{args: []string{"get", "--json", "a.md"}, code: 1, stderr: "lorecite: document not found\n"},
-		{args: []string{"get", "--json", "--mode", "all", "notes/a.md"}, code: 1,
-			stderr: "lorecite: invalid request: the mode is not outline, summary, section or full\n"},
+		// The DOCUMENT can name the section, so --section is not needed then.
+		{args: []string{"get", "--json", "--mode", "section", "notes:a.md#two"},
+			stdout: `{"doc_id":"notes/a.md","citation":"notes:a.md#two",`},
+		{args: []string{"get", "--json", "--mode", "section", "[[a#Two]]"},
+			stdout: `{"doc_id":"notes/a.md","citation":"notes:a.md#two",`},
 		{args: []string{"get", "notes/gone.md"}, code: 1, stderr: "lorecite: document not found\n"},
 	} {
 		var stdout, stderr strings.Builder

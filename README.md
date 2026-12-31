@@ -78,7 +78,7 @@ sources:
 |---|---|
 | `index` | Builds the index. |
 | `search "lost property"` | Prints the sections that fit. |
-| `get handbook:index.md` | Prints a document, or [a part of it](docs/reading.md). |
+| `get handbook:index.md` | Prints the outline of a document, or its text when it has no headings. It can also print [a part of it](docs/reading.md). |
 | `collections` | Prints the sources with their number of documents. |
 | `status` | Prints when the index was built and whether it is complete. |
 | `doctor` | Checks the configuration, the sources and the index, see [doctor](docs/doctor.md). |
