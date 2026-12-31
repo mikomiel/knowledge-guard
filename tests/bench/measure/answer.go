@@ -62,6 +62,9 @@ func parseAnswer(query string, content any) (answer, error) {
 	if *raw.Query != query {
 		return answer{}, fmt.Errorf("%w: it answers the query %q", errInvalid, *raw.Query)
 	}
+	if len(raw.Results) > 5 {
+		return answer{}, fmt.Errorf("%w: it has %d results", errInvalid, len(raw.Results))
+	}
 	a := answer{incomplete: *raw.IndexIncomplete, canonical: string(data)}
 	for i, fields := range raw.Results {
 		r, err := parseResult(fields)

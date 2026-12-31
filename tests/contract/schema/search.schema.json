@@ -17,6 +17,7 @@
     "results": {
       "description": "The hits, best first. Empty when nothing matches, never null.",
       "type": "array",
+      "maxItems": 5,
       "items": { "$ref": "#/$defs/result" }
     }
   },

@@ -327,8 +327,9 @@ func TestManyOwners(t *testing.T) {
 	} {
 		answer := mustSearch(t, s, query)
 		answer.Results = slices.DeleteFunc(answer.Results, func(r search.Result) bool { return !r.ExactIDMatch })
-		if got := documents(answer); len(got) != want {
-			t.Errorf("Search(%q): owners %q, want %d", query, got, want)
+		got := documents(answer)
+		if len(got) != want || want > 3 && len(answer.Results) != want {
+			t.Errorf("Search(%q): %d sections of the owners %q, want %d owners", query, len(answer.Results), got, want)
 		}
 	}
 }

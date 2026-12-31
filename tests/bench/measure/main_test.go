@@ -436,6 +436,7 @@ func TestParseAnswer(t *testing.T) {
 		"no query":         object(func(a, _ map[string]any) { delete(a, "query") }),
 		"other query":      object(func(a, _ map[string]any) { a["query"] = "other" }),
 		"null results":     object(func(a, _ map[string]any) { a["results"] = nil }),
+		"six results":      object(func(a, r map[string]any) { a["results"] = slices.Repeat([]any{r}, 6) }),
 		"unknown field":    object(func(a, _ map[string]any) { a["more"] = 1 }),
 		"removed field":    object(func(_, r map[string]any) { r["score"] = 1.5 }),
 		"empty text":       object(func(_, r map[string]any) { r["display_text"] = "" }),

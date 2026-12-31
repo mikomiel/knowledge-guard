@@ -810,11 +810,15 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 		return tc.check(answer{document: document})
 	}
 
+	results := func(count int) func(top, result map[string]any) {
+		return func(top, result map[string]any) { top["results"] = slices.Repeat([]any{result}, count) }
+	}
 	valid := []struct {
 		name   string
 		change func(top, result map[string]any)
 	}{
 		{"recorded", func(_, _ map[string]any) {}},
+		{"five results", results(5)},
 		{"longest text", func(_, r map[string]any) { r["display_text"] = strings.Repeat("ż", 400) }},
 		{"all flags", func(_, r map[string]any) { r["security_flags"] = []any{"scan_flagged", "html_sanitized"} }},
 		{"medium confidence", func(_, r map[string]any) { r["confidence"] = "medium" }},
@@ -849,6 +853,7 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 		}
 	}
 
+	refused(t, "six results", func() error { return validate(t, results(6)) })
 	const commit = "0123456789abcdef0123456789abcdef01234567"
 	broken := []struct {
 		field string // a field of the first result, or of the answer after "/"
