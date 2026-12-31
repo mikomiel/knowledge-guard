@@ -59,7 +59,10 @@ func (f Fields) WithoutComments(raw []byte) ([]byte, error) {
 func findComments(body []byte) (comments []Span, at int, problem string) {
 	inline, fenced, indented, html := opaque(body)
 	text := withoutCode(body, inline, fenced)
-	tag := openTag(body)
+	tag, literal := openTag(body), len(body)
+	if element := rawElement.FindIndex(body); element != nil {
+		literal = element[0] // After it, the text can be code over many paragraphs.
+	}
 	last := paragraph{body: body, text: text, tag: tag}
 	fence := last.uncertainFence(fenced)
 	closed := 0 // Nothing is open here. Math and HTML can go over blank lines.
@@ -114,7 +117,7 @@ func findComments(body []byte) (comments []Span, at int, problem string) {
 		if found >= 0 && !lines {
 			// A | can end a cell of a table before the comment ends, and that of a link too.
 			// Code in the comment can hold the end of math that is open before it.
-			if !last.clearAt(at) || last.table && bytes.IndexByte(first, '|') >= 0 ||
+			if !last.clearAt(at) || literal < at || last.table && bytes.IndexByte(first, '|') >= 0 ||
 				bytes.ContainsAny(first, "\x00\x01") && !block(at) {
 				return nil, at, notCertain
 			}
@@ -173,7 +176,7 @@ var (
 	tagStart  = regexp.MustCompile(`<[A-Za-z/!?]`)
 	simpleTag = regexp.MustCompile(`<[A-Za-z/](?:[^<>"'%$\n` + "`" + `]|"[^<>"%$\n` + "`" + `]*"|'[^<>'%$\n` + "`" + `]*')*>`)
 	// The text in these elements is not Markdown.
-	rawElement = regexp.MustCompile(`^(?i:<(?:pre|code|script|style|textarea|math)\b)`)
+	rawElement = regexp.MustCompile(`(?i:<(?:pre|code|script|style|textarea|math)\b)`)
 )
 
 // simple returns the text with a dot for each simple link and a sign for simple
