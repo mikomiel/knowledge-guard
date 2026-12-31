@@ -268,6 +268,13 @@ func TestDoctorNamesABlockedSource(t *testing.T) {
 	d.doctor("failed after blocked", 1, `failure build : the last build failed at .*\. Searches use the index from before it \| `, blocked)
 	d.must(os.Remove(filepath.Join(d.dir, "index.db.build.json")))
 	d.doctor("blocked without a record", 1, "not_verified build : there is no record", blocked, "not_verified documents ", "not_verified skipped ")
+
+	database, err := os.ReadFile(filepath.Join(d.dir, "index.db"))
+	d.must(err)
+	d.write(map[string]string{"index.db": strings.ReplaceAll(string(database), "notes", "n\x1btes")})
+	if text := d.call(1, "doctor"); !strings.Contains(text, "build n tes: ") || strings.Contains(text, "\x1b") {
+		t.Errorf("a control character in the name of a source: %q", text)
+	}
 }
 
 func TestDoctorNeedsGitOnlyForAGitSource(t *testing.T) {

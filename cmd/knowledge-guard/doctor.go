@@ -75,7 +75,7 @@ func doctor(ctx context.Context, file string, asJSON bool, stdout io.Writer) err
 		fmt.Fprintf(&text, "%s\n", data)
 	} else {
 		for _, c := range d.Checks {
-			name := strings.TrimSpace(c.Check + " " + c.Source)
+			name := oneLine(strings.TrimSpace(c.Check + " " + c.Source)) // The source can come from the index file.
 			fmt.Fprintf(&text, "%-12s  %s: %s\n", c.Status, name, oneLine(c.Message))
 			for _, s := range c.Documents {
 				fmt.Fprintf(&text, "              %s", skippedLine(s))
