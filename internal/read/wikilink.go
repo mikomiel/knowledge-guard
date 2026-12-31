@@ -129,24 +129,30 @@ func (l link) section(sections []part) int {
 		}
 		return doc.Locator(heading)
 	}
-	type wanted struct{ heading, locator string }
-	headings := make([]wanted, len(l.headings)) // One time, because a link can be long.
+	locators := make([]string, len(l.headings)) // One time, because a link can be long.
 	for i, heading := range l.headings {
-		headings[i] = wanted{heading, locator(heading)}
+		locators[i] = locator(heading)
 	}
-	find := func(equal func(string, wanted) bool) int {
-		return slices.IndexFunc(sections, func(s part) bool {
-			first := len(s.hierarchy) - len(headings)
-			return first >= 0 && slices.EqualFunc(s.hierarchy[first:], headings, equal)
-		})
+	best, most := -1, -1
+	for i, s := range sections {
+		first := len(s.hierarchy) - len(l.headings)
+		if first < 0 {
+			continue
+		}
+		equal := 0 // One bit for each equal heading. The last heading counts most.
+		for level, heading := range s.hierarchy[first:] {
+			if strings.EqualFold(heading, l.headings[level]) {
+				equal |= 1 << level
+			} else if locators[level] == "" || locator(heading) != locators[level] {
+				equal = -1
+				break
+			}
+		}
+		if equal > most {
+			best, most = i, equal
+		}
 	}
-	same := func(heading string, w wanted) bool { return strings.EqualFold(heading, w.heading) }
-	if at := find(same); at >= 0 {
-		return at
-	}
-	return find(func(heading string, w wanted) bool {
-		return same(heading, w) || w.locator != "" && locator(heading) == w.locator
-	})
+	return best
 }
 
 func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
