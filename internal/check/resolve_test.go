@@ -217,6 +217,21 @@ func TestResolvePaths(t *testing.T) {
 	})
 }
 
+func TestResolvePlaceholders(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"a.md": "a\n", "{{date}}.md": "b\n"})
+	c := readCorpus(t, config.Source{Name: "vault", Path: dir, Obsidian: true})
+	checkRows(t, c, document(t, c, "vault", "a.md"), []row{
+		{doc.Wikilink, "[[{{title}}]]", "external"},
+		{doc.Wikilink, "[[{{title}}#x|y]]", "external"},
+		{doc.Embed, "[[daily/${day}]]", "external"},
+		{doc.Wikilink, "[[https://example.com]]", "external"},
+		{doc.Wikilink, "[[{{date}}]]", "vault:{{date}}.md"},
+		{doc.Wikilink, "[[ADR: gone]]", "missing ADR: gone"},
+	})
+}
+
 func TestResolveAnchors(t *testing.T) {
 	t.Parallel()
 	c := corpus(t)

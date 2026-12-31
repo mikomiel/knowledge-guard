@@ -45,6 +45,9 @@ func findProblems(ctx context.Context, file string, stderr io.Writer) (checker.R
 	if err != nil {
 		return checker.Report{}, err
 	}
+	if err := noteCut(corpus, rules, stderr); err != nil {
+		return checker.Report{}, err
+	}
 	report, err := checker.Run(corpus, c, rules)
 	if err != nil {
 		return checker.Report{}, err

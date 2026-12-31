@@ -15,6 +15,7 @@ sources:
 policy:
   status: {allow: [active]}
 `
+	cutNote        = "lorecite: book:a.md: a block, such as a table, has more than 64 KiB of text, and the rest of it was not read\n"
 	incompleteNote = "lorecite: not all documents could be read as a whole, so this graph is incomplete. The command index names those that it skips\n"
 )
 
@@ -97,7 +98,7 @@ func TestGraphCutText(t *testing.T) {
 		"book/b.md":     "b\n",
 	})
 	stdout, stderr := graphOf(t, dir)
-	if got := strings.Count(stdout, `"incomplete":true`); got != 3 || stderr != incompleteNote {
+	if got := strings.Count(stdout, `"incomplete":true`); got != 3 || stderr != cutNote+incompleteNote {
 		t.Errorf("%d times incomplete, want 3, stderr %q, stdout %.500s", got, stderr, stdout)
 	}
 }
