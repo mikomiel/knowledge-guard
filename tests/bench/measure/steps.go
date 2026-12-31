@@ -141,6 +141,15 @@ func (m *measurement) buildIndex(ctx context.Context, file string) error {
 	return nil
 }
 
+func (m *measurement) checkDocuments(ctx context.Context) error {
+	run, err := m.program.check(ctx, m.config)
+	if err != nil {
+		return err
+	}
+	m.report.Check = &run
+	return nil
+}
+
 // indexFiles returns the index file and the files that SQLite keeps beside it.
 func indexFiles(file string) ([]string, error) {
 	var names []string
