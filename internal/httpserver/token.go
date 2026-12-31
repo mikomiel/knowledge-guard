@@ -12,7 +12,7 @@ import (
 
 const (
 	// TokenVariable is the environment variable that can hold the token.
-	TokenVariable = "KNOWLEDGE_GUARD_TOKEN"
+	TokenVariable = "LORECITE_TOKEN"
 
 	minToken     = 32
 	maxTokenFile = 4 << 10

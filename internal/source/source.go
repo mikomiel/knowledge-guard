@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"unicode/utf8"
 
-	"github.com/mikomiel/knowledge-guard/internal/config"
+	"github.com/mikomiel/lorecite/internal/config"
 )
 
 const (

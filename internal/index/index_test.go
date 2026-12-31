@@ -19,9 +19,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
-	"github.com/mikomiel/knowledge-guard/internal/source"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/policy"
+	"github.com/mikomiel/lorecite/internal/source"
 )
 
 const (

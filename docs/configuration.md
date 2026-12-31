@@ -1,6 +1,6 @@
 # Configuration
 
-The program reads `knowledge-guard.yaml` in the current directory, or the file after `--config`:
+The program reads `lorecite.yaml` in the current directory, or the file after `--config`:
 
 ```yaml
 index: index.db
@@ -54,7 +54,7 @@ A relative path starts at the directory of the configuration file. A link in the
 
 After a change of `sources`, with all its keys, of `policy` or the profile of a source, run `index` again: a search or a read refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start. A change of `drift` needs no new index.
 
-The configuration file has no settings for [MCP over HTTP](http.md). Its address, token and origins come from flags and from the environment variable `KNOWLEDGE_GUARD_TOKEN`.
+The configuration file has no settings for [MCP over HTTP](http.md). Its address, token and origins come from flags and from the environment variable `LORECITE_TOKEN`.
 
 ## A policy for one source
 
@@ -187,10 +187,10 @@ The new index replaces the old one also when a source is blocked. All other sour
 Each answer then has `index_incomplete: true`, and says no more about the change. `index` prints its usual report, then this message on the standard error output, and ends with exit code 1:
 
 ```text
-knowledge-guard: the number of documents changed too much. The new index is in use, but it is incomplete:
+lorecite: the number of documents changed too much. The new index is in use, but it is incomplete:
 source notes: 60 documents before, 112 now, 60 in the index
 Check each source. Accept its change only when it is right:
-knowledge-guard --config 'knowledge-guard.yaml' index --accept-change notes
+lorecite --config 'lorecite.yaml' index --accept-change notes
 ```
 
 - `--accept-change` accepts every change of the named source in this one build. Repeat the flag for more sources. An unknown name is an error.

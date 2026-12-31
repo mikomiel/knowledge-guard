@@ -23,15 +23,15 @@ def test_the_release_check_reads_the_name_of_every_wheel():
     # The pattern of merge-guard's release-finalize: project, version and three tags.
     pattern = re.compile(r"([^-]+)-([^-]+)(?:-[^-]+)?(?:-[^-]+){3}\.whl")
     for platform in build_wheels.PLATFORMS.values():
-        match = pattern.fullmatch(f"knowledge_guard-1.2.3-py3-none-{platform}.whl")
-        assert match and match[1] == "knowledge_guard" and match[2] == "1.2.3"
+        match = pattern.fullmatch(f"lorecite-1.2.3-py3-none-{platform}.whl")
+        assert match and match[1] == "lorecite" and match[2] == "1.2.3"
 
 
 def test_a_wheel_holds_the_program_its_licenses_and_true_hashes(tmp_path: Path):
     with zipfile.ZipFile(made(tmp_path)) as archive:
-        program = archive.getinfo("knowledge_guard-1.2.3.data/scripts/knowledge-guard")
+        program = archive.getinfo("lorecite-1.2.3.data/scripts/lorecite")
         assert program.external_attr >> 16 == 0o100755
-        info = "knowledge_guard-1.2.3.dist-info"
+        info = "lorecite-1.2.3.dist-info"
         assert archive.read(f"{info}/licenses/third_party/go/LICENSE") == b"more text"
         assert "Tag: py3-none-musllinux_1_2_x86_64" in archive.read(f"{info}/WHEEL").decode()
         record = archive.read(f"{info}/RECORD").decode().splitlines()
@@ -46,7 +46,7 @@ def test_a_wheel_holds_the_program_its_licenses_and_true_hashes(tmp_path: Path):
 
 def test_each_license_entry_names_a_file_in_the_licenses_folder(tmp_path: Path):
     # PEP 639: the entry is relative to the project root, so it has no "licenses/" prefix.
-    info = "knowledge_guard-1.2.3.dist-info"
+    info = "lorecite-1.2.3.dist-info"
     with zipfile.ZipFile(made(tmp_path)) as archive:
         metadata = archive.read(f"{info}/METADATA").decode()
         stored = [name for name in archive.namelist() if name.startswith(f"{info}/licenses/")]
@@ -56,13 +56,13 @@ def test_each_license_entry_names_a_file_in_the_licenses_folder(tmp_path: Path):
 
 
 def test_windows_gets_its_tag_and_a_program_that_it_can_start(tmp_path: Path):
-    script = "knowledge_guard-1.2.3.data/scripts/knowledge-guard"
+    script = "lorecite-1.2.3.data/scripts/lorecite"
     # An installer asks for the tag of sysconfig.get_platform(): win-amd64 or win-arm64.
     windows = {"amd64": "win_amd64", "arm64": "win_arm64"}
     for (system, arch), platform in build_wheels.PLATFORMS.items():
         with zipfile.ZipFile(made(tmp_path, platform=platform)) as archive:
             names = archive.namelist()
-            tags = archive.read("knowledge_guard-1.2.3.dist-info/WHEEL").decode()
+            tags = archive.read("lorecite-1.2.3.dist-info/WHEEL").decode()
         if system == "windows":
             assert names[0] == f"{script}.exe"
             assert re.findall("^Tag: (.+)$", tags, re.M) == [f"py3-none-{windows.pop(arch)}"]
@@ -80,9 +80,9 @@ def test_one_input_gives_one_file(tmp_path: Path):
 
 def test_links_in_the_description_lead_to_the_release(tmp_path: Path):
     with zipfile.ZipFile(made(tmp_path)) as archive:
-        metadata = archive.read("knowledge_guard-1.2.3.dist-info/METADATA").decode()
+        metadata = archive.read("lorecite-1.2.3.dist-info/METADATA").decode()
     assert f"{build_wheels.SOURCE}/blob/v1.2.3/docs/configuration.md#accounts)" in metadata
-    assert metadata.startswith("Metadata-Version: 2.4\nName: knowledge-guard\nVersion: 1.2.3\n")
+    assert metadata.startswith("Metadata-Version: 2.4\nName: lorecite\nVersion: 1.2.3\n")
     assert "[here](#here)" in metadata
     assert "[there](https://example.com/a)" in metadata
 

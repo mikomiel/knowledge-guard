@@ -20,10 +20,10 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "knowledge-guard"
-FILE_STEM = "knowledge_guard"
-MODULE = "github.com/mikomiel/knowledge-guard"
-SOURCE = "https://github.com/mikomiel/knowledge-guard"
+NAME = "lorecite"
+FILE_STEM = "lorecite"
+MODULE = "github.com/mikomiel/lorecite"
+SOURCE = "https://github.com/mikomiel/lorecite"
 SUMMARY = "Context-efficient search and reading of Markdown knowledge for AI agents"
 # The licenses of the program, of the Go standard library and of the modules in the program.
 # BSD-2-Clause comes from the part of musl in modernc.org/libc. SQLite is in the public domain.

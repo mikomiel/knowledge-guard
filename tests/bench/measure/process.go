@@ -117,7 +117,7 @@ func (p program) start(ctx context.Context, config string) (*server, error) {
 
 	ctx, cancelStart := context.WithTimeout(ctx, p.timeouts.start)
 	defer cancelStart()
-	client := mcp.NewClient(&mcp.Implementation{Name: "knowledge-guard-measure", Version: "1"},
+	client := mcp.NewClient(&mcp.Implementation{Name: "lorecite-measure", Version: "1"},
 		&mcp.ClientOptions{Capabilities: &mcp.ClientCapabilities{}})
 	s.session, err = client.Connect(ctx, &mcp.IOTransport{Reader: stdout, Writer: stdin}, nil)
 	if err == nil {

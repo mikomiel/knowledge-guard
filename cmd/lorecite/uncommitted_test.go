@@ -34,8 +34,8 @@ func TestIndexNamesUncommittedChanges(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{
-		"knowledge-guard.yaml": "index: index.db\nsources: [{name: book, path: book, git: true}, {name: notes, path: notes}]\n",
-		"book/a.md":            "a\n", "book/gone.md": "gone\n", "book/.gitignore": "ignored.md\n",
+		"lorecite.yaml": "index: index.db\nsources: [{name: book, path: book, git: true}, {name: notes, path: notes}]\n",
+		"book/a.md":     "a\n", "book/gone.md": "gone\n", "book/.gitignore": "ignored.md\n",
 		"notes/b.md": "b\n",
 	})
 	book := filepath.Join(dir, "book")
@@ -45,7 +45,7 @@ func TestIndexNamesUncommittedChanges(t *testing.T) {
 	want := "source book: 2 from commit " + gitRun(t, book, "rev-parse", "HEAD") + "\nsource notes: 1\ndocuments: 3\n"
 	index := func() (code int, stdout, stderr string) {
 		var out, errs strings.Builder
-		code = run(t.Context(), []string{"--config", filepath.Join(dir, "knowledge-guard.yaml"), "index"}, &out, &errs)
+		code = run(t.Context(), []string{"--config", filepath.Join(dir, "lorecite.yaml"), "index"}, &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	check := func(state, note string) {
@@ -102,8 +102,8 @@ func TestStatusHasATimeBeforeTheCommitIsRead(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{
-		"knowledge-guard.yaml": "index: index.db\nsources: [{name: book, path: book, git: true}]\n",
-		"book/a.md":            "a\n",
+		"lorecite.yaml": "index: index.db\nsources: [{name: book, path: book, git: true}]\n",
+		"book/a.md":     "a\n",
 	})
 	book := filepath.Join(dir, "book")
 	gitRun(t, book, "init", "-q")
@@ -115,7 +115,7 @@ func TestStatusHasATimeBeforeTheCommitIsRead(t *testing.T) {
 	var stdout, stderr strings.Builder
 	for _, args := range [][]string{{"index"}, {"status", "--json"}} {
 		stdout.Reset()
-		if code := run(t.Context(), append([]string{"--config", filepath.Join(dir, "knowledge-guard.yaml")}, args...), &stdout, &stderr); code != 0 {
+		if code := run(t.Context(), append([]string{"--config", filepath.Join(dir, "lorecite.yaml")}, args...), &stdout, &stderr); code != 0 {
 			t.Fatalf("%q: exit code %d, stderr %q", args, code, &stderr)
 		}
 	}

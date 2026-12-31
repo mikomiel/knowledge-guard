@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mikomiel/knowledge-guard/internal/words"
+	"github.com/mikomiel/lorecite/internal/words"
 )
 
 // The function words of English and Polish, folded as words.Terms folds them.

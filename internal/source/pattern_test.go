@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/mikomiel/knowledge-guard/internal/config"
+	"github.com/mikomiel/lorecite/internal/config"
 )
 
 // The patterns are on the path relative to the source, also below the top of a

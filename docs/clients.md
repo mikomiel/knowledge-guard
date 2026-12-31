@@ -4,13 +4,13 @@ An MCP client can start the server itself and talk to it on standard input and o
 
 Build the index first, because the server does not build it. Use absolute paths: a client starts the server in a directory that you do not choose. In each entry below, replace
 
-- `/path/to/knowledge-guard` with the program. `command -v knowledge-guard` prints its path when it is installed.
-- `/path/to/knowledge-guard.yaml` with your configuration.
+- `/path/to/lorecite` with the program. `command -v lorecite` prints its path when it is installed.
+- `/path/to/lorecite.yaml` with your configuration.
 
-For HTTP, each client takes the token from the environment variable `KNOWLEDGE_GUARD_TOKEN`, so the token is in no file of settings. Set the variable before you start the client:
+For HTTP, each client takes the token from the environment variable `LORECITE_TOKEN`, so the token is in no file of settings. Set the variable before you start the client:
 
 ```sh
-export KNOWLEDGE_GUARD_TOKEN="$(cat ~/.knowledge-guard-token)"
+export LORECITE_TOKEN="$(cat ~/.lorecite-token)"
 ```
 
 ## Claude Code and Visual Studio Code
@@ -20,10 +20,10 @@ Both read `.mcp.json` in the root of a project, see the documentation of [Claude
 ```json
 {
   "mcpServers": {
-    "knowledge-guard": {
+    "lorecite": {
       "type": "stdio",
-      "command": "/path/to/knowledge-guard",
-      "args": ["--config", "/path/to/knowledge-guard.yaml", "mcp"]
+      "command": "/path/to/lorecite",
+      "args": ["--config", "/path/to/lorecite.yaml", "mcp"]
     }
   }
 }
@@ -34,10 +34,10 @@ Over HTTP:
 ```json
 {
   "mcpServers": {
-    "knowledge-guard": {
+    "lorecite": {
       "type": "http",
       "url": "http://127.0.0.1:8080/mcp",
-      "headers": {"Authorization": "Bearer ${KNOWLEDGE_GUARD_TOKEN}"}
+      "headers": {"Authorization": "Bearer ${LORECITE_TOKEN}"}
     }
   }
 }
@@ -50,9 +50,9 @@ Over HTTP:
 ```json
 {
   "mcpServers": {
-    "knowledge-guard": {
+    "lorecite": {
       "url": "http://127.0.0.1:8080/mcp",
-      "headers": {"Authorization": "Bearer ${env:KNOWLEDGE_GUARD_TOKEN}"}
+      "headers": {"Authorization": "Bearer ${env:LORECITE_TOKEN}"}
     }
   }
 }
@@ -63,17 +63,17 @@ Over HTTP:
 [Codex](https://learn.chatgpt.com/docs/extend/mcp) reads the file `config.toml` in `~/.codex`:
 
 ```toml
-[mcp_servers.knowledge-guard]
-command = "/path/to/knowledge-guard"
-args = ["--config", "/path/to/knowledge-guard.yaml", "mcp"]
+[mcp_servers.lorecite]
+command = "/path/to/lorecite"
+args = ["--config", "/path/to/lorecite.yaml", "mcp"]
 ```
 
 Over HTTP:
 
 ```toml
-[mcp_servers.knowledge-guard]
+[mcp_servers.lorecite]
 url = "http://127.0.0.1:8080/mcp"
-bearer_token_env_var = "KNOWLEDGE_GUARD_TOKEN"
+bearer_token_env_var = "LORECITE_TOKEN"
 ```
 
 ## OpenCode
@@ -85,9 +85,9 @@ bearer_token_env_var = "KNOWLEDGE_GUARD_TOKEN"
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "servers": {
-      "knowledge-guard": {
+      "lorecite": {
         "type": "local",
-        "command": ["/path/to/knowledge-guard", "--config", "/path/to/knowledge-guard.yaml", "mcp"]
+        "command": ["/path/to/lorecite", "--config", "/path/to/lorecite.yaml", "mcp"]
       }
     }
   }
@@ -101,11 +101,11 @@ Over HTTP:
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "servers": {
-      "knowledge-guard": {
+      "lorecite": {
         "type": "remote",
         "url": "http://127.0.0.1:8080/mcp",
         "oauth": false,
-        "headers": {"Authorization": "Bearer {env:KNOWLEDGE_GUARD_TOKEN}"}
+        "headers": {"Authorization": "Bearer {env:LORECITE_TOKEN}"}
       }
     }
   }
@@ -117,7 +117,7 @@ Over HTTP:
 The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) needs Node.js. This command starts the server and lists its tools:
 
 ```sh
-npx @modelcontextprotocol/inspector --cli --method tools/list -- /path/to/knowledge-guard --config /path/to/knowledge-guard.yaml mcp
+npx @modelcontextprotocol/inspector --cli --method tools/list -- /path/to/lorecite --config /path/to/lorecite.yaml mcp
 ```
 
 Keep the `--`: without it, the Inspector takes `--config` as its own option.
@@ -125,7 +125,7 @@ Keep the `--`: without it, the Inspector takes `--config` as its own option.
 ## When it does not work
 
 - **The client shows an error, or no server.** Run the command of the entry in a shell. It must wait for input and print no error. Ctrl-C ends it.
-- **The tools answer that the index is not ready.** Run `knowledge-guard --config /path/to/knowledge-guard.yaml doctor`. It says what is wrong and what to do next.
+- **The tools answer that the index is not ready.** Run `lorecite --config /path/to/lorecite.yaml doctor`. It says what is wrong and what to do next.
 - **A document is missing.** The policy can hide it, see [visibility](visibility.md), or the document changed after the last `index`.
 - **Status 401 over HTTP.** The client did not send the right token. Start the client again after you set the variable.
 

@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/config"
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/source"
+	"github.com/mikomiel/lorecite/internal/config"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/source"
 )
 
 const (

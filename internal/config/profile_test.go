@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikomiel/knowledge-guard/internal/config"
-	"github.com/mikomiel/knowledge-guard/internal/doc"
+	"github.com/mikomiel/lorecite/internal/config"
+	"github.com/mikomiel/lorecite/internal/doc"
 )
 
 func TestLoadProfilesAndPatterns(t *testing.T) {

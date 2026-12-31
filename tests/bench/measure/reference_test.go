@@ -25,8 +25,8 @@ func TestReferenceQuality(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	binary := filepath.Join(t.TempDir(), "knowledge-guard")
-	if output, err := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-o", binary, "../../../cmd/knowledge-guard").CombinedOutput(); err != nil {
+	binary := filepath.Join(t.TempDir(), "lorecite")
+	if output, err := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-o", binary, "../../../cmd/lorecite").CombinedOutput(); err != nil {
 		t.Fatalf("build the program: %v\n%s", err, output)
 	}
 	contract, err := filepath.Abs(filepath.Join("..", "..", "contract"))

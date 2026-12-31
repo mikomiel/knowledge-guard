@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/policy"
-	"github.com/mikomiel/knowledge-guard/internal/words"
+	"github.com/mikomiel/lorecite/internal/policy"
+	"github.com/mikomiel/lorecite/internal/words"
 )
 
 // citation is the pattern of tests/contract/schema/search.schema.json.

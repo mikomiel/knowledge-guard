@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/mikomiel/knowledge-guard/internal/doc"
+	"github.com/mikomiel/lorecite/internal/doc"
 )
 
 func chunks(text string, limit int) []string {

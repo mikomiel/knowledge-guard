@@ -79,7 +79,7 @@ func TestPathContainment(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				same.Stderr = "knowledge-guard: " + notFound + "\n"
+				same.Stderr = "lorecite: " + notFound + "\n"
 				fromCLI, err := p.callCLI(ctx, same)
 				if err != nil {
 					t.Fatal(err)

@@ -14,11 +14,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
-	"github.com/mikomiel/knowledge-guard/internal/read"
-	"github.com/mikomiel/knowledge-guard/internal/search"
-	"github.com/mikomiel/knowledge-guard/internal/server"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/policy"
+	"github.com/mikomiel/lorecite/internal/read"
+	"github.com/mikomiel/lorecite/internal/search"
+	"github.com/mikomiel/lorecite/internal/server"
 )
 
 type (
@@ -249,7 +249,7 @@ func TestErrors(t *testing.T) {
 		find finder
 		want string
 	}{
-		{"index", broken(fmt.Errorf("%w: %s", index.ErrNotReady, detail)), "The index is not ready. Run knowledge-guard index with the same --config as this server."},
+		{"index", broken(fmt.Errorf("%w: %s", index.ErrNotReady, detail)), "The index is not ready. Run lorecite index with the same --config as this server."},
 		{"query", broken(fmt.Errorf("%w: %s: %q and %s", search.ErrQuery, detail, query, query)), "The query is not valid"},
 		{"other", broken(errors.New(detail)), "The search failed"},
 		{"panic", func(context.Context, string) (search.Answer, error) { panic(detail + query) }, "The search failed"},

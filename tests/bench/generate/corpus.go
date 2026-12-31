@@ -139,7 +139,7 @@ func (c *corpus) write(out string) (int, error) {
 	if err := os.WriteFile(filepath.Join(out, "queries.json"), queries, 0o644); err != nil {
 		return 0, err
 	}
-	return total, os.WriteFile(filepath.Join(out, "knowledge-guard.yaml"), []byte(configuration), 0o644)
+	return total, os.WriteFile(filepath.Join(out, "lorecite.yaml"), []byte(configuration), 0o644)
 }
 
 // text builds one document.

@@ -4,7 +4,7 @@ These documents belong to a ferry company that does not exist. The [quickstart](
 
 | Configuration | It shows |
 |---|---|
-| [knowledge-guard.yaml](knowledge-guard.yaml) | One directory of documents. `pricing-review.md` names an audience, so it stays hidden. |
+| [lorecite.yaml](lorecite.yaml) | One directory of documents. `pricing-review.md` names an audience, so it stays hidden. |
 | [obsidian.yaml](obsidian.yaml) | An Obsidian vault: comments and templates are not in the index. |
 | [team.yaml](team.yaml) | Documents from the last commit of a Git checkout, also those for the audience `board`. |
 

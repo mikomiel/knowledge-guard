@@ -41,7 +41,7 @@ policy:
   status: {allow: [active]}
 `
 	writeFiles(t, dir, map[string]string{
-		"knowledge-guard.yaml": settings,
+		"lorecite.yaml": settings,
 		// Without front matter, at the same path in both sources.
 		"notes/day/plan.md": "zebra in the notes\n",
 		"book/day/plan.md":  "zebra in the book\n",
@@ -57,7 +57,7 @@ policy:
 		"notes/list.txt":       "zebra hiddentext\n",
 		"notes/a/crew.txt":     "---\nvisibility: board\n---\nzebra hiddenaudience\n",
 	})
-	file := filepath.Join(dir, "knowledge-guard.yaml")
+	file := filepath.Join(dir, "lorecite.yaml")
 
 	var report, stderr strings.Builder
 	if code := run(t.Context(), []string{"--config", file, "index"}, &report, &stderr); code != 0 {
@@ -131,7 +131,7 @@ policy:
 		{`include: ["**/*.md", "**/*.txt"]`, `include: ["**"]`},
 		{`"templates/**", `, ""},
 	} {
-		writeFiles(t, dir, map[string]string{"knowledge-guard.yaml": strings.Replace(settings, change[0], change[1], 1)})
+		writeFiles(t, dir, map[string]string{"lorecite.yaml": strings.Replace(settings, change[0], change[1], 1)})
 		output.Reset()
 		stderr.Reset()
 		code := run(t.Context(), []string{"--config", file, "search", "--json", "zebra"}, &output, &stderr)

@@ -65,8 +65,8 @@ jobs:
           GOTOOLCHAIN: local
           GOFLAGS: -mod=readonly
         run: |
-          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/knowledge-guard" ./cmd/knowledge-guard
-          "$RUNNER_TEMP/knowledge-guard" --version
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/lorecite" ./cmd/lorecite
+          "$RUNNER_TEMP/lorecite" --version
       - name: Run the quickstart of the README
         env:
           GOTOOLCHAIN: local

@@ -13,12 +13,12 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/config"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/lorecite/internal/config"
+	"github.com/mikomiel/lorecite/internal/policy"
 )
 
 const (
-	recordFormat     = "knowledge-guard build record"
+	recordFormat     = "lorecite build record"
 	maxRecordSkipped = 100
 	// A reason can hold a long id from a document. With these limits, a record is
 	// always smaller than maxRecord, also when JSON escapes each byte.
