@@ -36,13 +36,12 @@ type diagnosis struct {
 }
 
 type check struct {
-	Check   string `json:"check"`
-	Source  string `json:"source,omitzero"`
-	Status  string `json:"status"`
-	Message string `json:"message"`
-	Next    string `json:"next,omitzero"` // empty only for pass
-	// Documents are the skipped ones.
-	Documents []index.Skipped `json:"documents,omitzero"`
+	Check   string          `json:"check"`
+	Source  string          `json:"source,omitzero"`
+	Status  string          `json:"status"`
+	Message string          `json:"message"`
+	Next    string          `json:"next,omitzero"` // empty only for pass
+	Skipped []index.Skipped `json:"skipped,omitzero"`
 }
 
 func (d *diagnosis) add(name, status, message, next string) *check {
@@ -78,7 +77,7 @@ func doctor(ctx context.Context, file string, asJSON bool, stdout io.Writer) err
 		for _, c := range d.Checks {
 			name := strings.TrimSpace(c.Check + " " + c.Source)
 			fmt.Fprintf(&text, "%-12s  %s: %s\n", c.Status, name, oneLine(c.Message))
-			for _, s := range c.Documents {
+			for _, s := range c.Skipped {
 				fmt.Fprintf(&text, "              %s", skippedLine(s))
 			}
 			if c.Next != "" {
@@ -256,7 +255,7 @@ func diagnose(ctx context.Context, file string) diagnosis {
 	if n := len(record.Skipped); n < record.SkippedCount {
 		message += fmt.Sprintf(". The record names only the first %d", n)
 	}
-	d.add("skipped", warning, message, "Correct these documents. "+rebuild()).Documents = record.Skipped
+	d.add("skipped", warning, message, "Correct these documents. "+rebuild()).Skipped = record.Skipped
 	return d
 }
 

@@ -43,7 +43,8 @@ commands:
                         this SOURCE changed too much
   search [--json] QUERY find sections
   get [--json] [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
-                        print a document or a part of it
+                        print the outline of a document or a part of it; a
+                        document without headings is printed in full
   collections [--json]  print the sources with their number of documents
   status [--json]       print the time and the state of the index
   doctor [--json]       check the configuration, the sources, the index and its last build
@@ -56,12 +57,19 @@ Without --json, the output is text for people, and it can change. Programs use -
 The default FILE is lorecite.yaml in the current directory.
 A MODE is outline, summary, section or full. A DOCUMENT is a doc_id or a citation
 from a search, or a link such as '[[NAME]]'. Write -- before a QUERY or a DOCUMENT
-that starts with -.`
+that starts with -.
+
+Exit codes: 0 success, 1 failure, 2 wrong command line, 3 doctor warning, 4 large change.
+Documentation: https://github.com/mikomiel/lorecite/tree/main/docs`
 
 var errUsage = errors.New(usage)
 
 // program is the name of this program in each command that it suggests.
 var program = "lorecite"
+
+// errIncomplete has its own exit code, because the new index is in use and a
+// script must not treat it as a failed build.
+var errIncomplete = errors.New("the number of documents changed too much. The new index is in use, but it is incomplete")
 
 func main() {
 	program = programName(os.Args[0], runtime.GOOS == "windows", inPath)
@@ -78,6 +86,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, err = fmt.Fprintln(stdout, usage)
 	}
 	code, reported := errors.AsType[exitCode](err)
+	status := 1
 	switch {
 	case err == nil:
 		return 0
@@ -86,11 +95,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case errors.Is(err, errUsage):
 		fmt.Fprintln(stderr, plain(err.Error()))
 		return 2
+	case errors.Is(err, errIncomplete):
+		status = 4 // A signal after the build changes nothing about the index.
 	case ctx.Err() != nil:
 		err = errors.New("interrupted")
 	}
 	fmt.Fprintln(stderr, "lorecite:", plain(err.Error()))
-	return 1
+	return status
 }
 
 func command(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -158,6 +169,15 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 			return read.New(c.Index, c.Fingerprint(), rules).Status(ctx)
 		})
 	case (name == "search" || name == "get") && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
+		err := request.Check()
+		// Only here, because Read reports a missing document before this. Without
+		// "#", a DOCUMENT names no section.
+		if err == nil && request.Mode == "section" && request.Section == "" && !strings.Contains(flags.Arg(0), "#") {
+			err = read.ErrNoSection
+		}
+		if err != nil {
+			return fmt.Errorf("%w\n%w", err, errUsage)
+		}
 		return printAnswer(*file, asJSON, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
 			if name == "search" {
 				return search.New(c.Index, c.Fingerprint(), rules).Search(ctx, flags.Arg(0))
@@ -210,7 +230,7 @@ func buildIndex(ctx context.Context, file string, accepted []string, stdout, std
 	}
 	for _, name := range accepted {
 		if !slices.ContainsFunc(c.Sources, func(s config.Source) bool { return s.Name == name }) {
-			return fmt.Errorf("--accept-change: no source has the name %q", name)
+			return fmt.Errorf("--accept-change: no source has the name %q\n%w", name, errUsage)
 		}
 	}
 	if err == nil { // Else it could be the missing directory of a source.
@@ -251,10 +271,8 @@ func buildIndex(ctx context.Context, file string, accepted []string, stdout, std
 	if err != nil {
 		return err
 	}
-	if err := printReport(report, time.Since(start), stdout, stderr); err != nil {
-		return err
-	}
-	return blocked(report.Blocked, file)
+	// A report that cannot be written must not hide a blocked change.
+	return errors.Join(printReport(report, time.Since(start), stdout, stderr), blocked(report.Blocked, file))
 }
 
 // buildSources also returns notes for the operator, for a build that succeeds.
@@ -302,8 +320,7 @@ func blocked(changes []index.Change, file string) error {
 		// One command for all would accept a wrong change together with a right one.
 		fmt.Fprintf(&accept, "\n%s --accept-change %s", indexCommand(file), c.Source)
 	}
-	return fmt.Errorf("the number of documents changed too much. The new index is in use, but it is incomplete:\n%s"+
-		"Check each source. Accept its change only when it is right:%s", &text, &accept)
+	return fmt.Errorf("%w:\n%sCheck each source. Accept its change only when it is right:%s", errIncomplete, &text, &accept)
 }
 
 func changeNumbers(c index.Change) string {
