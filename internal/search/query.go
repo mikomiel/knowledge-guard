@@ -30,6 +30,7 @@ func queryParts(query string) []part {
 			left -= len(p)
 		}
 	}
+	var phrases []part // They come last, so that they take no place of a word.
 	read := func(leftOut map[string]bool) {
 		for _, field := range strings.Fields(query) {
 			terms := words.Terms(field)
@@ -49,14 +50,19 @@ func queryParts(query string) []part {
 					add(terms[i : i+1])
 				}
 			}
-			if len(terms) > 1 && len(terms) <= left {
-				add(terms)
+			if len(terms) > 1 {
+				phrases = append(phrases, terms)
 			}
 		}
 	}
 	read(functionWords(query))
 	if len(parts) == 0 {
 		read(nil)
+	}
+	for _, p := range phrases {
+		if len(p) <= left {
+			add(p)
+		}
 	}
 	return parts
 }

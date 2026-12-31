@@ -20,7 +20,7 @@ An identifier of a document (`id` or `aliases` in the front matter) is compared 
 
 ## Function words
 
-A question with at least three different function words of one language, such as `how`, `do` and `the`, is a sentence in that language. The search leaves out its function words of this language, because in an index with two languages those of the smaller one are rare and would weigh too much. With fewer, all words stay, so `jest config` and `go modules` keep both words. A word of two or more letters in capitals, such as `IT` or `WHO`, stays, and so do all words when nothing else is left.
+A question with at least three different function words of one language, such as `how`, `do` and `the`, is a sentence in that language. The search leaves out its function words of this language, because in an index with two languages those of the smaller one are rare and would weigh too much. With fewer, all words stay, so `jest config` and `go modules` keep both words. A question that fits both languages follows the one with more function words. When both have the same number, only words of both are left out, such as `do` and `i`. A word of two or more letters in capitals, such as `IT` or `WHO`, stays, and so do all words when nothing else is left.
 
 ## Known limits
 

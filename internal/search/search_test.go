@@ -349,6 +349,14 @@ func TestQueryTerms(t *testing.T) {
 	if got := mustSearch(t, s, strings.TrimPrefix(query.String(), "zz0 ")+"dock dock-pump").Results; len(got) != 1 {
 		t.Errorf("a repeated word: %d results, want 1", len(got))
 	}
+	// The 16 phrases have 32 words more, but those of single words come first.
+	var codes strings.Builder
+	for i := range 16 {
+		fmt.Fprintf(&codes, "%c-dock%c ", 'b'+i, 'b'+i)
+	}
+	if got := mustSearch(t, s, codes.String()+"pump").Results; len(got) != 1 {
+		t.Errorf("a word after 16 codes: %d results, want 1", len(got))
+	}
 }
 
 func TestQuestionWords(t *testing.T) {
@@ -371,6 +379,8 @@ func TestQuestionWords(t *testing.T) {
 		{"jak to na kotwica", []string{"anchor"}},
 		{"jak na kotwica", []string{"polish", "anchor"}},
 		{"jest config", []string{"jest", "config"}},
+		{"how do I config jest", []string{"jest", "config"}},
+		{"what do I do if the go modules", []string{"modules", "go"}},
 		{"go modules", []string{"modules", "go"}},
 		{"what is the IT for", []string{"it"}},
 		{"jak to na", []string{"polish"}},

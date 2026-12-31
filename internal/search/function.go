@@ -2,6 +2,7 @@ package search
 
 import (
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/mikomiel/knowledge-guard/internal/words"
@@ -20,22 +21,30 @@ const (
 
 // functionWords returns the words that the search leaves out. In a mixed index
 // the function words of the smaller language are rare and weigh too much. Three
-// different ones make a sentence: one alone can be a name, such as "jest".
+// different ones make a sentence: one alone can be a name, such as "jest". Only
+// the language with more of them counts, so "how do I use jest" keeps the name.
 func functionWords(query string) map[string]bool {
+	en, pl := found(query, english), found(query, polish)
+	if max(len(en), len(pl)) < 3 {
+		return nil
+	}
+	if len(en) == len(pl) {
+		// The language is not clear. A word of both is no name.
+		maps.DeleteFunc(en, func(word string, _ bool) bool { return !pl[word] })
+		return en
+	}
+	if len(en) < len(pl) {
+		return pl
+	}
+	return en
+}
+
+func found(query, list string) map[string]bool {
+	known := strings.Fields(list)
 	out := map[string]bool{}
-	for _, list := range []string{english, polish} {
-		known := map[string]bool{}
-		for _, word := range strings.Fields(list) {
-			known[word] = true
-		}
-		found := map[string]bool{}
-		for _, field := range strings.Fields(query) {
-			if terms := words.Terms(field); len(terms) == 1 && known[terms[0].Word] {
-				found[terms[0].Word] = true
-			}
-		}
-		if len(found) >= 3 {
-			maps.Copy(out, found)
+	for _, field := range strings.Fields(query) {
+		if terms := words.Terms(field); len(terms) == 1 && slices.Contains(known, terms[0].Word) {
+			out[terms[0].Word] = true
 		}
 	}
 	return out
