@@ -24,8 +24,8 @@ type Answer struct {
 
 type Result struct {
 	DocID         string   `json:"doc_id"`
-	Source        string   `json:"source"`
-	Hierarchy     string   `json:"hierarchy"`
+	Citation      string   `json:"citation"`
+	Hierarchy     []string `json:"hierarchy"` // outermost first, never null
 	DisplayText   string   `json:"display_text"`
 	ExactIDMatch  bool     `json:"exact_id_match"`
 	Confidence    string   `json:"confidence"`

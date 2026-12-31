@@ -56,9 +56,9 @@ func textBytes(reply *mcp.CallToolResult) (size int64) {
 }
 
 // readSection reads all parts of the section that a citation names.
-func (m *measurement) readSection(ctx context.Context, s *server, source string) (size int64, err error) {
-	arguments := map[string]any{"document": source}
-	if !strings.Contains(source, "#") {
+func (m *measurement) readSection(ctx context.Context, s *server, cited string) (size int64, err error) {
+	arguments := map[string]any{"document": cited}
+	if !strings.Contains(cited, "#") {
 		arguments["mode"] = "full" // The text before the first heading has no locator.
 	}
 	for {
@@ -75,7 +75,7 @@ func (m *measurement) readSection(ctx context.Context, s *server, source string)
 			NextOffset int     `json:"next_offset"`
 		}
 		if err := json.Unmarshal(data, &part); err != nil || reply.IsError || part.Text == nil {
-			return 0, fmt.Errorf("get_document %s: %w: no text", source, errInvalid)
+			return 0, fmt.Errorf("get_document %s: %w: no text", cited, errInvalid)
 		}
 		size += textBytes(reply)
 		if last, _ := arguments["offset"].(int); part.NextOffset <= last {
@@ -104,12 +104,12 @@ func (m *measurement) saveContext(ctx context.Context) error {
 		if len(a.results) == 0 {
 			continue
 		}
-		source := a.results[0].Source
-		info, err := os.Stat(filepath.Join(filepath.Dir(m.config), "docs", filepath.FromSlash(citation.FindStringSubmatch(source)[3])))
+		cited := a.results[0].Citation
+		info, err := os.Stat(filepath.Join(filepath.Dir(m.config), "docs", filepath.FromSlash(citation.FindStringSubmatch(cited)[3])))
 		if err != nil {
 			return err
 		}
-		section, err := m.readSection(ctx, s, source)
+		section, err := m.readSection(ctx, s, cited)
 		if err != nil {
 			return err
 		}

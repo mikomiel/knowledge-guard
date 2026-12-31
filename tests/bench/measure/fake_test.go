@@ -191,7 +191,7 @@ func fakeAnswer(mode string, rebuilt bool, query string) (map[string]any, error)
 
 func fakeResult(id, text string) map[string]any {
 	return map[string]any{
-		"doc_id": id, "source": "bench:a/b.md#part", "hierarchy": "Title > Part", "display_text": text,
+		"doc_id": id, "citation": "bench:a/b.md#part", "hierarchy": []string{"Title", "Part"}, "display_text": text,
 		"exact_id_match": false, "confidence": "low", "security_flags": []string{},
 	}
 }
