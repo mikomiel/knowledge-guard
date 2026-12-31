@@ -95,6 +95,7 @@ func TestLoadRefuses(t *testing.T) {
 		{"merge key", valid + "policy: {<<: {status: {required: true}}}\n", "unknown key"},
 		{"duplicate key", valid + "index: b.db\n", "line 3: index: duplicate key"},
 		{"duplicate key in the policy", valid + "policy:\n  status: {}\n  status: {}\n", "line 5: policy.status: duplicate key"},
+		{"anchor that is not there", "index: *hunter2\n", "line 1: write a value that starts with * in quotes"},
 		{"no index", "sources: [{name: a, path: docs}]\n", "index: the key is missing"},
 		{"empty index", "index: ''\n", "line 1: index: must not be empty"},
 		{"no sources", "index: a.db\n", "sources: the key is missing"},
@@ -132,6 +133,21 @@ func TestLoadRefuses(t *testing.T) {
 				t.Errorf("Load() = %v, want an error with %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// The caller can use the index path only when it passed every check.
+func TestMissingSourceDirectory(t *testing.T) {
+	t.Parallel()
+	const sources = "\nsources:\n  - {name: a, path: docs}\n  - {name: b, path: gone}\n"
+	c, err := config.Load(write(t, "index: a.db"+sources))
+	if err == nil || !strings.Contains(err.Error(), "line 4: sources[1].path: ") || c == nil || filepath.Base(c.Index) != "a.db" {
+		t.Errorf("Load() = %+v, %v, want a configuration and an error", c, err)
+	}
+	for _, index := range []string{"docs", "knowledge-guard.yaml", "docs/a.md"} {
+		if c, err := config.Load(write(t, "index: "+index+sources)); c != nil || err == nil || !strings.Contains(err.Error(), "index: ") {
+			t.Errorf("index %s: Load() = %+v, %v, want only an error of the index", index, c, err)
+		}
 	}
 }
 
