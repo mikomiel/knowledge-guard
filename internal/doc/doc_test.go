@@ -130,6 +130,7 @@ func TestFrontMatter(t *testing.T) {
 			}
 			got.Sections = nil
 			tc.want.BodyStart = len(tc.front)
+			got.Properties = nil // TestProperties checks them.
 			if !reflect.DeepEqual(*got, tc.want) {
 				t.Errorf("got %+v, want %+v", *got, tc.want)
 			}
@@ -253,6 +254,7 @@ func TestParseText(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		got.Properties = nil // TestProperties checks them.
 		if !reflect.DeepEqual(*got, want) {
 			t.Errorf("got %+v, want %+v", *got, want)
 		}

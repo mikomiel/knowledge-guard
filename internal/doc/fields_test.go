@@ -29,6 +29,7 @@ func TestProfilesGiveTheSameMetadata(t *testing.T) {
 				t.Fatalf("%s: %v", name, err)
 			}
 			want.BodyStart = len(tc.front)
+			got.Properties = nil // TestProperties checks them.
 			got.Sections = nil
 			if !reflect.DeepEqual(*got, want) {
 				t.Errorf("%s with %v: got %+v, want %+v", name, tc.fields, *got, want)
@@ -44,6 +45,7 @@ func TestDefaultNamesOfMappedFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	got.Properties = nil // TestProperties checks them.
 	if want := (doc.Document{BodyStart: len(front)}); !reflect.DeepEqual(*got, want) {
 		t.Errorf("got %+v, want no metadata", *got)
 	}
