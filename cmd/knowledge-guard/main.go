@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"os/signal"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -288,7 +289,18 @@ func changeNumbers(c index.Change) string {
 	return fmt.Sprintf("%d documents before, %d now, %d in the index", c.Before, c.Now, c.Indexed)
 }
 
-func indexCommand(file string) string { return fmt.Sprintf("knowledge-guard --config %q index", file) }
+func indexCommand(file string) string {
+	return "knowledge-guard --config " + quote(file, runtime.GOOS == "windows") + " index"
+}
+
+// quote returns the path as one argument that a user can copy into a shell. On
+// Windows, a path cannot hold a double quote, and cmd.exe knows no other quotes.
+func quote(path string, windows bool) string {
+	if windows {
+		return `"` + path + `"`
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
 
 // oneLine replaces the control characters of a text from a document or from Git.
 func oneLine(text string) string {

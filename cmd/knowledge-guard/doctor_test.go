@@ -116,7 +116,7 @@ func TestDoctor(t *testing.T) {
 	t.Parallel()
 	d := newDoctorTest(t, notesOnly, map[string]string{"notes/a.md": "ferry\n", "notes/hidden.md": "---\nstatus: draft\n---\n"})
 	notes, away, database := filepath.Join(d.dir, "notes"), filepath.Join(d.dir, "away"), filepath.Join(d.dir, "index.db")
-	command := regexp.QuoteMeta(fmt.Sprintf("knowledge-guard --config %q index", d.config))
+	command := regexp.QuoteMeta(indexCommand(d.config))
 	broken := func(index string) []string {
 		const reason = ": it needs the index "
 		return []string{index, "not_verified build " + reason, "not_verified changes notes: it needs the index ", "not_verified documents " + reason, "not_verified skipped " + reason}
@@ -260,7 +260,7 @@ func TestDoctorNamesABlockedSource(t *testing.T) {
 	d.write(map[string]string{"notes/b.md": "b\n", "notes/c.md": "c\n"})
 	d.call(1, "index")
 	blocked := regexp.QuoteMeta(fmt.Sprintf("failure build notes: 1 documents before, 3 now, 1 in the index. The index in use is incomplete | "+
-		"Check this source. Accept its change only when it is right: knowledge-guard --config %q index --accept-change notes", d.config)) + "$"
+		"Check this source. Accept its change only when it is right: %s --accept-change notes", indexCommand(d.config))) + "$"
 	if report, _ := d.doctor("blocked", 1, blocked); len(report.Checks) != 10 {
 		t.Errorf("a check of the build passes too: %+v", report.Checks)
 	}

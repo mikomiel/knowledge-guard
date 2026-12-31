@@ -33,7 +33,7 @@ Each check has one of these values as its `status`: `pass`, `warning`, `failure`
 Each check has a `message`. When it does not pass, `next` says what you can do. With `--json`, the output is one object. Here it is cut to one check:
 
 ```json
-{"status":"warning","checks":[{"check":"skipped","status":"warning","message":"not in the index: 1","next":"Correct these documents. Run knowledge-guard --config \"knowledge-guard.yaml\" index","documents":[{"source":"notes","path":"b#.md","reason":"a citation cannot hold the character '#' of the path"}]}]}
+{"status":"warning","checks":[{"check":"skipped","status":"warning","message":"not in the index: 1","next":"Correct these documents. Run knowledge-guard --config 'knowledge-guard.yaml' index","documents":[{"source":"notes","path":"b#.md","reason":"a citation cannot hold the character '#' of the path"}]}]}
 ```
 
 - The first `status` is `failure` when a check fails. Else it is `warning` when a check has a warning or is not verified, and else `pass`.
