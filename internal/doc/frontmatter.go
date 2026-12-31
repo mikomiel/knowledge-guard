@@ -100,6 +100,7 @@ func (d *Document) readFields(text []byte, fields Fields) error {
 		return errors.New("not a mapping")
 	}
 	seen := map[string]bool{}
+	read := map[*yaml.Node]Property{}
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
 		key, value := target(mapping.Content[i]), target(mapping.Content[i+1])
 		if key.Kind != yaml.ScalarNode {
@@ -115,8 +116,39 @@ func (d *Document) readFields(text []byte, fields Fields) error {
 		if err := d.setField(fields, key.Value, value); err != nil {
 			return fmt.Errorf("line %d: %q: %w", key.Line, key.Value, err)
 		}
+		p := property(value, read)
+		// Not key.Line: for an alias, that is the line of its anchor.
+		p.Name, p.Line = key.Value, mapping.Content[i].Line
+		d.Properties = append(d.Properties, p)
 	}
 	return nil
+}
+
+// property returns what a value gives to a Property. It must not change a node:
+// an alias can use the same node as a later key. read holds the nodes that were
+// read before. Without it, many aliases of one long value would take quadratic
+// time and memory.
+func property(value *yaml.Node, read map[*yaml.Node]Property) Property {
+	if p, ok := read[value]; ok {
+		return p
+	}
+	p := Property{Plain: true}
+	if value.Kind == yaml.SequenceNode {
+		for _, item := range value.Content {
+			item = target(item)
+			if item.Kind != yaml.ScalarNode || !property(item, read).Plain {
+				p = Property{}
+				break
+			}
+			p.Values = append(p.Values, read[item].Values...)
+		}
+	} else if text, err := label(value); err != nil {
+		p.Plain = false
+	} else if text != "" {
+		p.Values = []string{text}
+	}
+	read[value] = p
+	return p
 }
 
 // YAMLError replaces the only error of yaml.Load that repeats a value of the text.

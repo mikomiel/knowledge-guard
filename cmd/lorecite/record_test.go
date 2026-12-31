@@ -91,7 +91,7 @@ func TestRecordOfTheLastBuild(t *testing.T) {
 		t.Errorf("status without the directory: exit code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 	before := text()
-	if code, _, stderr := call(t.Context(), "index", "--accept-change", "other"); code != 1 || !strings.Contains(stderr, `no source has the name "other"`) || text() != before {
+	if code, _, stderr := call(t.Context(), "index", "--accept-change", "other"); code != 2 || !strings.Contains(stderr, `no source has the name "other"`) || text() != before {
 		t.Errorf("unknown name: exit code %d, stderr %q, record %s, want %s", code, stderr, text(), before)
 	}
 	move(away, notes)
@@ -106,7 +106,7 @@ func TestRecordOfTheLastBuild(t *testing.T) {
 	check("corrected", 0, "")
 
 	writeFiles(t, notes, map[string]string{"c.md": "ferry\n", "d.md": "ferry\n"})
-	check("blocked source", 1, "")
+	check("blocked source", 4, "")
 
 	// A record that cannot be written changes neither the exit code nor the index.
 	writeFiles(t, dir, map[string]string{"index.db.build.json": "mine"})

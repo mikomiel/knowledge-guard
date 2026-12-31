@@ -40,7 +40,7 @@ sources:
 		t.Fatalf("first build: exit code %d, output %q", code, out)
 	}
 	writeFiles(t, dir, map[string]string{"book/a.md": "changed\n",
-		"notes/b.md": "ferry\n", "notes/c.md": "ferry\n", "extra/b.md": "ferry\n", "extra/c.md": "ferry\n"})
+		"notes/a.md": "ferry harbour\n", "notes/b.md": "ferry\n", "notes/c.md": "ferry\n", "extra/b.md": "ferry\n", "extra/c.md": "ferry\n"})
 
 	report := func(notes, extra int) string {
 		return fmt.Sprintf("source book: changed documents that are not committed, so the index does not have the change: 1\n"+
@@ -60,9 +60,9 @@ sources:
 		want       string
 		incomplete bool // in the answers after it
 	}{
-		{[]string{"index"}, 1, report(1, 1) + tooMuch + "source notes" + numbers + "source extra" + numbers +
+		{[]string{"index"}, 4, report(1, 1) + tooMuch + "source notes" + numbers + "source extra" + numbers +
 			advice + accept("notes") + accept("extra"), true},
-		{[]string{"index", "--accept-change", "notes"}, 1, report(3, 1) + tooMuch + "source extra" + numbers + advice + accept("extra"), true},
+		{[]string{"index", "--accept-change", "notes"}, 4, report(3, 1) + tooMuch + "source extra" + numbers + advice + accept("extra"), true},
 		{[]string{"get", "--json", "extra/b.md"}, 1, "lorecite: document not found\n", true},
 		{[]string{"index", "--accept-change", "notes", "--accept-change", "extra"}, 0, report(3, 3), false},
 		{[]string{"index"}, 0, report(3, 3), false},
@@ -70,10 +70,11 @@ sources:
 		if code, out := call(step.args...); code != step.code || out != step.want {
 			t.Errorf("%q: exit code %d, output\n%s\nwant %d and\n%s", step.args, code, out, step.code, step.want)
 		}
-		_, found := call("search", "--json", "ferry")
+		// Only the text of the new index has this word.
+		_, found := call("search", "--json", "harbour")
 		_, got := call("get", "--json", "extra/a.md")
 		want := fmt.Sprintf(`"index_incomplete":%t`, step.incomplete)
-		if !strings.Contains(found, want) || !strings.Contains(got, want) {
+		if !strings.Contains(found, `"citation":"notes:a.md"`) || !strings.Contains(found, want) || !strings.Contains(got, want) {
 			t.Errorf("after %q: answers %s and %s, want %s", step.args, found, got, want)
 		}
 	}
@@ -81,7 +82,7 @@ sources:
 	if err := os.Remove(filepath.Join(dir, "index.db")); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := call("index", "--accept-change", "no"); code != 1 || out != "lorecite: --accept-change: no source has the name \"no\"\n" {
+	if code, out := call("index", "--accept-change", "no"); code != 2 || out != "--accept-change: no source has the name \"no\"\n"+usage+"\n" {
 		t.Errorf("unknown name: exit code %d, output %q", code, out)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "index.db")); !os.IsNotExist(err) {

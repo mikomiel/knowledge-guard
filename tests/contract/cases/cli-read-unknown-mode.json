@@ -1,0 +1,4 @@
+{
+  "name": "cli-read-unknown-mode",
+  "cli": { "args": ["get", "--json", "--mode", "abstract", "note.storm-lessons"], "exit_code": 2, "json": false }
+}

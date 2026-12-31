@@ -184,7 +184,7 @@ The new index replaces the old one also when a source is blocked. All other sour
 | Many documents more | The old paths. The new ones wait, because they may be visible by mistake. |
 | None left | Nothing |
 
-Each answer then has `index_incomplete: true`, and says no more about the change. `index` prints its usual report, then this message on the standard error output, and ends with exit code 1:
+Each answer then has `index_incomplete: true`, and says no more about the change. `index` prints its usual report, then this message on the standard error output, and ends with [exit code 4](#exit-codes):
 
 ```text
 lorecite: the number of documents changed too much. The new index is in use, but it is incomplete:
@@ -231,7 +231,8 @@ The file is for the operator only, because it can name documents that a reader m
 
 | Code | Meaning |
 |---|---|
-| 0 | Success. `index` also ends with 0 when it skipped files, and `mcp` when a signal ends it. |
-| 1 | Failure. The standard error output has the reason. `index` also ends with 1 when it blocks a [large change](#large-changes). The new index is then in use. `doctor` ends with 1 when a check fails, and its report is on the standard output. |
-| 2 | The command line is wrong. |
-| 3 | Only for [`doctor`](doctor.md#exit-codes): no failure, but a warning or a check that is not verified. |
+| 0 | Success. `index` also ends with 0 when it skipped files, `mcp` when a signal ends it, and [`doctor`](doctor.md) when every check passed. |
+| 1 | Failure, and no other code fits. The standard error output has the reason. `mcp` ends with 1 when it cannot use its address, origin or token. `doctor` ends with 1 when at least one check fails, and its report is on the standard output. |
+| 2 | The command line is wrong, for example an unknown flag, options of `get` that do not fit together, or an unknown source name in `--accept-change`. The standard error output has the reason, if there is one, and the usage. |
+| 3 | Only for `doctor`: no failure, but a warning or a check that is not verified. |
+| 4 | Only for `index`: it replaced the index, but it blocked a [large change](#large-changes). The new index is in use and it is incomplete. |
