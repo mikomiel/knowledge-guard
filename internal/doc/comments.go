@@ -53,7 +53,8 @@ func (f Fields) WithoutComments(raw []byte) ([]byte, error) {
 // A marker that is only text would shift all pairs after it, and then the text of
 // a comment would stay. This needs other syntax that starts before the marker and
 // ends after it, so the paragraph of a marker must have none. When the whole
-// paragraph is in math or HTML, a comment on one line is still a pair. One over
+// paragraph is in math or HTML, a comment on one line is still a pair, except in an
+// element such as pre, where it can be code. One over
 // more lines is not, so nothing may be open at its markers. The same is so for code
 // that holds a marker, because syntax that is open before it can end in it.
 func findComments(body []byte) (comments []Span, at int, problem string) {
@@ -65,6 +66,10 @@ func findComments(body []byte) (comments []Span, at int, problem string) {
 	}
 	last := paragraph{body: body, text: text, tag: tag}
 	fence := last.uncertainFence(fenced)
+	var tildes []Span // The rest of such a line can be the name of a language.
+	for _, line := range tildeLine.FindAllIndex(body, -1) {
+		tildes = append(tildes, Span{line[0], line[1]})
+	}
 	closed := 0 // Nothing is open here. Math and HTML can go over blank lines.
 	block := func(at int) bool {
 		if !last.clearAt(at) || tag < at || fence < at || inside(html, at) || openMath.Match(mathBlock.ReplaceAllLiteral(text[closed:at], []byte{math})) {
@@ -105,7 +110,7 @@ func findComments(body []byte) (comments []Span, at int, problem string) {
 			case m == len(body):
 			case inside(fenced, m) || inside(inline, m):
 				return nil, m, "%% in code inside a comment"
-			case inside(indented, m): // Not all programs agree which lines are such code.
+			case inside(tildes, m) || inside(indented, m): // Not all programs agree which lines are such code.
 				return nil, m, notCertain
 			case bytes.HasPrefix(body[m+len(marker):], []byte("%")):
 				return nil, m, "more than two % in a row"
@@ -154,6 +159,8 @@ const (
 var (
 	blankLine = regexp.MustCompile(`(?m)^[ \t]+$`)
 	fenceLine = regexp.MustCompile("(?m)^[ \t>]*(?:```+|~~~+)" + words + "$")
+
+	tildeLine = regexp.MustCompile("~~~.*")
 
 	// The start of a line that can be the first or the last one of a fence.
 	fenceMark = regexp.MustCompile("(?m)^[ \t>]*(?:(?:[-*+]|[0-9]+[.)])[ \t]+)*(?:```|~~~)")
