@@ -80,9 +80,9 @@ func TestUncommittedWithWarning(t *testing.T) {
 func TestUncommittedKinds(t *testing.T) {
 	t.Parallel()
 	dir, _ := repository(t, map[string]string{"a.md": "a", "b.md": "b", "c.md": "c"})
-	link := func(name string) {
+	link := func(name, target string) {
 		t.Helper()
-		if err := os.Symlink("a.md", filepath.Join(dir, name)); err != nil {
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
 			t.Skip(err)
 		}
 	}
@@ -92,8 +92,9 @@ func TestUncommittedKinds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	link("gone-link.md")
-	link("link.md")
+	link("gone-link.md", "a.md")
+	link("link.md", "a.md")
+	link("both.md", "a.md")
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "links")
 	for _, step := range []struct {
@@ -102,21 +103,26 @@ func TestUncommittedKinds(t *testing.T) {
 		want int
 	}{
 		{"mode in the Git index", func() { git(t, dir, "update-index", "--chmod=+x", "a.md") }, 0},
-		{"new link", func() { link("new-link.md") }, 0},
+		{"new link", func() { link("new-link.md", "a.md") }, 0},
 		{"new link in the Git index", func() { git(t, dir, "add", "new-link.md") }, 0},
 		{"deleted link", func() { remove("gone-link.md") }, 0},
 		{"content after the mode", func() { write(t, dir, map[string]string{"a.md": "2"}) }, 1},
 		{"content in the Git index", func() { git(t, dir, "add", "a.md") }, 1},
-		{"file becomes a link", func() { remove("b.md"); link("b.md") }, 2},
+		{"file becomes a link", func() { remove("b.md"); link("b.md", "a.md") }, 2},
 		{"link becomes a file", func() { remove("link.md"); write(t, dir, map[string]string{"link.md": "text"}) }, 3},
 		{"new file in the Git index", func() { write(t, dir, map[string]string{"new.md": "new"}); git(t, dir, "add", "new.md") }, 4},
-		{"conflict", func() {
+		{"and deleted on the disk", func() { remove("new.md") }, 4},
+		{"conflict of a file and of a link", func() {
 			git(t, dir, "commit", "-q", "-a", "-m", "all") // Now only the conflict is left.
 			git(t, dir, "checkout", "-q", "-b", "other", "HEAD~")
 			write(t, dir, map[string]string{"c.md": "other"})
+			remove("both.md")
+			link("both.md", "b.md")
 			git(t, dir, "commit", "-q", "-a", "-m", "other")
 			git(t, dir, "checkout", "-q", "-")
 			write(t, dir, map[string]string{"c.md": "ours"})
+			remove("both.md")
+			link("both.md", "c.md")
 			git(t, dir, "commit", "-q", "-a", "-m", "ours")
 			git(t, dir, "read-tree", "-m", "--aggressive", "HEAD~2", "HEAD", "other")
 		}, 1},

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -118,16 +119,23 @@ func changedFile(entry string) (name string, changed bool) {
 		if len(f) < 8 {
 			return "", false
 		}
-		before, after := strings.HasPrefix(f[2], "100"), strings.HasPrefix(f[4], "100")
-		return f[7], before != after || before && (f[5] != f[6] || !strings.HasSuffix(f[0], "."))
+		head, index, disk := isFile(f[2]), isFile(f[3]), isFile(f[4])
+		staged := head != index || head && f[5] != f[6]
+		return f[7], staged || index != disk || index && !strings.HasSuffix(f[0], ".")
 	case "u": // a conflict: XY SUBMODULE, four modes, three hashes, PATH
 		f := strings.SplitN(rest, " ", 10)
-		return f[len(f)-1], len(f) == 10
+		if len(f) < 10 {
+			return "", false
+		}
+		return f[9], slices.ContainsFunc(f[2:6], isFile)
 	case "?":
 		return rest, false
 	}
 	return "", false
 }
+
+// isFile says if a mode of Git is that of a file and not of a link or a submodule.
+func isFile(mode string) bool { return strings.HasPrefix(mode, "100") }
 
 // readTree returns nil when yield wants no more files.
 func readTree(ctx context.Context, s config.Source, dir, tree string, yield func(File, error) bool) error {
