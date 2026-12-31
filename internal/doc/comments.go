@@ -21,30 +21,37 @@ const marker = "%%"
 // follows the public description of Obsidian. Where that leaves two readings, one
 // of them could show a part of a comment, so the note is refused.
 func (f Fields) WithoutComments(raw []byte) ([]byte, error) {
+	clean, _, err := f.withoutComments(raw)
+	return clean, err
+}
+
+func (f Fields) withoutComments(raw []byte) (clean []byte, cuts []cut, err error) {
 	d, err := f.ParseText(raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, name := range append([]string{d.ID, d.Title}, d.Aliases...) {
 		if strings.Contains(name, marker) {
-			return nil, fmt.Errorf("%w: %s in the id, the title or an alias", ErrComment, marker)
+			return nil, nil, fmt.Errorf("%w: %s in the id, the title or an alias", ErrComment, marker)
 		}
 	}
 	if !bytes.Contains(raw[d.BodyStart:], []byte(marker)) {
-		return raw, nil
+		return raw, nil, nil
 	}
 	body, offset := withoutCR(raw[d.BodyStart:])
 	comments, at, problem := findComments(body)
 	if problem != "" {
 		line := 1 + bytes.Count(unifyLineEnds(raw)[:d.BodyStart], []byte("\n")) + bytes.Count(body[:at], []byte("\n"))
-		return nil, fmt.Errorf("%w: line %d: %s", ErrComment, line, problem)
+		return nil, nil, fmt.Errorf("%w: line %d: %s", ErrComment, line, problem)
 	}
 	clean, last := bytes.Clone(raw[:d.BodyStart]), d.BodyStart
 	for _, c := range comments {
-		clean = append(clean, raw[last:d.BodyStart+offset(c.Start)]...)
-		last = d.BodyStart + offset(c.End)
+		start, end := d.BodyStart+offset(c.Start), d.BodyStart+offset(c.End)
+		clean = append(clean, raw[last:start]...)
+		cuts = append(cuts, cut{at: len(clean), lines: lineEnds(raw[start:end])})
+		last = end
 	}
-	return append(clean, raw[last:]...), nil
+	return append(clean, raw[last:]...), cuts, nil
 }
 
 // findComments returns the comments with their markers. A problem says why the
