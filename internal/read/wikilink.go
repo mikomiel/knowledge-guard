@@ -4,155 +4,64 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
-	"regexp"
 	"slices"
-	"strings"
-	"unicode"
 
-	"golang.org/x/text/unicode/norm"
-
-	"github.com/mikomiel/lorecite/internal/doc"
 	"github.com/mikomiel/lorecite/internal/index"
 	"github.com/mikomiel/lorecite/internal/policy"
-	"github.com/mikomiel/lorecite/internal/words"
+	"github.com/mikomiel/lorecite/internal/wikilink"
 )
 
 // ErrLink reports a wikilink that fits more than one visible document.
-var ErrLink = errors.New("the link fits more than one document")
+var ErrLink = wikilink.ErrAmbiguous
 
-// link is a wikilink of Obsidian: [[name#heading#subheading|text]] or [[name#^block]].
-type link struct {
-	name     string
-	headings []string
-	block    string
-}
-
-var blockID = regexp.MustCompile(`^\^[A-Za-z0-9-]+$`)
-
-func parseLink(s string) (l link, ok bool) {
-	s, opened := strings.CutPrefix(strings.TrimPrefix(strings.TrimSpace(s), "!"), "[[")
-	s, closed := strings.CutSuffix(s, "]]")
-	if !opened || !closed || strings.ContainsAny(s, "[]") {
-		return link{}, false
-	}
-	s, _, _ = strings.Cut(s, "|")
-	s = strings.TrimSuffix(s, `\`) // In a table, the text has \| for |.
-	name, anchor, _ := strings.Cut(s, "#")
-	l.name = norm.NFC.String(strings.TrimSpace(name))
-	if anchor = strings.TrimSpace(anchor); blockID.MatchString(anchor) {
-		l.block = anchor
-	} else {
-		for heading := range strings.FieldsFuncSeq(anchor, func(r rune) bool { return r == '#' }) {
-			l.headings = append(l.headings, strings.TrimSpace(heading))
-		}
-	}
-	return l, l.name != ""
-}
-
-// find returns the one visible document that the link names. The name of a file
-// comes before an id and an alias.
-func (l link) find(ctx context.Context, file *index.Reader, rules policy.Rules) (document, error) {
-	d, err := onlyDocument(ctx, file, rules, l.fits(), "true")
-	if errors.Is(err, policy.ErrNotFound) {
-		d, err = onlyDocument(ctx, file, rules, func(document) bool { return true },
-			"id IN (SELECT document FROM identifiers WHERE identifier = ?)", words.Identifier(l.name))
+// findLink returns the one visible document that the link names.
+func findLink(ctx context.Context, file *index.Reader, rules policy.Rules, l wikilink.Link) (document, error) {
+	d, err := wikilink.Find(l,
+		func(key string) ([]document, error) {
+			named := func(d document) bool { return slices.Contains(wikilink.Names(d.path), key) }
+			return visibleDocuments(ctx, file, rules, named, "true")
+		},
+		func(id string) ([]document, error) {
+			return visibleDocuments(ctx, file, rules, func(document) bool { return true },
+				"id IN (SELECT document FROM identifiers WHERE identifier = ?)", id)
+		})
+	if errors.Is(err, wikilink.ErrNotFound) {
+		err = policy.ErrNotFound // A hidden document answers like a missing one.
 	}
 	return d, err
 }
 
-// onlyDocument returns the one visible document that fits. A hidden one does not
-// count, so it cannot make a link ambiguous.
-func onlyDocument(ctx context.Context, file *index.Reader, rules policy.Rules, fits func(document) bool, condition string, args ...any) (document, error) {
+// visibleDocuments returns the visible documents that fit.
+func visibleDocuments(ctx context.Context, file *index.Reader, rules policy.Rules, fits func(document) bool, condition string, args ...any) ([]document, error) {
 	rows, err := file.QueryContext(ctx, documentQuery+condition, args...)
 	if err != nil {
-		return document{}, fmt.Errorf("read the documents: %w", err)
+		return nil, fmt.Errorf("read the documents: %w", err)
 	}
 	defer rows.Close()
 	var found []document
 	for rows.Next() {
 		d, err := scanDocument(rows)
 		if err != nil {
-			return document{}, err
+			return nil, err
 		}
 		if fits(d) && rules[d.source].Visible(d.meta) {
 			found = append(found, d)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return document{}, fmt.Errorf("read the documents: %w", err)
+		return nil, fmt.Errorf("read the documents: %w", err)
 	}
-	switch len(found) {
-	case 0:
-		return document{}, policy.ErrNotFound
-	case 1:
-		return found[0], nil
-	}
-	return document{}, ErrLink
+	return found, nil
 }
 
-// fits returns the comparison of the name with a file. A name with a folder starts
-// at the root of the source, and a / before it changes nothing.
-func (l link) fits() func(document) bool {
-	name, hasFolder := strings.TrimPrefix(l.name, "/"), strings.Contains(l.name, "/")
-	return func(d document) bool {
-		file := norm.NFC.String(d.path)
-		if !hasFolder {
-			file = path.Base(file)
-		}
-		stem := file
-		if ending := path.Ext(file); strings.EqualFold(ending, ".md") {
-			stem = strings.TrimSuffix(file, ending)
-		}
-		return strings.EqualFold(name, file) || strings.EqualFold(name, stem)
-	}
-}
-
-// section returns the place of the section that the link names, or -1. Equal
-// headings come before equal locators, which drop the punctuation: C++ is not C.
-func (l link) section(sections []part) int {
-	if l.block != "" {
-		return slices.IndexFunc(sections, func(s part) bool {
-			for line := range strings.FieldsFuncSeq(s.heading+s.text, func(r rune) bool { return r == '\n' || r == '\r' }) {
-				before, found := strings.CutSuffix(strings.TrimRight(line, " \t"), l.block)
-				if found && (before == "" || strings.ContainsAny(before[len(before)-1:], " \t")) {
-					return true
-				}
-			}
-			return false
-		})
-	}
-	// The locator of each heading without letters and digits is the same, so it says nothing.
-	locator := func(heading string) string {
-		if !strings.ContainsFunc(heading, isWord) {
-			return ""
-		}
-		return doc.Locator(heading)
-	}
-	locators := make([]string, len(l.headings)) // One time, because a link can be long.
-	for i, heading := range l.headings {
-		locators[i] = locator(heading)
-	}
-	best, most := -1, -1
+// linkSection returns the place of the section that the link names, or -1.
+func linkSection(l wikilink.Link, sections []part) int {
+	named := make([]wikilink.Section, len(sections))
 	for i, s := range sections {
-		first := len(s.hierarchy) - len(l.headings)
-		if first < 0 {
-			continue
-		}
-		equal := 0 // One bit for each equal heading. The last heading counts most.
-		for level, heading := range s.hierarchy[first:] {
-			if strings.EqualFold(heading, l.headings[level]) {
-				equal |= 1 << level
-			} else if locators[level] == "" || locator(heading) != locators[level] {
-				equal = -1
-				break
-			}
-		}
-		if equal > most {
-			best, most = i, equal
+		named[i].Hierarchy = s.hierarchy
+		if l.Block != "" { // Only a link to a block needs the text.
+			named[i].Blocks = wikilink.Blocks(s.heading + s.text)
 		}
 	}
-	return best
+	return l.Section(named)
 }
-
-func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }

@@ -15,7 +15,7 @@ sources:
   - name: bench
     path: docs
 policy:
-  allow_audiences: []
+  audience: {allow: []}
   status: {allow: [active], required: false}
   sensitivity: {allow: [public], required: false}
   source_class: {allow: [curated], required: false}
