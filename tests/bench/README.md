@@ -60,12 +60,12 @@ All searches go through the MCP tool `search_knowledge` over standard input and 
 | p95 search latency | The time at the client from the request to the decoded reply, for the same 100 calls, one after the other. A percentile is the nearest rank. The first call counts, and the second table also shows it alone. |
 | PSS of 10 processes | 10 processes answer the 100 queries at the same time. Then, while all of them live, the sum of `Pss` in `/proc/PID/smaps_rollup`. |
 | Readers during a rebuild | 10 processes search in a loop while `index` runs at least twice, and until each reader has 20 answers. The last search of each reader starts after the last rebuild. An answer counts as a difference when it is not equal to the answer from before the rebuild. An invalid answer, `index_incomplete: true`, a timeout or the end of a process counts as an error. |
-| recall@5 | The 40 questions of `tests/contract` on its corpus. This corpus has documents that cannot be read on purpose, so `index_incomplete: true` is right here. The row shows the recall of the baseline minus the measured recall. Results of the same document count once. The JSON file has the rank for each question. |
+| recall@5 | The 40 questions of `tests/contract` on its corpus. This corpus has documents that cannot be read on purpose, so `index_incomplete: true` is right here. The row shows the recall of the baseline minus the measured recall. Results of the same document count once. An answer has at most 5 results, so it can hold fewer than 5 documents, while the baseline always ranks documents. The JSON file has the rank for each question. |
 | Identifier queries | The first hit for each entry of `golden/identifiers.json`. For an entry with `null`, the answer may not show a hidden document or the identifier. |
 | Section boundaries | Not measured here. The tests of `internal/doc` compare them with the golden files. |
 | Hidden documents | Every search reply of all rows, also one that breaks the contract, and a search for the identifiers of the hidden documents (at most 200 searches). A reply shows a hidden document when its id, path or alias stands anywhere in the structured content or in the other content, in upper or lower case. Only the field `query` of a JSON answer may repeat the question. Without a leak, the row says `failed` when a search or a reader failed. |
 
-MRR has no limit in issue 3, so it is in the second table. When the program returns only a few results, a document on a later place has no rank and lowers the MRR.
+MRR has no limit in issue 3, so it is in the second table. The program returns at most 5 results, so a document after them has no rank. That lowers the MRR, and the list of questions below the baseline says `now none` for it.
 
 ## Saved context
 
@@ -73,10 +73,10 @@ The last table compares what an agent loads for one question in two ways: the wh
 
 | Context for one question (estimated tokens) | Questions | Whole file | Search | Section | Saved |
 |---|---|---|---|---|---|
-| files under 8 KiB | 22 | 1099 | 1563 | 729 | -109 % |
-| files from 8 to 16 KiB | 43 | 3003 | 1721 | 987 | 10 % |
-| files from 16 KiB | 27 | 15044 | 1713 | 2141 | 74 % |
-| reference corpus | 40 | 225 | 1212 | 180 | -518 % |
+| files under 8 KiB | 22 | 1099 | 705 | 729 | -30 % |
+| files from 8 to 16 KiB | 43 | 3003 | 774 | 987 | 41 % |
+| files from 16 KiB | 27 | 15044 | 767 | 2129 | 81 % |
+| reference corpus | 40 | 225 | 502 | 162 | -195 % |
 
 **With small files the program costs more than reading the file.** The search answer alone can be larger than the file. The reference corpus has only very small files. Its row takes the first result that is an expected document, and the whole file when there is none. The first three rows use the queries of the generated corpus that have a result.
 
@@ -84,7 +84,7 @@ Read the numbers with these limits:
 
 - The agent that reads the whole file gets the right file for free. What it would cost to find it is not counted.
 - The definitions of the tools come once in a session and are not counted.
-- About half of a search answer on the generated corpus is not `display_text` but other fields and JSON.
+- About 44 percent of a search answer on the generated corpus is not `display_text` but other fields and JSON.
 - The generated corpus has invented words and synthetic sections. It shows the effect of the file size, not the saving on real documents.
 
 The numbers change with the search answer and the queries. To make the table again, run `bash tests/bench/run.sh /tmp/bench` with a new or empty directory. The JSON file of `-json` holds the sums in bytes, so you can count tokens in another way.
