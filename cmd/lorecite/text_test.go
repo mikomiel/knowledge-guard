@@ -56,11 +56,31 @@ func TestArgument(t *testing.T) {
 		{"notes:a\u201eb.md", "'notes:a\u201eb.md'", "CITATION"},
 		{"notes:a\u202eb.md", "CITATION", "CITATION"},
 	} {
-		if got := argument(tc.citation, false); got != tc.unix {
+		if got := argument(tc.citation, "CITATION", false); got != tc.unix {
 			t.Errorf("argument(%q, false) = %q, want %q", tc.citation, got, tc.unix)
 		}
-		if got := argument(tc.citation, true); got != tc.windows {
+		if got := argument(tc.citation, "CITATION", true); got != tc.windows {
 			t.Errorf("argument(%q, true) = %q, want %q", tc.citation, got, tc.windows)
+		}
+	}
+}
+
+func TestProgramName(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ written, unix, windows string }{
+		{"lorecite", "lorecite", "lorecite"},
+		{"./lorecite", "./lorecite", "./lorecite"},
+		{"/opt/lore-cite_1.0/lorecite", "/opt/lore-cite_1.0/lorecite", "/opt/lore-cite_1.0/lorecite"},
+		{`C:\bin\lorecite.exe`, "lorecite", `C:\bin\lorecite.exe`},
+		{"/my programs/lorecite", "lorecite", "lorecite"},
+		{"/$HOME/lorecite", "lorecite", "lorecite"},
+		{"", "lorecite", "lorecite"},
+	} {
+		if got := programName(tc.written, false); got != tc.unix {
+			t.Errorf("programName(%q, false) = %q, want %q", tc.written, got, tc.unix)
+		}
+		if got := programName(tc.written, true); got != tc.windows {
+			t.Errorf("programName(%q, true) = %q, want %q", tc.written, got, tc.windows)
 		}
 	}
 }
@@ -70,7 +90,7 @@ func TestAnswerText(t *testing.T) {
 	const file = "my notes.yaml"
 	next := func(command string) string { return "next: " + commandLine(file, command) + "\n" }
 	get := func(flags, citation string) string {
-		return next("get " + flags + argument(citation, runtime.GOOS == "windows"))
+		return next("get " + flags + argument(citation, "CITATION", runtime.GOOS == "windows"))
 	}
 	text := func(s string) *string { return &s }
 	outline := []read.Heading{{Level: 1, Title: "One", Locator: "one", Chars: 30}, {Level: 2, Locator: "section", Chars: 9}}

@@ -46,15 +46,15 @@ func label(text string) string {
 	return text
 }
 
-// argument returns the citation as one argument that a user can copy into a shell,
-// or CITATION when no quotes make it safe. The path in it comes from the author of
-// a document.
-func argument(citation string, windows bool) string {
+// argument returns a citation or a path as one argument that a user can copy into a
+// shell, or the placeholder when no quotes make it safe. The path in a citation comes
+// from the author of a document.
+func argument(text, placeholder string, windows bool) string {
 	// PowerShell also ends a text at a curly quote.
-	if oneLine(citation) != citation || windows && strings.ContainsAny(citation, "\"$%`\u201c\u201d\u201e") {
-		return "CITATION"
+	if oneLine(text) != text || windows && strings.ContainsAny(text, "\"$%`\u201c\u201d\u201e") {
+		return placeholder
 	}
-	return quote(citation, windows)
+	return quote(text, windows)
 }
 
 // answerText is made only from the released answer, so it shows nothing that the
@@ -64,7 +64,7 @@ func answerText(file string, answer any) string {
 	var next []string
 	var incomplete bool
 	get := func(flags, citation string) {
-		next = append(next, "get "+flags+argument(citation, runtime.GOOS == "windows"))
+		next = append(next, "get "+flags+argument(citation, "CITATION", runtime.GOOS == "windows"))
 	}
 	switch a := answer.(type) {
 	case search.Answer:

@@ -59,7 +59,11 @@ that starts with -.`
 
 var errUsage = errors.New(usage)
 
+// program is the name of this program in each command that it suggests.
+var program = "lorecite"
+
 func main() {
+	program = programName(os.Args[0], runtime.GOOS == "windows")
 	stall.Limit()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	// A second signal ends the program at once.
@@ -306,7 +310,25 @@ func changeNumbers(c index.Change) string {
 }
 
 func commandLine(file, command string) string {
-	return "lorecite --config " + quote(file, runtime.GOOS == "windows") + " " + command
+	return program + " --config " + argument(file, "FILE", runtime.GOOS == "windows") + " " + command
+}
+
+// programName returns the name that the user wrote, because the program does not have
+// to be in PATH. A name that needs quotes becomes "lorecite": PowerShell does not run
+// a quoted name.
+func programName(written string, windows bool) string {
+	for _, r := range written {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', strings.ContainsRune("./_-", r):
+		case windows && (r == '\\' || r == ':'):
+		default:
+			return "lorecite"
+		}
+	}
+	if written == "" {
+		return "lorecite"
+	}
+	return written
 }
 
 func indexCommand(file string) string { return commandLine(file, "index") }
