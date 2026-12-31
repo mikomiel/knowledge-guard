@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode"
 
+	checker "github.com/mikomiel/lorecite/internal/check"
 	"github.com/mikomiel/lorecite/internal/read"
 	"github.com/mikomiel/lorecite/internal/search"
 )
@@ -124,6 +125,15 @@ func answerText(file string, answer any) string {
 		fmt.Fprintf(&b, "built: %s\n", oneLine(a.BuiltAt))
 		if !incomplete {
 			b.WriteString("index: complete\n")
+		}
+	case checker.Graph:
+		// Only the numbers: the list of the documents is for programs.
+		m := a.Metrics
+		fmt.Fprintf(&b, "documents: %d\nlinks resolved: %d\nlinks broken: %d\nlinks unchecked: %d\n",
+			m.Documents, m.Links.Resolved, m.Links.Broken, m.Links.Unchecked)
+		fmt.Fprintf(&b, "without outgoing links: %d\nwithout incoming links: %d\n", m.WithoutOutgoing, m.WithoutIncoming)
+		if a.Incomplete {
+			b.WriteString("graph: incomplete\n")
 		}
 	default:
 		panic(fmt.Sprintf("no text for %T", answer))

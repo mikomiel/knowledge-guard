@@ -1,6 +1,6 @@
 # Output of the command line
 
-`search`, `get`, `collections` and `status` have two forms. Without `--json`, they print text for people. With `--json`, they print the JSON that the [contract](../tests/contract/README.md) describes. The text can change, so programs use `--json`.
+`search`, `get`, `collections`, `status` and [`graph`](graph.md) have two forms. Without `--json`, they print text for people. With `--json`, they print the JSON that the [contract](../tests/contract/README.md) describes. The text can change, so programs use `--json`.
 
 ```text
 $ lorecite --config examples/lorecite.yaml search "how long do you keep an umbrella"

@@ -50,6 +50,7 @@ commands:
   doctor [--json]       check the configuration, the sources, the index and its last build
   check                 check the links and the front matter of the documents in
                         the sources
+  graph [--json]        print the links between the documents
   mcp                   serve MCP on standard input and output
   mcp --http ADDRESS [--token-file FILE] [--allow-origin ORIGIN]...
                         serve MCP over HTTP, with the token in
@@ -129,7 +130,7 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	asJSON := false
 	var request read.Request
 	switch name {
-	case "search", "collections", "status", "doctor":
+	case "search", "collections", "status", "doctor", "graph":
 		flags.BoolVar(&asJSON, "json", false, "")
 	case "get":
 		flags.BoolVar(&asJSON, "json", false, "")
@@ -163,6 +164,8 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		return doctor(ctx, *file, asJSON, stdout, stderr)
 	case name == "check" && flags.NArg() == 0:
 		return checkSources(ctx, *file, stdout, stderr)
+	case name == "graph" && flags.NArg() == 0:
+		return printGraph(ctx, *file, asJSON, stdout, stderr)
 	case name == "mcp" && flags.NArg() == 0 && (web.Address != "" || web.TokenFile == "" && web.Origins == nil):
 		return serve(ctx, *file, web, stderr)
 	case name == "collections" && flags.NArg() == 0:

@@ -1,6 +1,6 @@
 # Contract
 
-This directory describes what a client can expect from a search, from a read, from the list of collections and from the status, on the command line and through MCP. It also has the exit codes of `index` and `doctor`. The cases are JSON files, so they do not depend on the language of the program. The runner starts a program and checks its answers from the outside.
+This directory describes what a client can expect from a search, from a read, from the list of collections, from the status and from the link graph, on the command line and through MCP. It also has the exit codes of `index` and `doctor`. The cases are JSON files, so they do not depend on the language of the program. The runner starts a program and checks its answers from the outside.
 
 | Path | Content |
 |---|---|
@@ -8,6 +8,7 @@ This directory describes what a client can expect from a search, from a read, fr
 | [schema/document.schema.json](schema/document.schema.json) | The JSON Schema of the answer to a read |
 | [schema/collections.schema.json](schema/collections.schema.json) | The JSON Schema of the list of collections |
 | [schema/status.schema.json](schema/status.schema.json) | The JSON Schema of the status |
+| [schema/graph.schema.json](schema/graph.schema.json) | The JSON Schema of the link graph |
 | [schema/doctor.schema.json](schema/doctor.schema.json) | The JSON Schema of the report of `doctor`. This report is for the operator and can name hidden documents |
 | [pages](pages) | A third source, with a page that is longer than one answer. The source `ledger` has the same files, but its own policy hides them all |
 | [cases](cases) | One call and its expectations in each file |
@@ -32,18 +33,19 @@ go test ./tests/contract -args -binary=./my-program
 
 A relative path starts at the root of the repository. An empty path is an error. Name only this package, because the tests of other packages do not know the flag.
 
-The program must support these eight forms:
+The program must support these nine forms:
 
 - `index` builds the index and ends with exit code 0. Its stdout has the line `documents: N` and, when it skipped files, the line `skipped: N`.
 - `search [--json] QUERY` writes one search answer to stdout.
 - `get [--json] [--mode=MODE] [--section=LOCATOR] [--offset=N] DOCUMENT` writes one document answer to stdout. A `--` can stand before `DOCUMENT` and `QUERY`.
 - `collections [--json]` writes the list of collections to stdout.
 - `status [--json]` writes the status to stdout.
+- `graph [--json]` writes the [link graph](../../docs/graph.md) to stdout. It reads the sources and not the index.
 - `doctor [--json]` writes its report to stdout. It ends with exit code 0 when every check passes, 1 when a check fails and else 3. Without `--json`, the report has the line `status: pass`, `status: warning` or `status: failure`. With 1 and 3, stderr has the line `lorecite: the status of doctor is failure` or `... warning`.
 - `mcp` serves MCP on stdin and stdout, with exactly the tools `search_knowledge`, `get_document`, `list_collections` and `index_status`. The input of the first is `{"query": string}`. The input of the second is `{"document": string}` with the optional keys `mode`, `section` and `offset`. The other two take no arguments. It ends with exit code 0 when stdin closes.
 - `mcp --http 127.0.0.1:0` serves the same over streamable HTTP at the path `/mcp`, for callers with the token of the environment variable `LORECITE_TOKEN`. It writes one line to stderr that ends with `address=` and the real address, such as `address=127.0.0.1:49152`. It ends with exit code 0 after an interrupt.
 
-With `--json`, stdout has the JSON answer. Without it, stdout has text for people with the same exit code. This text has no control character except line end and tab, and its other layout is no promise. The text of `search`, `get`, `collections` and `status` shows no hidden document. The output of `index` and `doctor` is for the operator and can name hidden documents. So no case can check these two: a test in `contract_test.go` does it.
+With `--json`, stdout has the JSON answer. Without it, stdout has text for people with the same exit code. This text has no control character except line end and tab, and its other layout is no promise. The text of `search`, `get`, `collections`, `status` and `graph` shows no hidden document. The output of `index` and `doctor` is for the operator and can name hidden documents. So no case can check these two: a test in `contract_test.go` does it.
 
 The runner writes a `lorecite.yaml` with the reference configuration of [REFERENCE.md](REFERENCE.md) and the sources `pages` and `ledger` into an empty temporary directory. There it runs `index` once and then all cases. [Configuration](../../docs/configuration.md) describes the file. The environment holds only `PATH`, `HOME` and `USERPROFILE` with the path of an empty directory, and for HTTP the token. For each case that calls a tool, the runner also makes the same call on the command line. Each answer must pass the case, and both must be equal JSON. Each tool of the server needs such a case. When the case expects an error, the command line must end with exit code 1, or with the `exit_code` of the `mcp` call, and an empty stdout.
 
