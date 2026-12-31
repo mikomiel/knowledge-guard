@@ -162,8 +162,9 @@ var (
 	inlineMath = regexp.MustCompile(`\$((?:\\[A-Za-z]|[^\s%$<>\[\]|:\\\x00` + "`" + `])(?:[ ]*(?:\\[A-Za-z]|[^\s%$<>\[\]|:\\\x00` + "`" + `]))*)\$([^0-9$]|$)`)
 	mathBlock  = regexp.MustCompile(`(?m)^\$\$(?:\n?(?:[^$%<\n\x00` + "`" + `]|<[^!$%\n\x00` + "`" + `]))+\n?\$\$$`)
 	openMath   = regexp.MustCompile(`\$\$|\$(?:\n?[^\n])*\n?\x01`)
-	// Some programs also make a link of example.com/a and of an email address.
-	url = regexp.MustCompile(`(?i:://|www\.|mailto:|[\pL\pN]\.[\pL\pN])\S*(?:%%|[\x00\x01])|%%\S*@\S*\.`)
+	// Some programs also make a link of example.com/a and of an email address, with
+	// letters and signs of all languages.
+	url = regexp.MustCompile(`(?i://|mailto:|[^\s.]\.[^\s.%])\S*(?:%%|[\x00\x01])|%%\S*@\S*\.`)
 	// What can start or end other syntax.
 	special = regexp.MustCompile(`[\[\]` + "`" + `]|\\[!-/:-@\[-` + "`" + `{-~]|<[A-Za-z/!?]`)
 

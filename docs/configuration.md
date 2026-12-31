@@ -200,6 +200,20 @@ knowledge-guard --config "knowledge-guard.yaml" index --accept-change notes
 - A file with a new path counts as new, so a file that was moved can wait too.
 - The check sees only the number. It does not notice when other documents replace the same number of documents, or a slow change in many small steps.
 
+## Record of the last build
+
+`index` writes a small JSON file next to the index file, with `.build.json` after its name: `index.db.build.json` for `index.db`. It holds what the index file does not say:
+
+- `hidden` and `skipped_count`: how many documents of the index in use are hidden, for each reason, and how many were skipped. `skipped` has the source, the path and the reason of the first 100.
+- `failure`: the time and the reason of the last run, when it kept the old index. A failed run changes only this part when the numbers belong to the index in use. The next run that replaces the index removes it. A blocked [large change](#large-changes) replaces the index, so it is no failure here.
+- `build`: the random number of the build that the numbers belong to. The index file has the same number.
+
+The numbers are not known when the index file is missing or is from another build, for example after you put an older file back. A failed run then writes the record without `hidden` and `build`, and its `skipped_count` of 0 says nothing. Runs at the same time and a run that is killed can have this result too. The next run that replaces the index writes the numbers again.
+
+A run leaves the record as it was when a signal ends it, when the command line is wrong, or when the configuration has an error. Only one error of the configuration is recorded: a source directory that is missing or is not a directory.
+
+The file is for the operator only, because it can name documents that a reader must not see, see [visibility](visibility.md#hidden-and-missing-documents). In a Git checkout, add it to `.gitignore` together with the index file. `index` never replaces a link or another file with this name, and it makes no directory only for the record. When it cannot write the record, it says so on the standard error output. The index and the exit code stay the same.
+
 ## Exit codes
 
 | Code | Meaning |
