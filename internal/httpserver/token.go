@@ -21,17 +21,17 @@ const (
 // token returns the token. No error holds a part of it.
 func (o Options) token() (string, error) {
 	token, origin := o.Token, TokenVariable
+	// The flag wins over the variable: a shell that has the variable for a client
+	// can also start the server.
 	switch {
-	case token != "" && o.TokenFile != "":
-		return "", errors.New("the token comes from " + TokenVariable + " and from --token-file. Use only one of them")
-	case token == "" && o.TokenFile == "":
-		return "", errors.New("MCP over HTTP needs a token. Set " + TokenVariable + " or use --token-file")
 	case o.TokenFile != "":
 		var err error
 		if token, err = readToken(o.TokenFile); err != nil {
 			return "", fmt.Errorf("read the token file: %w", err)
 		}
 		origin = "the token file"
+	case token == "":
+		return "", errors.New("MCP over HTTP needs a token. Set " + TokenVariable + " or use --token-file")
 	}
 	// An HTTP header carries other characters not at all or in more than one way.
 	if strings.ContainsFunc(token, func(r rune) bool { return r <= ' ' || r > '~' }) {
