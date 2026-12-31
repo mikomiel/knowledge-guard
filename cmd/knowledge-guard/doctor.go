@@ -169,7 +169,7 @@ func diagnose(ctx context.Context, file string) diagnosis {
 	case err != nil:
 		d.add("build", notVerified, err.Error(), "Correct this problem. "+rebuild())
 	case !known:
-		d.add("build", notVerified, "the record of the last build does not belong to this index", rebuild())
+		d.add("build", notVerified, "the record of the last build is damaged or does not belong to this index", rebuild())
 	case len(blocked) == 0:
 		d.add("build", pass, "the record names no failed build after the build of this index, which started at "+built.Format(time.RFC3339), "")
 	}

@@ -124,9 +124,9 @@ func TestDoctor(t *testing.T) {
 	d.call(0, "index")
 	// The index file is newer than the start of its build.
 	d.must(os.Chtimes(database, time.Time{}, time.Now().Add(time.Hour)))
-	info, err := os.Stat(database)
+	record, err := index.ReadRecord(database)
 	d.must(err)
-	d.must(index.WriteRecord(database, index.Report{Modified: info.ModTime(), Hidden: map[policy.Reason]int{policy.ReasonStatus: 1}}, nil))
+	d.must(index.WriteRecord(database, index.Report{Build: record.Build, Hidden: map[policy.Reason]int{policy.ReasonStatus: 1}}, nil))
 	built := regexp.MustCompile(`"built_at":"([^"]+)"`).FindStringSubmatch(d.call(0, "status", "--json"))[1]
 	d.doctor("good", 0, "pass configuration : sources: 1", "pass git : no source needs it", "pass index ",
 		"pass build : .*, which started at "+built+" ", `pass documents : in the index: 1, hidden \(status\): 1 `, "pass skipped ")
@@ -142,7 +142,6 @@ func TestDoctor(t *testing.T) {
 	d.write(map[string]string{"index.db": string(good[:len(good)/2])})
 	d.doctor("damaged", 1, broken("failure index : the file .* cannot be used: .*not an index, or not readable .*\\| Run "+command+`\. When it refuses the file, `)...)
 	d.write(map[string]string{"index.db": string(good), "my notes.yaml": notesOnly + "policy: {allow_audiences: [crew]}\n"})
-	d.must(os.Chtimes(database, time.Time{}, info.ModTime()))
 	d.doctor("other configuration", 1, broken("failure index : the index was made with another configuration: .*index.db \\| Run .*MCP server again")...)
 	d.write(map[string]string{"my notes.yaml": notesOnly})
 
@@ -156,18 +155,24 @@ func TestDoctor(t *testing.T) {
 	failed := failedBuild + `.*\. Searches use the index from before it \| `
 	d.doctor("directory is back", 1, failed)
 
-	// The numbers belong to an index file with another time.
+	// The numbers belong to the index of another build.
 	numbers := []string{"not_verified documents : in the index: 1. The number of hidden documents is not known ", "not_verified skipped : the number"}
-	old := info.ModTime().Add(-time.Hour)
-	d.must(os.Chtimes(database, time.Time{}, old))
+	otherBuild := func() {
+		data, err := os.ReadFile(database)
+		d.must(err)
+		data[63] ^= 1 // the last byte of user_version, https://www.sqlite.org/fileformat2.html
+		d.write(map[string]string{"index.db": string(data)})
+		d.must(os.Chtimes(database, time.Time{}, time.Now().Add(-time.Hour)))
+	}
+	otherBuild()
 	d.doctor("failure without numbers", 1, append([]string{failed}, numbers...)...)
 	d.must(os.Remove(database))
 	if _, text := d.doctor("failure without an index", 1, "failure index ", failedBuild, "not_verified documents ", "not_verified skipped "); strings.Contains(text, "Searches use") {
 		t.Errorf("no index, but %s", text)
 	}
 	d.call(0, "index")
-	d.must(os.Chtimes(database, time.Time{}, old))
-	d.doctor("older index", 3, append([]string{"not_verified build : the record of the last build does not belong to this index "}, numbers...)...)
+	otherBuild()
+	d.doctor("older index", 3, append([]string{"not_verified build : the record of the last build is damaged or does not belong to this index "}, numbers...)...)
 	d.write(map[string]string{"index.db.build.json": "mine"})
 	d.doctor("foreign record", 3, append([]string{"not_verified build : .* is not a record of a build: look at it, then move it "}, numbers...)...)
 	d.must(os.Remove(database + ".build.json"))
@@ -235,10 +240,10 @@ func TestDoctorNamesSkippedDocuments(t *testing.T) {
 
 	// The texts come from documents, from Git and from a record that anybody can change.
 	const bad = "bad\x1b[2J\nvalue"
-	info, err := os.Stat(filepath.Join(d.dir, "index.db"))
+	record, err := index.ReadRecord(filepath.Join(d.dir, "index.db"))
 	d.must(err)
 	for _, failure := range []*index.Failure{nil, {Time: time.Now(), Reason: bad}} {
-		d.must(index.WriteRecord(filepath.Join(d.dir, "index.db"), index.Report{Modified: info.ModTime(), Hidden: map[policy.Reason]int{}, Skipped: []index.Skipped{{Source: bad, Path: bad, Reason: bad}}}, failure))
+		d.must(index.WriteRecord(filepath.Join(d.dir, "index.db"), index.Report{Build: record.Build, Hidden: map[policy.Reason]int{}, Skipped: []index.Skipped{{Source: bad, Path: bad, Reason: bad}}}, failure))
 	}
 	if text := d.call(1, "doctor"); strings.Count(text, "bad [2J value") != 3 || !strings.Contains(text, `"bad\x1b[2J\nvalue"`) || strings.Contains(text, "\x1b") {
 		t.Errorf("control characters in %q", text)
