@@ -117,8 +117,10 @@ Over HTTP:
 The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) needs Node.js. This command starts the server and lists its tools:
 
 ```sh
-npx @modelcontextprotocol/inspector --cli /path/to/knowledge-guard --config /path/to/knowledge-guard.yaml mcp --method tools/list
+npx @modelcontextprotocol/inspector --cli --method tools/list -- /path/to/knowledge-guard --config /path/to/knowledge-guard.yaml mcp
 ```
+
+Keep the `--`: without it, the Inspector takes `--config` as its own option.
 
 ## When it does not work
 
