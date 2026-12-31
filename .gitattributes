@@ -4,3 +4,5 @@
 /tests/contract/pages/** text eol=lf
 # The baseline check compares bytes.
 /tests/contract/baseline/baseline.json text eol=lf
+# The test of the skill needs these line ends.
+/skills/** text eol=lf
