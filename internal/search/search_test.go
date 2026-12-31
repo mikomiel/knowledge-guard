@@ -345,6 +345,10 @@ func TestQueryTerms(t *testing.T) {
 			t.Errorf("63 other words and %q: %d results, want %d", add, len(got), want)
 		}
 	}
+	// The second dock takes no place, so the pump is the last of 64 words.
+	if got := mustSearch(t, s, strings.TrimPrefix(query.String(), "zz0 ")+"dock dock-pump").Results; len(got) != 1 {
+		t.Errorf("a repeated word: %d results, want 1", len(got))
+	}
 }
 
 func TestQuestionWords(t *testing.T) {

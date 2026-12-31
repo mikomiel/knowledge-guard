@@ -44,8 +44,10 @@ func queryParts(query string) []part {
 			if len(terms) == 1 && leftOut[terms[0].Word] && (len(terms[0].Word) == 1 || strings.ToUpper(field) != field) {
 				continue
 			}
-			for i := range terms[:min(len(terms), left)] {
-				add(terms[i : i+1])
+			for i := range terms {
+				if left > 0 {
+					add(terms[i : i+1])
+				}
 			}
 			if len(terms) > 1 && len(terms) <= left {
 				add(terms)
