@@ -54,9 +54,9 @@ func parseFile(t *testing.T, path string) (*doc.Document, error) {
 		t.Fatal(err)
 	}
 	if strings.HasSuffix(path, ".txt") {
-		return doc.ParseText(raw)
+		return defaults.ParseText(raw)
 	}
-	return doc.ParseMarkdown(raw)
+	return defaults.ParseMarkdown(raw)
 }
 
 func TestGoldenSections(t *testing.T) {
@@ -123,7 +123,7 @@ func TestFrontMatter(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := doc.ParseMarkdown([]byte(tc.front + tc.body))
+			got, err := defaults.ParseMarkdown([]byte(tc.front + tc.body))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -189,7 +189,7 @@ func TestFrontMatterErrors(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			for name, parse := range map[string]func([]byte) (*doc.Document, error){"Markdown": doc.ParseMarkdown, "text": doc.ParseText} {
+			for name, parse := range map[string]func([]byte) (*doc.Document, error){"Markdown": defaults.ParseMarkdown, "text": defaults.ParseText} {
 				if got, err := parse([]byte(tc.raw)); got != nil || !errors.Is(err, doc.ErrFrontMatter) {
 					t.Errorf("%s: document %+v, error %v, want ErrFrontMatter", name, got, err)
 				}
@@ -200,14 +200,14 @@ func TestFrontMatterErrors(t *testing.T) {
 
 func TestEncoding(t *testing.T) {
 	for _, raw := range []string{"\xff", "---\nid: \xf3\n---\n", "# a\n\ntext \xc5"} {
-		if _, err := doc.ParseMarkdown([]byte(raw)); !errors.Is(err, doc.ErrEncoding) {
+		if _, err := defaults.ParseMarkdown([]byte(raw)); !errors.Is(err, doc.ErrEncoding) {
 			t.Errorf("ParseMarkdown(%q): error %v, want ErrEncoding", raw, err)
 		}
-		if _, err := doc.ParseText([]byte(raw)); !errors.Is(err, doc.ErrEncoding) {
+		if _, err := defaults.ParseText([]byte(raw)); !errors.Is(err, doc.ErrEncoding) {
 			t.Errorf("ParseText(%q): error %v, want ErrEncoding", raw, err)
 		}
 	}
-	if _, err := doc.ParseMarkdown([]byte("# a\x00b\n")); err != nil {
+	if _, err := defaults.ParseMarkdown([]byte("# a\x00b\n")); err != nil {
 		t.Errorf("NUL byte: %v", err)
 	}
 }
@@ -217,7 +217,7 @@ func TestParseText(t *testing.T) {
 		"\ufeff# T\n": {BodyStart: 3},
 		"\ufeff---\nid: a\naudience: [board]\n---\n# T\n": {ID: "a", Audience: []string{"board"}, BodyStart: 35},
 	} {
-		got, err := doc.ParseText([]byte(raw))
+		got, err := defaults.ParseText([]byte(raw))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -260,7 +260,7 @@ func TestHeadings(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			d, err := doc.ParseMarkdown([]byte(tc.raw))
+			d, err := defaults.ParseMarkdown([]byte(tc.raw))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -282,7 +282,7 @@ func TestDocumentTitle(t *testing.T) {
 		"## A\n# B\n# C\n":          "B",
 		"## A\n":                    "",
 	} {
-		d, err := doc.ParseMarkdown([]byte(raw))
+		d, err := defaults.ParseMarkdown([]byte(raw))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -308,7 +308,7 @@ func TestHostileInput(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			d, err := doc.ParseMarkdown([]byte(tc.raw + "\n\n# last\n"))
+			d, err := defaults.ParseMarkdown([]byte(tc.raw + "\n\n# last\n"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -322,7 +322,7 @@ func TestHostileInput(t *testing.T) {
 func TestLongTitleEndsWithWholeCharacter(t *testing.T) {
 	long := "x" + strings.Repeat("ł", 40_000)
 	for _, raw := range []string{"# " + long + "\n", long + "\n===\n"} {
-		d, err := doc.ParseMarkdown([]byte(raw))
+		d, err := defaults.ParseMarkdown([]byte(raw))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -346,7 +346,7 @@ func TestConcurrentUse(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				if _, err := doc.ParseMarkdown(raw); err != nil {
+				if _, err := defaults.ParseMarkdown(raw); err != nil {
 					t.Errorf("%s: %v", f.Path, err)
 				}
 			}
@@ -371,7 +371,7 @@ func FuzzParseMarkdown(f *testing.F) {
 	f.Add([]byte("\ufeff---\nid: &a x\naliases: [*a, 1]\n...\n\t# b\n   c\n ===\n<a\n>\n1. d\n\n\n   # e\n"))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		before := bytes.Clone(raw)
-		d, err := doc.ParseMarkdown(raw)
+		d, err := defaults.ParseMarkdown(raw)
 		if !bytes.Equal(raw, before) {
 			t.Fatal("the input changed")
 		}
@@ -381,7 +381,7 @@ func FuzzParseMarkdown(f *testing.F) {
 			}
 			return
 		}
-		again, err := doc.ParseMarkdown(raw)
+		again, err := defaults.ParseMarkdown(raw)
 		if err != nil || !reflect.DeepEqual(d, again) {
 			t.Fatalf("the second result differs: %+v and %+v, error %v", d, again, err)
 		}

@@ -120,11 +120,11 @@ func (w *writer) add(ctx context.Context, s Source, file source.File) (problem s
 	if file.Problem != "" {
 		return file.Problem, nil
 	}
-	parse := doc.ParseMarkdown
+	parse := s.Fields.ParseMarkdown
 	switch strings.ToLower(path.Ext(file.Path)) {
 	case ".md", ".markdown", ".mdx":
 	case ".txt":
-		parse = doc.ParseText
+		parse = s.Fields.ParseText
 	default:
 		return "unknown type of file", nil
 	}

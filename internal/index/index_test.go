@@ -369,7 +369,9 @@ func TestOpenRefusesAnotherIndex(t *testing.T) {
 		{"other word rules", change("UPDATE meta SET words = '0'"), "word rules"},
 		// It could show a text file whose audience layout 1 did not read.
 		{"older layout", change("UPDATE meta SET layout = 1"), "layout 1"},
-		{"layout without the headings", change("UPDATE meta SET layout = 2"), "layout 2"},
+		// It could show a document whose front matter has a look-alike of a policy field.
+		{"layout before the full comparison of names", change("UPDATE meta SET layout = 2"), "layout 2"},
+		{"layout without the headings", change("UPDATE meta SET layout = 3"), "layout 3"},
 		{"other layout", change("DROP TABLE meta; CREATE TABLE meta (layout); INSERT INTO meta VALUES (99)"), "layout 99"},
 		{"empty file", write(""), "no such table"},
 		{"no database", write(strings.Repeat("text ", 1000)), "not a database"},

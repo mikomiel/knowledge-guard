@@ -153,7 +153,7 @@ func buildIndex(ctx context.Context, file string, stdout, stderr io.Writer) erro
 		if err != nil {
 			return fmt.Errorf("source %s: %w", s.Name, err)
 		}
-		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files})
+		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields})
 	}
 	report, err := index.Build(ctx, c.Index, c.Fingerprint(), rules, sources)
 	if err != nil {

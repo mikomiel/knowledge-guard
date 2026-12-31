@@ -22,14 +22,15 @@ const (
 	tooLarge = "larger than 4 MiB"
 )
 
-// Read lists the documents of a source, sorted by path, and reads each one when
-// the caller asks for it. The commit is empty for a source without Git. An error
-// in the sequence is its last element: the source as a whole could not be read.
+// Read lists the documents of a source that its patterns select, sorted by path,
+// and reads each one when the caller asks for it. The commit is empty for a source
+// without Git. An error in the sequence is its last element: the source as a whole
+// could not be read.
 func Read(ctx context.Context, s config.Source) (commit string, files iter.Seq2[File, error], err error) {
 	if s.Git {
-		return readGit(ctx, s.Path)
+		return readGit(ctx, s)
 	}
-	return "", readDirectory(ctx, s.Path), nil
+	return "", readDirectory(ctx, s), nil
 }
 
 // openRoot checks the path after the open, so that no link can come in between.
@@ -62,16 +63,16 @@ func checkRoot(root *os.Root, dir string) error {
 	return nil
 }
 
-func readDirectory(ctx context.Context, dir string) iter.Seq2[File, error] {
+func readDirectory(ctx context.Context, s config.Source) iter.Seq2[File, error] {
 	return func(yield func(File, error) bool) {
 		// A root refuses a path that leaves the directory, also through a link.
-		root, err := openRoot(dir)
+		root, err := openRoot(s.Path)
 		if err != nil {
 			yield(File{}, err)
 			return
 		}
 		defer root.Close() // It was only read.
-		files, err := list(ctx, root)
+		files, err := list(ctx, root, s)
 		if err != nil {
 			yield(File{}, err)
 			return
@@ -95,7 +96,7 @@ func readDirectory(ctx context.Context, dir string) iter.Seq2[File, error] {
 
 // list returns the documents without their text, and each directory that cannot
 // be read as a File with a Problem.
-func list(ctx context.Context, root *os.Root) ([]File, error) {
+func list(ctx context.Context, root *os.Root, s config.Source) ([]File, error) {
 	var files []File
 	err := fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
@@ -110,7 +111,7 @@ func list(ctx context.Context, root *os.Root) ([]File, error) {
 			}
 		case err != nil:
 			files = append(files, File{Path: path, Problem: err.Error()})
-		case entry.Type().IsRegular() && config.IsDocument(path):
+		case entry.Type().IsRegular() && config.IsDocument(path) && s.Selects(path):
 			files = append(files, File{Path: path, Problem: pathProblem(path)})
 		}
 		return nil
