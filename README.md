@@ -45,7 +45,7 @@ sources:
 ./knowledge-guard get --json handbook/index.md   # print the outline of a document as JSON
 ./knowledge-guard collections --json             # print the sources with their number of documents
 ./knowledge-guard status --json                  # print when the index was built and whether it is complete
-./knowledge-guard doctor                         # check the configuration, the index and its last build
+./knowledge-guard doctor                         # check the configuration, the sources and the index
 ./knowledge-guard mcp                            # serve MCP on standard input and output
 ```
 

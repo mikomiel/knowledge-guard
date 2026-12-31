@@ -239,11 +239,13 @@ func buildIndex(ctx context.Context, file string, accepted []string, stdout, std
 func buildSources(ctx context.Context, c *config.Config, rules policy.Rules, accepted []string, start time.Time) (index.Report, []string, error) {
 	var sources []index.Source
 	var notes []string
-	for _, s := range c.Sources {
+	digests := make([]string, len(c.Sources))
+	for i, s := range c.Sources {
 		commit, files, err := source.Read(ctx, s)
 		if err != nil {
 			return index.Report{}, nil, fmt.Errorf("source %s: %w", s.Name, err)
 		}
+		files = source.WithDigest(files, func(digest string) { digests[i] = digest })
 		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields,
 			Limit: index.Limit{Percent: s.Drift.Percent, Minimum: s.Drift.Minimum, Accept: slices.Contains(accepted, s.Name)}})
 		if !s.Git {
@@ -259,6 +261,10 @@ func buildSources(ctx context.Context, c *config.Config, rules policy.Rules, acc
 		}
 	}
 	report, err := index.Build(ctx, c.Index, c.Fingerprint(), start, rules, sources)
+	report.Digests = map[string]string{}
+	for i, s := range c.Sources {
+		report.Digests[s.Name] = digests[i]
+	}
 	return report, notes, err
 }
 
