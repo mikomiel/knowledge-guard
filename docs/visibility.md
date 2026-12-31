@@ -51,9 +51,11 @@ The [record of the last build](configuration.md#record-of-the-last-build), a fil
 
 The output of [`doctor`](doctor.md) can name hidden documents too, as the output of `index` does: it gives the paths and the reasons from the record, and the numbers of a blocked source. It is for the operator only. No MCP tool gives it.
 
-`collections --json` and the MCP tool `list_collections` count only the visible documents in the index. A source without one is not listed, so it looks like a source that is not configured. This is also so after a blocked [large change](configuration.md#large-changes): the answer does not count the documents that wait. One difference stays: a file whose `id` has the form of a citation of a configured source is [skipped](configuration.md#which-files-are-documents), also when every document of that source is hidden.
+`collections` and the MCP tool `list_collections` count only the visible documents in the index. A source without one is not listed, so it looks like a source that is not configured. This is also so after a blocked [large change](configuration.md#large-changes): the answer does not count the documents that wait. One difference stays: a file whose `id` has the form of a citation of a configured source is [skipped](configuration.md#which-files-are-documents), also when every document of that source is hidden.
 
-`status --json` and the MCP tool `index_status` give only the flag `index_incomplete` and the start of the last `index` that replaced the index file.
+`status` and the MCP tool `index_status` give only the flag `index_incomplete` and the start of the last `index` that replaced the index file.
+
+The text of `collections` and `status` and their JSON come from the same released answer.
 
 ## When a hidden document disappears
 

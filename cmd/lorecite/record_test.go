@@ -59,7 +59,7 @@ func TestRecordOfTheLastBuild(t *testing.T) {
 			return
 		}
 		if f := record.Failure; f == nil || !strings.Contains(f.Reason, failure) || f.Time.Before(start) || f.Time.After(time.Now()) ||
-			stderr != "lorecite: "+f.Reason+"\n" && !strings.Contains(stderr, "\x1b") {
+			stderr != "lorecite: "+f.Reason+"\n" || strings.Contains(stderr, "\x1b") {
 			t.Errorf("%s: failure %+v, stderr %q, want %q", state, f, stderr, failure)
 		}
 	}
@@ -99,7 +99,7 @@ func TestRecordOfTheLastBuild(t *testing.T) {
 		t.Errorf("answers after a failure %s\nwant %s", got, want)
 	}
 	writeFiles(t, dir, map[string]string{"lorecite.yaml": strings.Replace(configuration, "path: notes", `path: "gone\e[2J"`, 1)})
-	check("control character", 1, "gone [2J")
+	check("control character", 1, "gone�[2J")
 	writeFiles(t, dir, map[string]string{"lorecite.yaml": strings.Replace(configuration, "path: notes", "path: notes, git: true", 1)})
 	check("not a Git checkout", 1, "source notes: ")
 	writeFiles(t, dir, map[string]string{"lorecite.yaml": configuration})

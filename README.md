@@ -55,8 +55,8 @@ Then build the program and the index, search, and read the one section that answ
 ```sh
 go build ./cmd/lorecite
 ./lorecite --config examples/lorecite.yaml index
-./lorecite --config examples/lorecite.yaml search --json "how long do you keep an umbrella"
-./lorecite --config examples/lorecite.yaml get --json --mode section --section umbrellas handbook:lost-property.md
+./lorecite --config examples/lorecite.yaml search "how long do you keep an umbrella"
+./lorecite --config examples/lorecite.yaml get --mode section --section umbrellas handbook:lost-property.md
 ```
 
 `index` says that it has two documents and hides one. That one names an audience, and the [policy](docs/visibility.md) allows none by default.
@@ -77,12 +77,14 @@ sources:
 | Command | It does |
 |---|---|
 | `index` | Builds the index. |
-| `search --json "lost property"` | Prints the sections that fit. |
-| `get --json handbook:index.md` | Prints a document, or [a part of it](docs/reading.md). |
-| `collections --json` | Prints the sources with their number of documents. |
-| `status --json` | Prints when the index was built and whether it is complete. |
+| `search "lost property"` | Prints the sections that fit. |
+| `get handbook:index.md` | Prints a document, or [a part of it](docs/reading.md). |
+| `collections` | Prints the sources with their number of documents. |
+| `status` | Prints when the index was built and whether it is complete. |
 | `doctor` | Checks the configuration, the sources and the index, see [doctor](docs/doctor.md). |
 | `mcp` | Serves MCP on standard input and output, or [over HTTP](docs/http.md). |
+
+`search`, `get`, `collections` and `status` print [text for people](docs/output.md), and with `--json` they print JSON for programs.
 
 For an Obsidian vault, add [`syntax: obsidian`](docs/configuration.md#obsidian-vaults) to its source: then its comments are not in the index.
 

@@ -248,7 +248,7 @@ func TestDoctorNamesSkippedDocuments(t *testing.T) {
 	for _, failure := range []*index.Failure{nil, {Time: time.Now(), Reason: bad}} {
 		d.must(index.WriteRecord(filepath.Join(d.dir, "index.db"), index.Report{Build: record.Build, Hidden: map[policy.Reason]int{}, Skipped: []index.Skipped{{Source: bad, Path: bad, Reason: bad}}}, failure))
 	}
-	if text := d.call(1, "doctor"); strings.Count(text, "bad [2J value") != 3 || !strings.Contains(text, `"bad\x1b[2J\nvalue"`) || strings.Contains(text, "\x1b") {
+	if text := d.call(1, "doctor"); strings.Count(text, "bad�[2J value") != 3 || !strings.Contains(text, `"bad\x1b[2J\nvalue"`) || strings.Contains(text, "\x1b") {
 		t.Errorf("control characters in %q", text)
 	}
 }

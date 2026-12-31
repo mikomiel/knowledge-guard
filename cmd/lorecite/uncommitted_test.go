@@ -73,7 +73,7 @@ func TestIndexNamesUncommittedChanges(t *testing.T) {
 	writeFiles(t, book, map[string]string{".git/info/attributes": "a.md filter=warn\n", "a.md": "A\n"})
 	// Git can run the filter more than once, so the warning can repeat.
 	_, _, warned := index()
-	const warning = "source book: cannot check for changes that are not committed: git status: trouble [2J"
+	const warning = "source book: cannot check for changes that are not committed: git status: trouble�[2J"
 	if !strings.HasPrefix(warned, warning) || !strings.HasSuffix(warned, "\n"+changes+"3\n") || strings.Count(warned, "\n") != 2 || strings.Contains(warned, "\x1b") {
 		t.Errorf("warning: stderr %q", warned)
 	}

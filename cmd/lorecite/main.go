@@ -17,7 +17,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -40,17 +39,18 @@ commands:
   index [--accept-change SOURCE]...
                         build the index, also when the number of documents of
                         this SOURCE changed too much
-  search --json QUERY   print the answer as JSON
-  get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
-                        print a document or a part of it as JSON
-  collections --json    print the sources with their number of documents as JSON
-  status --json         print the time and the state of the index as JSON
+  search [--json] QUERY find sections
+  get [--json] [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
+                        print a document or a part of it
+  collections [--json]  print the sources with their number of documents
+  status [--json]       print the time and the state of the index
   doctor [--json]       check the configuration, the sources, the index and its last build
   mcp                   serve MCP on standard input and output
   mcp --http ADDRESS [--token-file FILE] [--allow-origin ORIGIN]...
                         serve MCP over HTTP, with the token in
                         LORECITE_TOKEN or in the token file
 
+Without --json, the output is text for people, and it can change. Programs use --json.
 The default FILE is lorecite.yaml in the current directory.
 A MODE is outline, summary, section or full. A DOCUMENT is a doc_id or a citation
 from a search, or a link such as '[[NAME]]'. Write -- before a QUERY or a DOCUMENT
@@ -78,12 +78,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case reported:
 		return int(code)
 	case errors.Is(err, errUsage):
-		fmt.Fprintln(stderr, err)
+		fmt.Fprintln(stderr, plain(err.Error()))
 		return 2
 	case ctx.Err() != nil:
 		err = errors.New("interrupted")
 	}
-	fmt.Fprintln(stderr, "lorecite:", err)
+	fmt.Fprintln(stderr, "lorecite:", plain(err.Error()))
 	return 1
 }
 
@@ -143,16 +143,16 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		return doctor(ctx, *file, asJSON, stdout)
 	case name == "mcp" && flags.NArg() == 0 && (web.Address != "" || web.TokenFile == "" && web.Origins == nil):
 		return serve(ctx, *file, web, stderr)
-	case asJSON && name == "collections" && flags.NArg() == 0:
-		return printAnswer(*file, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
+	case name == "collections" && flags.NArg() == 0:
+		return printAnswer(*file, asJSON, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
 			return read.New(c.Index, c.Fingerprint(), rules).Collections(ctx)
 		})
-	case asJSON && name == "status" && flags.NArg() == 0:
-		return printAnswer(*file, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
+	case name == "status" && flags.NArg() == 0:
+		return printAnswer(*file, asJSON, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
 			return read.New(c.Index, c.Fingerprint(), rules).Status(ctx)
 		})
-	case asJSON && (name == "search" || name == "get") && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
-		return printAnswer(*file, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
+	case (name == "search" || name == "get") && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
+		return printAnswer(*file, asJSON, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
 			if name == "search" {
 				return search.New(c.Index, c.Fingerprint(), rules).Search(ctx, flags.Arg(0))
 			}
@@ -289,9 +289,11 @@ func changeNumbers(c index.Change) string {
 	return fmt.Sprintf("%d documents before, %d now, %d in the index", c.Before, c.Now, c.Indexed)
 }
 
-func indexCommand(file string) string {
-	return "lorecite --config " + quote(file, runtime.GOOS == "windows") + " index"
+func commandLine(file, command string) string {
+	return "lorecite --config " + quote(file, runtime.GOOS == "windows") + " " + command
 }
+
+func indexCommand(file string) string { return commandLine(file, "index") }
 
 // quote returns the path as one argument that a user can copy into a shell. On
 // Windows, a path cannot hold a double quote, and cmd.exe knows no other quotes.
@@ -300,16 +302,6 @@ func quote(path string, windows bool) string {
 		return `"` + path + `"`
 	}
 	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
-}
-
-// oneLine replaces the control characters of a text from a document or from Git.
-func oneLine(text string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, text)
 }
 
 // skippedLine names one document. Its path and the reason can have control characters,
@@ -342,7 +334,7 @@ func printReport(report index.Report, took time.Duration, stdout, stderr io.Writ
 	return err
 }
 
-func printAnswer(file string, stdout io.Writer, ask func(*config.Config, policy.Rules) (any, error)) error {
+func printAnswer(file string, asJSON bool, stdout io.Writer, ask func(*config.Config, policy.Rules) (any, error)) error {
 	c, rules, err := load(file)
 	if err != nil {
 		return err
@@ -352,6 +344,10 @@ func printAnswer(file string, stdout io.Writer, ask func(*config.Config, policy.
 		return fmt.Errorf("%w. The command index makes a new one. The configuration is %q", err, file)
 	}
 	if err != nil {
+		return err
+	}
+	if !asJSON {
+		_, err = io.WriteString(stdout, answerText(file, answer))
 		return err
 	}
 	text, err := json.Marshal(answer)
