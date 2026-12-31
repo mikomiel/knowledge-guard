@@ -5,6 +5,7 @@
   "equals": {
     "/index_incomplete": true,
     "/results/0/doc_id": "vault/notatki/przystan-polnocna.md",
-    "/results/0/source": "vault:notatki/przystan-polnocna.md#dojazd"
+    "/results/0/citation": "vault:notatki/przystan-polnocna.md#dojazd",
+    "/results/0/hierarchy": ["Przystań Północna", "Dojazd"]
   }
 }

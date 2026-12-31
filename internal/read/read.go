@@ -21,6 +21,8 @@ var (
 	// ErrRequest reports a request that has no answer for any document or for
 	// this one, for example an offset after the end.
 	ErrRequest = errors.New("invalid request")
+	// ErrMode reports a mode that does not exist. It is an ErrRequest.
+	ErrMode = fmt.Errorf("%w: the mode is not outline, summary, section or full", ErrRequest)
 	// ErrSection reports that a visible document has no section with the locator.
 	ErrSection = errors.New("section not found")
 )
@@ -50,16 +52,18 @@ type Request struct {
 
 // Answer is what the command line and MCP return. tests/contract describes it.
 type Answer struct {
-	DocID           string    `json:"doc_id"`
-	Source          string    `json:"source"`
-	Title           string    `json:"title"`
-	Mode            string    `json:"mode"`
-	IndexIncomplete bool      `json:"index_incomplete"`
-	SecurityFlags   []string  `json:"security_flags"`
-	Outline         []Heading `json:"outline,omitzero"` // only in the mode outline
-	Text            *string   `json:"text,omitzero"`    // in all other modes
-	Truncated       bool      `json:"truncated"`
-	NextOffset      int       `json:"next_offset,omitzero"`
+	DocID           string   `json:"doc_id"`
+	Citation        string   `json:"citation"`
+	Title           string   `json:"title"`
+	Mode            string   `json:"mode"`
+	IndexIncomplete bool     `json:"index_incomplete"`
+	SecurityFlags   []string `json:"security_flags"`
+	// PreambleChars is the size of the text before the first heading, only in the mode outline.
+	PreambleChars int       `json:"preamble_chars,omitzero"`
+	Outline       []Heading `json:"outline,omitzero"` // only in the mode outline
+	Text          *string   `json:"text,omitzero"`    // in all other modes
+	Truncated     bool      `json:"truncated"`
+	NextOffset    int       `json:"next_offset,omitzero"`
 }
 
 type Heading struct {
@@ -87,7 +91,7 @@ func (r *Reader) Read(ctx context.Context, request Request) (Answer, error) {
 	switch request.Mode {
 	case "", modeOutline, modeSummary, modeSection, modeFull:
 	default:
-		return Answer{}, fmt.Errorf("%w: the mode is not outline, summary, section or full", ErrRequest)
+		return Answer{}, ErrMode
 	}
 	switch {
 	case request.Offset < 0:
@@ -177,12 +181,12 @@ func (r *Reader) read(ctx context.Context, request Request) (Answer, error) {
 	citation := index.Citation(d.source, d.commit, d.path, section)
 	a.answer = Answer{
 		DocID:           a.show(d.docID),
-		Source:          a.show(citation),
+		Citation:        a.show(citation),
 		Title:           a.show(d.title),
 		Mode:            mode,
 		IndexIncomplete: file.Incomplete,
 	}
-	if a.answer.DocID != d.docID || a.answer.Source != citation {
+	if a.answer.DocID != d.docID || a.answer.Citation != citation {
 		return Answer{}, policy.ErrNotFound // They would name another document.
 	}
 	switch mode {
@@ -325,6 +329,7 @@ func (a *answerer) show(text string) string {
 
 func (a *answerer) outline(sections []part, offset int) error {
 	if len(sections) > 0 && sections[0].level == 0 {
+		a.answer.PreambleChars = utf8.RuneCountInString(a.release(join(sections[:1])).Text())
 		sections = sections[1:]
 	}
 	if err := checkOffset(offset, len(sections)); err != nil {

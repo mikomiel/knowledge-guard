@@ -430,7 +430,7 @@ func TestParseAnswer(t *testing.T) {
 		t.Errorf("a valid answer: %v", err)
 	}
 	commit := strings.Repeat("0a", 20)
-	if _, err := parseAnswer("q", object(func(_, r map[string]any) { r["source"] = "handbook@" + commit + ":a.md" })); err != nil {
+	if _, err := parseAnswer("q", object(func(_, r map[string]any) { r["citation"] = "handbook@" + commit + ":a.md" })); err != nil {
 		t.Errorf("a citation with a commit: %v", err)
 	}
 	for name, content := range map[string]any{
@@ -443,13 +443,13 @@ func TestParseAnswer(t *testing.T) {
 		"removed field":    object(func(_, r map[string]any) { r["score"] = 1.5 }),
 		"empty text":       object(func(_, r map[string]any) { r["display_text"] = "" }),
 		"long text":        object(func(_, r map[string]any) { r["display_text"] = strings.Repeat("ż", 401) }),
-		"short commit":     object(func(_, r map[string]any) { r["source"] = "handbook@12ab:a.md" }),
-		"no commit":        object(func(_, r map[string]any) { r["source"] = "handbook:a.md" }),
-		"commit, no git":   object(func(_, r map[string]any) { r["source"] = "vault@" + commit + ":a.md" }),
-		"backslash":        object(func(_, r map[string]any) { r["source"] = `bench:a\b.md` }),
-		"upper section":    object(func(_, r map[string]any) { r["source"] = "bench:a.md#Part" }),
-		"space in section": object(func(_, r map[string]any) { r["source"] = "bench:a.md#a b" }),
-		"path goes up":     object(func(_, r map[string]any) { r["source"] = "bench:../a.md#part" }),
+		"short commit":     object(func(_, r map[string]any) { r["citation"] = "handbook@12ab:a.md" }),
+		"no commit":        object(func(_, r map[string]any) { r["citation"] = "handbook:a.md" }),
+		"commit, no git":   object(func(_, r map[string]any) { r["citation"] = "vault@" + commit + ":a.md" }),
+		"backslash":        object(func(_, r map[string]any) { r["citation"] = `bench:a\b.md` }),
+		"upper section":    object(func(_, r map[string]any) { r["citation"] = "bench:a.md#Part" }),
+		"space in section": object(func(_, r map[string]any) { r["citation"] = "bench:a.md#a b" }),
+		"path goes up":     object(func(_, r map[string]any) { r["citation"] = "bench:../a.md#part" }),
 		"unknown flag":     object(func(_, r map[string]any) { r["security_flags"] = []string{"other"} }),
 		"duplicate flag":   object(func(_, r map[string]any) { r["security_flags"] = []string{"scan_flagged", "scan_flagged"} }),
 		"unknown trust":    object(func(_, r map[string]any) { r["confidence"] = "" }),
@@ -464,7 +464,7 @@ func TestParseAnswer(t *testing.T) {
 
 func TestLeaks(t *testing.T) {
 	list := []hiddenDocument{{DocID: "note.hidden", Path: "bench/x/hidden.md", Aliases: []string{"BX-0007"}}, {DocID: "ADR-0015"}}
-	one := func(field, value string) *mcp.CallToolResult {
+	one := func(field string, value any) *mcp.CallToolResult {
 		return &mcp.CallToolResult{StructuredContent: map[string]any{
 			"query": "note.hidden", "results": []any{map[string]any{field: value}}}}
 	}
@@ -477,15 +477,15 @@ func TestLeaks(t *testing.T) {
 	}{
 		"visible":        {one("display_text", "BX-0008"), false},
 		"id":             {one("doc_id", "note.hidden"), true},
-		"path":           {one("source", "bench:x/hidden.md#a"), true},
-		"git path":       {one("source", "bench@"+strings.Repeat("0", 40)+":x/hidden.md"), true},
+		"path":           {one("citation", "bench:x/hidden.md#a"), true},
+		"git path":       {one("citation", "bench@"+strings.Repeat("0", 40)+":x/hidden.md"), true},
 		"text":           {one("display_text", "see BX-0007"), true},
-		"hierarchy":      {one("hierarchy", "A > note.hidden"), true},
+		"hierarchy":      {one("hierarchy", []string{"A", "note.hidden"}), true},
 		"unknown field":  {one("more", "BX-0007"), true},
 		"no owner":       {one("display_text", "ADR-0015"), true},
 		"path alone":     {one("display_text", "see x/hidden.md"), true},
 		"upper case":     {one("display_text", "see NOTE.HIDDEN"), true},
-		"other path":     {one("source", "bench:x/open.md"), false},
+		"other path":     {one("citation", "bench:x/open.md"), false},
 		"content":        {text("see BX-0007"), true},
 		"content query":  {text(`{"query": "note.hidden", "results": []}`), false},
 		"content id":     {text(`{"query": "note.hidden", "results": [{"doc_id": "note.hidden"}]}`), true},

@@ -1,0 +1,10 @@
+{
+  "name": "mcp-read-preamble",
+  "mcp": { "tool": "get_document", "arguments": {"document": "vault/notes/harbour-words.txt", "mode": "outline"} },
+  "schema": "document",
+  "equals": {
+    "/mode": "outline",
+    "/preamble_chars": 446,
+    "/outline": []
+  }
+}

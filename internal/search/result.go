@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/mikomiel/lorecite/internal/index"
 	"github.com/mikomiel/lorecite/internal/policy"
@@ -53,9 +52,6 @@ func (s *Searcher) result(ctx context.Context, file *index.Reader, h hit, parts 
 	for i := range hierarchy {
 		hierarchy[i] = release(hierarchy[i])
 	}
-	// The ">" between two headings can complete a tag, so the joined text goes
-	// through the policy too.
-	joined := release(strings.Join(hierarchy, " > "))
 	if denied != nil {
 		return Result{}, 0, false, nil
 	}
@@ -70,8 +66,8 @@ func (s *Searcher) result(ctx context.Context, file *index.Reader, h hit, parts 
 	slices.Sort(flags)
 	return Result{
 		DocID:         docID,
-		Source:        citation,
-		Hierarchy:     joined,
+		Citation:      citation,
+		Hierarchy:     append([]string{}, hierarchy...),
 		DisplayText:   display,
 		ExactIDMatch:  h.exact,
 		Confidence:    confidence(h.exact, slices.DeleteFunc(slices.Clone(parts), part.repeats), index.Head(title, hierarchy), text),
