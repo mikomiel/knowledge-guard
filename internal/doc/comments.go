@@ -52,11 +52,10 @@ func (f Fields) WithoutComments(raw []byte) ([]byte, error) {
 //
 // A marker that is only text would shift all pairs after it, and then the text of
 // a comment would stay. This needs other syntax that starts before the marker and
-// ends after it, so the paragraph of a marker must have none. When the whole
-// paragraph is in math or HTML, a comment on one line is still a pair, except in an
-// element such as pre, where it can be code. One over
-// more lines is not, so nothing may be open at its markers. The same is so for code
-// that holds a marker, because syntax that is open before it can end in it.
+// ends after it, so the paragraph of a marker must have none. No block of code, math
+// or HTML may be open there, because the comment can be a part of it. Another tag
+// can be open at a comment on one line, which is still a pair. It cannot be open at
+// one over more lines or at code that holds a marker, because it can end in them.
 func findComments(body []byte) (comments []Span, at int, problem string) {
 	inline, fenced, indented, html := opaque(body)
 	text := withoutCode(body, inline, fenced)
@@ -71,13 +70,14 @@ func findComments(body []byte) (comments []Span, at int, problem string) {
 		tildes = append(tildes, Span{line[0], line[1]})
 	}
 	closed := 0 // Nothing is open here. Math and HTML can go over blank lines.
-	block := func(at int) bool {
-		if !last.clearAt(at) || tag < at || fence < at || inside(html, at) || openMath.Match(mathBlock.ReplaceAllLiteral(text[closed:at], []byte{math})) {
+	line := func(at int) bool {
+		if !last.clearAt(at) || literal < at || fence < at || inside(html, at) || openMath.Match(mathBlock.ReplaceAllLiteral(text[closed:at], []byte{math})) {
 			return false
 		}
 		closed = at
 		return true
 	}
+	block := func(at int) bool { return tag >= at && line(at) }
 	after := 0 // the end of the last comment over more than one line
 	for next := 0; ; {
 		found := bytes.Index(body[next:], []byte(marker))
@@ -122,7 +122,7 @@ func findComments(body []byte) (comments []Span, at int, problem string) {
 		if found >= 0 && !lines {
 			// A | can end a cell of a table before the comment ends, and that of a link too.
 			// Code in the comment can hold the end of math that is open before it.
-			if !last.clearAt(at) || literal < at || last.table && bytes.IndexByte(first, '|') >= 0 ||
+			if !line(at) || last.table && bytes.IndexByte(first, '|') >= 0 ||
 				bytes.ContainsAny(first, "\x00\x01") && !block(at) {
 				return nil, at, notCertain
 			}
