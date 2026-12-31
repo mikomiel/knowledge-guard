@@ -2,5 +2,5 @@
   "name": "mcp-read-link",
   "mcp": { "tool": "get_document", "arguments": {"document": "[[przystan-polnocna#^dojazd|jak dojechać]]"} },
   "schema": "document",
-  "equals": { "/mode": "section", "/source": "vault:notatki/przystan-polnocna.md#dojazd" }
+  "equals": { "/mode": "section", "/citation": "vault:notatki/przystan-polnocna.md#dojazd" }
 }

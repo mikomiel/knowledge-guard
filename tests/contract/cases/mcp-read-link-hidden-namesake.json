@@ -2,6 +2,6 @@
   "name": "mcp-read-link-hidden-namesake",
   "mcp": { "tool": "get_document", "arguments": {"document": "[[trip-log]]"} },
   "schema": "document",
-  "equals": { "/mode": "outline", "/source": "pages:trip-log.md" },
+  "equals": { "/mode": "outline", "/citation": "pages:trip-log.md" },
   "absent": ["ledger"]
 }

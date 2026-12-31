@@ -17,9 +17,9 @@ sources:
   - name: office
     path: office
     policy:
-      allow_audiences: [office]
+      audience: {allow: [office]}
 policy:
-  allow_audiences: [crew]
+  audience: {allow: [crew]}
 `
 	files := map[string]string{"lorecite.yaml": settings}
 	for _, source := range []string{"book", "office"} {
@@ -48,7 +48,7 @@ policy:
 	}
 
 	// A change of the policy of one source needs a new index.
-	writeFiles(t, dir, map[string]string{"lorecite.yaml": strings.Replace(settings, "allow_audiences: [office]", "allow_audiences: []", 1)})
+	writeFiles(t, dir, map[string]string{"lorecite.yaml": strings.Replace(settings, "audience: {allow: [office]}", "audience: {allow: []}", 1)})
 	if code, answer, stderr := call("search", "--json", "zebra"); code != 1 || answer != "" || !strings.Contains(stderr, "The command index makes a new one") {
 		t.Errorf("search: exit code %d, stdout %q, stderr %q", code, answer, stderr)
 	}

@@ -18,6 +18,7 @@ assert (
     rules.require_app_approval
     and rules.require_reviewed_head
     and rules.allow_clean_refresh
+    and rules.human_approval_below == "write"
     and not rules.carry_unchanged_diff
 )
 assert rules.gate_context == "review" and not rules.dependency_update_exemption
@@ -54,6 +55,7 @@ for path in (
     ".github/workflows/release-please.yml",
     ".github/workflows/merge-guard-review.yml",
     ".github/workflows/merge-guard-merge.yml",
+    ".github/workflows/merge-guard-advance.yml",
     ".github/workflows/review-relay.yml",
     ".github/workflows/fork-scan.yml",
     "go.mod",
@@ -99,6 +101,14 @@ assert 'workflows: ["merge-guard review"]' in merger and "types: [completed]" in
 assert "  schedule:" in merger and "ref: ${{ github.event.repository.default_branch }}" in merger
 assert merger.count("persist-credentials: false") == 1 and "mode: merge" in merger
 
+advance = (workflows / "merge-guard-advance.yml").read_text()
+assert 'workflows: ["merge-guard merge"]' in advance and "types: [completed]" in advance
+assert "pull_request" not in advance and "ref: ${{ github.event.repository.default_branch }}" in advance
+assert advance.count("persist-credentials: false") == 1 and "mode: advance" in advance
+# The key is in an environment that only `main` can use; the token of the job only reads.
+assert "      name: merge-guard-advance\n" in advance
+assert "permissions:\n  contents: read\n\n" in advance and advance.count("permissions:") == 1
+
 revision = re.compile(r"mikomiel/merge-guard(?:/(?:actions|\.github/workflows)/[\w.-]+)?@(\S+)")
 engine_head = Path(".policy-engine/.git/HEAD").read_text().strip()
 assert re.fullmatch(r"[0-9a-f]{40}", engine_head), engine_head
@@ -107,6 +117,7 @@ for name in (
     "release.yml",
     rules.review_workflow,
     rules.merge_workflow,
+    "merge-guard-advance.yml",
     "fork-scan.yml",
 ):
     found = set(revision.findall((workflows / name).read_text()))
@@ -156,6 +167,7 @@ pr = {
     "reviews": reviews(bot),
     "head_committed_at": stamp,
     "base_changed_at": None,
+    "final_approvers": None,
 }
 runs = [
     {

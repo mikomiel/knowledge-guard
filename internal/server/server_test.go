@@ -103,7 +103,7 @@ func TestToolList(t *testing.T) {
 func TestAnswer(t *testing.T) {
 	t.Parallel()
 	want := search.Answer{Query: `<rozkład> & "x"`, Results: []search.Result{{
-		DocID: "timetable", Source: "vault:a.md#b", DisplayText: "a < b",
+		DocID: "timetable", Citation: "vault:a.md#b", Hierarchy: []string{"A", "B"}, DisplayText: "a < b",
 		Confidence: "low", SecurityFlags: []string{},
 	}}}
 	client, log := connect(t, func(_ context.Context, query string) (search.Answer, error) {
@@ -137,7 +137,7 @@ func TestDocument(t *testing.T) {
 		got = request
 		return read.Answer{DocID: request.Document, Mode: "full", SecurityFlags: []string{}, Text: new("a < b"), Truncated: true, NextOffset: 7}, nil
 	})
-	const want = `{"doc_id":"a","source":"","title":"","mode":"full","index_incomplete":false,"security_flags":[],"text":"a < b","truncated":true,"next_offset":7}`
+	const want = `{"doc_id":"a","citation":"","title":"","mode":"full","index_incomplete":false,"security_flags":[],"text":"a < b","truncated":true,"next_offset":7}`
 	result, text := call(t, client, "get_document", map[string]any{"document": "a", "mode": "full", "section": "s", "offset": 3})
 	if result.IsError || text != want || result.StructuredContent == nil {
 		t.Errorf("answer %s, want %s", text, want)
@@ -201,6 +201,7 @@ func TestDocumentErrors(t *testing.T) {
 		{"missing or hidden", policy.ErrNotFound, "document not found"},
 		{"link", fmt.Errorf("%w: %s", read.ErrLink, detail), "The link fits more than one document"},
 		{"section", fmt.Errorf("%w: %s", read.ErrSection, detail), "Section not found"},
+		{"mode", fmt.Errorf("%w: %s", read.ErrMode, detail), "The mode is not known. Send outline, summary, section or full"},
 		{"request", fmt.Errorf("%w: %s", read.ErrRequest, detail), "The request is not valid"},
 		{"index", fmt.Errorf("%w: %s", index.ErrNotReady, detail), "The index is not ready"},
 		{"other", errors.New(detail + ` "ferry.md" "pier"`), "The read failed"},

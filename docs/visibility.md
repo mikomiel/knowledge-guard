@@ -61,6 +61,8 @@ When you hide, move or delete a document, the change counts after the next `inde
 
 **A failed build keeps the old index in use, with every document in it.** For example, one source that cannot be read stops the whole build, and a document of another source that you have just hidden can still be read. Correct the error and run `index` again, or delete the index file to stop all answers at once. The build after a deletion has no old numbers, so it does not check for a [large change](configuration.md#large-changes).
 
+**A run that is refused does not hide the document.** Only one `index` can work on an index file at a time, and a slow one may have read the document before you hid it. A second run then [ends with an error](configuration.md#runs-at-the-same-time). Run `index` again when the first one has ended, also when cron or a Git hook starts your runs. A run at work also makes a deleted index file again, so end that run before you delete the file.
+
 ## What the policy does not protect
 
 The policy decides what the answers of this program show. It is no access control for the files.
@@ -95,5 +97,5 @@ All other text stays the same, byte for byte: other HTML, entities, links such a
 - The sanitizer reads the text as it is written. It does not find a tag that only a Markdown renderer puts together, for example a tag over two lines of a block quote with a `>` between its parts.
 - A `<` directly before a letter can look like a tag when a `>` follows anywhere later in the text. If a word between them starts with `on`, the `<` becomes `&lt;`, for example in `x <y and one > z` or in a shell command such as `cat <<EOF`. No word is lost.
 - A link with a part such as `/onclick=` in its address, for example `<https://example.com/onclick=1>`, gets `&lt;` for its `<`. All other links that start with a scheme such as `https:` stay the same. A mail address with `/on` in it, or one that starts with `script/`, gets `&lt;` too.
-- A `<` without a `>` after it is not a tag and stays. So a program must not join released texts and then treat the result as sanitized.
+- A `<` without a `>` after it is not a tag and stays. So a program must not join released texts and then treat the result as sanitized. For example, each string in the `hierarchy` of a search result is cleaned alone. A client that joins the headings, for example with ` > `, makes a new text that nobody cleaned.
 - The sanitizer does not find instructions to an AI agent that are hidden in a document. Treat the text of a document as data.

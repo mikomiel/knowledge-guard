@@ -143,7 +143,7 @@ func TestDoctor(t *testing.T) {
 	d.must(err)
 	d.write(map[string]string{"index.db": string(good[:len(good)/2])})
 	d.doctor("damaged", 1, broken("failure index : the file .* cannot be used: .*not an index, or not readable .*\\| Run "+command+`\. When it refuses the file, `)...)
-	d.write(map[string]string{"index.db": string(good), "my notes.yaml": notesOnly + "policy: {allow_audiences: [crew]}\n"})
+	d.write(map[string]string{"index.db": string(good), "my notes.yaml": notesOnly + "policy: {audience: {allow: [crew]}}\n"})
 	d.doctor("other configuration", 1, broken("failure index : the index was made with another configuration: .*index.db \\| Run .*MCP server again")...)
 	d.write(map[string]string{"my notes.yaml": notesOnly})
 
@@ -220,7 +220,7 @@ func TestDoctorNamesSkippedDocuments(t *testing.T) {
 	empty := `warning documents : in the index: 0, hidden \(status\): 1. The index has no document of notes \| Check .* Then run lorecite `
 	report, text := d.doctor("four", 3, empty, "warning skipped : not in the index: 4 ")
 	documents := report.Checks[len(report.Checks)-1].Documents
-	if len(documents) != 4 || documents[0].Source != "notes" || documents[0].Path != "#bad.md" || !strings.Contains(documents[1].Reason, "line 1: write a value") ||
+	if len(documents) != 4 || documents[0].Source != "notes" || documents[0].Path != "#bad.md" || !strings.Contains(documents[1].Reason, "line 2: write a value") ||
 		!strings.Contains(text, `skipped notes "#bad.md": `+documents[0].Reason) || !strings.Contains(text, `skipped notes "title.md": `+documents[1].Reason) {
 		t.Errorf("documents %q, text %s", documents, text)
 	}

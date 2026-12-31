@@ -27,7 +27,7 @@
       "additionalProperties": false,
       "required": [
         "doc_id",
-        "source",
+        "citation",
         "hierarchy",
         "display_text",
         "exact_id_match",
@@ -40,14 +40,15 @@
           "type": "string",
           "minLength": 1
         },
-        "source": {
+        "citation": {
           "description": "The citation. source@commit:path#section for a git source, with the full commit of 40 lower-case hexadecimal digits. source:path#section for a source without git. #section is absent for text before the first heading. The pattern checks only a part of this: it accepts capitals and symbols outside ASCII in #section, and a path with '..'. Both are wrong.",
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9_-]*(@[0-9a-f]{40})?:[^/#\\\\\\x00-\\x1f][^#\\\\\\x00-\\x1f]*(#[^\\x00-/:-`{-\\x7f]+(-[^\\x00-/:-`{-\\x7f]+)*)?$"
         },
         "hierarchy": {
-          "description": "The headings above the text, outermost first, joined with ' > '. Empty for text before the first heading.",
-          "type": "string"
+          "description": "The headings above the text, one string each, outermost first. Empty for text before the first heading.",
+          "type": "array",
+          "items": { "type": "string" }
         },
         "display_text": {
           "description": "A snippet of the section, 1 to 400 characters.",

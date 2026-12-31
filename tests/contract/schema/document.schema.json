@@ -4,14 +4,14 @@
   "description": "The answer to one read. The command line and the MCP tool get_document return the same object.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["doc_id", "source", "title", "mode", "index_incomplete", "security_flags", "truncated"],
+  "required": ["doc_id", "citation", "title", "mode", "index_incomplete", "security_flags", "truncated"],
   "properties": {
     "doc_id": {
       "description": "The id from the front matter. Without one, the name of the source, a slash and the relative path.",
       "type": "string",
       "minLength": 1
     },
-    "source": {
+    "citation": {
       "description": "The citation, as in a search answer. #section is there only in the mode section.",
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9_-]*(@[0-9a-f]{40})?:[^/#\\\\\\x00-\\x1f][^#\\\\\\x00-\\x1f]*(#[^\\x00-/:-`{-\\x7f]+(-[^\\x00-/:-`{-\\x7f]+)*)?$"
@@ -33,6 +33,11 @@
       "type": "array",
       "uniqueItems": true,
       "items": { "enum": ["scan_flagged", "html_sanitized"] }
+    },
+    "preamble_chars": {
+      "description": "The characters of the text before the first heading. Only in the mode outline, and only when there is such text.",
+      "type": "integer",
+      "minimum": 1
     },
     "outline": {
       "description": "The headings in their order. Only in the mode outline.",
@@ -67,7 +72,7 @@
       },
       "else": {
         "required": ["text"],
-        "properties": { "outline": false }
+        "properties": { "outline": false, "preamble_chars": false }
       }
     },
     {
@@ -102,12 +107,12 @@
       },
       "then": {
         "properties": {
-          "source": { "pattern": "#" }
+          "citation": { "pattern": "#" }
         }
       },
       "else": {
         "properties": {
-          "source": { "pattern": "^[^#]*$" }
+          "citation": { "pattern": "^[^#]*$" }
         }
       }
     }
