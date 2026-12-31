@@ -38,6 +38,7 @@ func TestWithoutComments(t *testing.T) {
 		{"between wikilinks", "[[A]] %%x%% [[B]]\n- ![[A]] %%y%%\n- [[B|c]] `%%`\n", "[[A]]  [[B]]\n- ![[A]] \n- [[B|c]] `%%`\n"},
 		{"block and fence after closed tags", "<div a=\"b\">c</div> <https://h> a -> b\n\n~~~\n%%\n~~~\n%%\nx\n%%\n> b %%y%%\n",
 			"<div a=\"b\">c</div> <https://h> a -> b\n\n~~~\n%%\n~~~\n\n> b \n"},
+		{"block around code with spaces", "%%\na\n\n    b\n\n%%\n\n    c\n", "\n\n    c\n"},
 		{"dots and an @", "See a.md, @b. 1.5 %%x%% c.%%y%% d@e.f\n", "See a.md, @b. 1.5  c. d@e.f\n"},
 		{"block after closed math", "$$\na\n$$\n\n%%\nx\n%%\nb\n", "$$\na\n$$\n\n\nb\n"},
 	} {
@@ -132,6 +133,9 @@ func TestAmbiguousComments(t *testing.T) {
 		{"domain of signs", "\u0939\u093f\u0928\u094d\u0926\u0940.\u0301x/a%%b %%SECRET%% \u2603.com/c%%d\n", enclosed},
 		{"URL without a dot", "//localhost/a%%b %%SECRET%% //localhost/c%%d\n", enclosed},
 		{"email address", "a%%b@example.com %%SECRET%% c%%d@example.com\n", enclosed},
+		{"code with spaces before it", "a:\n\n    print(\"%%b%%\")\n", "line 3: " + enclosed},
+		{"code with a tab before it", "a:\n\n\tb\n\tprint(\"%%b%%\")\n", "line 4: " + enclosed},
+		{"block that ends in such code", "%%\nSECRET\n\n    %%\n", "line 4: " + enclosed},
 		{"URL in brackets", "[https://h]%%b %%SECRET%% c %%\n", enclosed},
 		{"title", "---\ntitle: a %%x%%\n---\n", "%% in the id, the title or an alias"},
 		{"alias", "---\naliases: [a, \"%%x%%\"]\n---\n", "%% in the id, the title or an alias"},

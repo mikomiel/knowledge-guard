@@ -57,7 +57,7 @@ func (f Fields) WithoutComments(raw []byte) ([]byte, error) {
 // more lines is not, so nothing may be open at its markers. The same is so for code
 // that holds a marker, because syntax that is open before it can end in it.
 func findComments(body []byte) (comments []Span, at int, problem string) {
-	inline, fenced, html := opaque(body)
+	inline, fenced, indented, html := opaque(body)
 	text := withoutCode(body, inline, fenced)
 	tag := openTag(body)
 	last := paragraph{body: body, text: text, tag: tag}
@@ -102,6 +102,8 @@ func findComments(body []byte) (comments []Span, at int, problem string) {
 			case m == len(body):
 			case inside(fenced, m) || inside(inline, m):
 				return nil, m, "%% in code inside a comment"
+			case inside(indented, m): // Not all programs agree which lines are such code.
+				return nil, m, notCertain
 			case bytes.HasPrefix(body[m+len(marker):], []byte("%")):
 				return nil, m, "more than two % in a row"
 			case m > 0 && body[m-1] == '\\':
@@ -290,8 +292,8 @@ func withoutCode(body []byte, inline, fenced []Span) []byte {
 	return blankLine.ReplaceAllFunc(text, func(b []byte) []byte { return bytes.Repeat([]byte("\n"), len(b)) })
 }
 
-// opaque returns the inline code, the fenced code and the HTML of the body.
-func opaque(body []byte) (inline, fenced, html []Span) {
+// opaque returns the code and the HTML of the body.
+func opaque(body []byte) (inline, fenced, indented, html []Span) {
 	lines := func(list []text.Segment) []Span {
 		if len(list) == 0 {
 			return nil
@@ -306,6 +308,8 @@ func opaque(body []byte) (inline, fenced, html []Span) {
 		case *ast.CodeBlock:
 			if n.CodeBlockKind == ast.CodeBlockKindFenced {
 				fenced = append(fenced, lines(n.Value.Segments())...)
+			} else {
+				indented = append(indented, lines(n.Value.Segments())...)
 			}
 		case *ast.HTMLBlock:
 			html = append(html, lines(n.Value.Segments())...)
@@ -314,7 +318,7 @@ func opaque(body []byte) (inline, fenced, html []Span) {
 			html = append(html, Span{indices[0].Start, indices[len(indices)-1].Stop})
 		}
 	}
-	return inline, fenced, html
+	return inline, fenced, indented, html
 }
 
 func inside(list []Span, at int) bool {
