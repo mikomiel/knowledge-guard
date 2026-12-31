@@ -422,7 +422,9 @@ func TestServeRefuses(t *testing.T) {
 		want    string
 	}{
 		{"no token", Options{}, "needs a token"},
-		{"two tokens", Options{Token: token, TokenFile: file(token)}, "only one"},
+		{"wrong file beside a right variable", Options{Token: token, TokenFile: file(token[:31])}, "in the token file has fewer than 32"},
+		{"empty file beside a right variable", Options{Token: token, TokenFile: file("")}, "in the token file has fewer than 32"},
+		{"no file beside a right variable", Options{Token: token, TokenFile: filepath.Join(t.TempDir(), "gone")}, "read the token file"},
 		{"short token", Options{Token: token[:31]}, "fewer than 32"},
 		{"space inside", Options{Token: token + " " + token}, "white space"},
 		{"line end in the variable", Options{Token: token + "\n"}, "white space"},
@@ -460,8 +462,11 @@ func TestTokenFile(t *testing.T) {
 	if err := os.WriteFile(name, []byte(token+" \r\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := (Options{TokenFile: name}).token(); got != token || err != nil {
-		t.Errorf("token() = %q, %v", got, err)
+	// The file wins: a shell of a client can have the variable set too.
+	for _, variable := range []string{"", strings.Repeat("v", minToken)} {
+		if got, err := (Options{Token: variable, TokenFile: name}).token(); got != token || err != nil {
+			t.Errorf("token() with the variable %q = %q, %v", variable, got, err)
+		}
 	}
 }
 

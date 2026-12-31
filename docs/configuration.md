@@ -52,7 +52,9 @@ policy:
 
 A relative path starts at the directory of the configuration file. A link in the path of the index or of a source is refused when it lies in a Git checkout, because a commit could lead it to other files. Each search and each read checks the path of the index again. Other links are followed. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a text that looks like a number, a date or a boolean in quotes, for example a status `"2026"`. The numbers of `drift` and the values `true` and `false` of a setting have no quotes.
 
-After a change of `sources`, with all its keys, of `policy` or the profile of a source, run `index` again: a search or a read refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start. A change of `drift` needs no new index.
+After a change of `sources`, with all its keys except `drift`, of `policy` or the profile of a source, run `index` again: a search or a read refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start.
+
+On Linux and macOS, only its owner can read the index file that `index` makes. So run `mcp`, `doctor` and the other commands as the user who ran `index`.
 
 The configuration file has no settings for [MCP over HTTP](http.md). Its address, token and origins come from flags and from the environment variable `LORECITE_TOKEN`.
 
