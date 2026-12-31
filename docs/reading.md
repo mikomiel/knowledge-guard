@@ -1,9 +1,9 @@
 # Read a document
 
-`lorecite get --json` and the MCP tool `get_document` give the same answer. The [contract](../tests/contract/README.md#a-document-answer) describes its fields.
+`lorecite get --json` and the MCP tool `get_document` give the same answer. The [contract](../tests/contract/README.md#a-document-answer) describes its fields. Without `--json`, `get` prints [text for people](output.md).
 
 ```sh
-lorecite get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
+lorecite get [--json] [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
 ```
 
 `DOCUMENT` is a `doc_id` or a `citation` from a search, or a [wikilink](#wikilinks) from a text. The commit in a `citation` is ignored: the answer comes from the current index, and its own `citation` names the commit of the text.

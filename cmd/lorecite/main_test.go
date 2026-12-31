@@ -52,16 +52,17 @@ func TestRun(t *testing.T) {
 		{name: "search without a query", args: []string{"search", "--json"}, code: 2, stderr: usage + "\n"},
 		{name: "search with an empty query", args: []string{"search", "--json", " "}, code: 2, stderr: usage + "\n"},
 		{name: "search with two queries", args: []string{"search", "--json", "a", "b"}, code: 2, stderr: usage + "\n"},
-		{name: "search without --json", args: []string{"search", "a"}, code: 2, stderr: usage + "\n"},
-		{name: "collections without --json", args: []string{"collections"}, code: 2, stderr: usage + "\n"},
+		{name: "search for text without a query", args: []string{"search"}, code: 2, stderr: usage + "\n"},
+		{name: "collections for text with an argument", args: []string{"collections", "a"}, code: 2, stderr: usage + "\n"},
 		{name: "collections with an argument", args: []string{"collections", "--json", "a"}, code: 2, stderr: usage + "\n"},
-		{name: "status without --json", args: []string{"status"}, code: 2, stderr: usage + "\n"},
+		{name: "status for text with an argument", args: []string{"status", "a"}, code: 2, stderr: usage + "\n"},
 		{name: "status with an argument", args: []string{"status", "--json", "a"}, code: 2, stderr: usage + "\n"},
 		{name: "help of get", args: []string{"get", "-h"}, stdout: usage + "\n"},
 		{name: "get without a document", args: []string{"get", "--json"}, code: 2, stderr: usage + "\n"},
 		{name: "get with an empty document", args: []string{"get", "--json", " "}, code: 2, stderr: usage + "\n"},
-		{name: "get without --json", args: []string{"get", "a"}, code: 2, stderr: usage + "\n"},
+		{name: "get for text without a document", args: []string{"get"}, code: 2, stderr: usage + "\n"},
 		{name: "get with a flag after the document", args: []string{"get", "--json", "a", "--mode", "full"}, code: 2, stderr: usage + "\n"},
+		{name: "flag with a control character", args: []string{"get", "--a\x1b[2J", "b"}, code: 2, stderr: "flag provided but not defined: -a\ufffd[2J\n" + usage + "\n"},
 		{name: "search with a flag of get", args: []string{"search", "--json", "--mode", "full", "a"}, code: 2, stderr: "flag provided but not defined: -mode\n" + usage + "\n"},
 		{name: "query like a flag", args: []string{"search", "--json", "-a"}, code: 2, stderr: "flag provided but not defined: -a\n" + usage + "\n"},
 	}
@@ -87,7 +88,7 @@ func TestFailures(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "gone.yaml")
 	// The missing file shows that the arguments were accepted.
-	for _, args := range [][]string{{"index"}, {"mcp"}, {"mcp", "--http", ":0"}, {"search", "--json", "a"}, {"search", "--json", "--", "-a"}, {"get", "--json", "--mode", "full", "--offset", "7", "--", "-a"}, {"collections", "--json"}, {"status", "--json"}} {
+	for _, args := range [][]string{{"index"}, {"mcp"}, {"mcp", "--http", ":0"}, {"search", "--json", "a"}, {"search", "--json", "--", "-a"}, {"get", "--json", "--mode", "full", "--offset", "7", "--", "-a"}, {"collections", "--json"}, {"status", "--json"}, {"search", "a"}, {"get", "a"}, {"collections"}, {"status"}} {
 		var stdout, stderr strings.Builder
 		if code := run(t.Context(), append([]string{"--config", missing}, args...), &stdout, &stderr); code != 1 {
 			t.Errorf("%q: exit code %d, want 1", args, code)
@@ -122,7 +123,7 @@ func TestPrintReport(t *testing.T) {
 	if stdout.String() != want {
 		t.Errorf("stdout = %q, want %q", &stdout, want)
 	}
-	if want := `skipped vault "a\nb.md": bad [2J value` + "\n"; stderr.String() != want {
+	if want := `skipped vault "a\nb.md": bad�[2J value` + "\n"; stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", &stderr, want)
 	}
 }
@@ -135,7 +136,7 @@ func TestSearchWithoutIndex(t *testing.T) {
 	if err := os.WriteFile(config, []byte("index: other.db\nsources: [{name: notes, path: .}]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"search", "--json", "a"}, {"get", "--json", "a"}, {"collections", "--json"}, {"status", "--json"}} {
+	for _, args := range [][]string{{"search", "--json", "a"}, {"get", "--json", "a"}, {"collections", "--json"}, {"status", "--json"}, {"search", "a"}, {"get", "a"}, {"collections"}, {"status"}} {
 		name := args[0]
 		var stdout, stderr strings.Builder
 		if code := run(t.Context(), append([]string{"--config", config}, args...), &stdout, &stderr); code != 1 {
@@ -194,6 +195,7 @@ func TestGet(t *testing.T) {
 		{args: []string{"get", "--json", "a.md"}, code: 1, stderr: "lorecite: document not found\n"},
 		{args: []string{"get", "--json", "--mode", "all", "notes/a.md"}, code: 1,
 			stderr: "lorecite: invalid request: the mode is not outline, summary, section or full\n"},
+		{args: []string{"get", "notes/gone.md"}, code: 1, stderr: "lorecite: document not found\n"},
 	} {
 		var stdout, stderr strings.Builder
 		if code := run(t.Context(), append([]string{"--config", config}, tc.args...), &stdout, &stderr); code != tc.code {
