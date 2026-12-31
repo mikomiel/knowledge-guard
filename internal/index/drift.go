@@ -37,17 +37,15 @@ type oldSource struct {
 	paths    map[string]bool // of its documents in the old index
 }
 
-// readOld returns nothing for a missing or damaged index and for one with another
-// layout, because a build must be able to replace it. Then there is no limit.
+// readOld returns nothing for an index that is missing, damaged or without these
+// tables, because a build must be able to replace it. Then there is no limit. It
+// does not look at the layout: a new program must not accept a change unasked.
 func readOld(ctx context.Context, path string) map[string]oldSource {
 	r, err := openFile(ctx, path)
 	if err != nil {
 		return nil
 	}
 	defer r.Close() // It was only read.
-	if r.checkLayout(ctx) != nil {
-		return nil
-	}
 	rows, err := r.QueryContext(ctx, `SELECT s.name, s.accepted, coalesce(d.path, '')
 		FROM sources s LEFT JOIN documents d ON d.source = s.name`)
 	if err != nil {
