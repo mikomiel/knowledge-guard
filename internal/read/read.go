@@ -15,6 +15,7 @@ import (
 	"github.com/mikomiel/lorecite/internal/doc"
 	"github.com/mikomiel/lorecite/internal/index"
 	"github.com/mikomiel/lorecite/internal/policy"
+	"github.com/mikomiel/lorecite/internal/wikilink"
 )
 
 var (
@@ -132,11 +133,12 @@ func (r *Reader) read(ctx context.Context, request Request) (Answer, error) {
 	if err == nil && !r.rules[d.source].Visible(d.meta) {
 		err = policy.ErrNotFound
 	}
-	var l link
+	var l wikilink.Link
 	if errors.Is(err, policy.ErrNotFound) {
 		var ok bool
-		if l, ok = parseLink(request.Document); ok {
-			d, err = l.find(ctx, file, r.rules)
+		// get has no current note, so a link without a name names nothing.
+		if l, ok = wikilink.Parse(request.Document); ok && l.Name != "" {
+			d, err = findLink(ctx, file, r.rules, l)
 		}
 	}
 	if err != nil {
@@ -149,8 +151,8 @@ func (r *Reader) read(ctx context.Context, request Request) (Answer, error) {
 		return Answer{}, err
 	}
 	mode := request.Mode
-	if section == "" && (l.block != "" || len(l.headings) > 0) && (mode == "" || mode == modeSection) {
-		at := l.section(sections)
+	if section == "" && (l.Block != "" || len(l.Headings) > 0) && (mode == "" || mode == modeSection) {
+		at := linkSection(l, sections)
 		if at < 0 {
 			return Answer{}, ErrSection
 		}
