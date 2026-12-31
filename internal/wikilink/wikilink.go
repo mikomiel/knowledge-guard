@@ -114,7 +114,7 @@ func Find[D any](l Link, byFile, byID func(key string) ([]D, error)) (D, error) 
 // Section is a heading of a document, as far as a link can name it.
 type Section struct {
 	Hierarchy []string // the whole headings down to this one
-	Short     []string // the same headings as an answer gives them, where a long one is cut, or nil
+	Short     []string // the same headings as an answer shows them, or nil
 	Blocks    []string // as Blocks gives them
 }
 
@@ -159,7 +159,7 @@ func (l Link) Section(sections []Section) int {
 			if strings.EqualFold(heading, l.Headings[level]) {
 				equal |= 1 << level
 			} else if s.Short != nil && strings.EqualFold(s.Short[first+level], l.Headings[level]) {
-				continue // The link has the cut heading from an answer.
+				continue // The link has the heading from an answer.
 			} else if locators[level] == "" || locator(heading) != locators[level] {
 				equal = -1
 				break

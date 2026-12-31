@@ -432,6 +432,10 @@ func TestCutTitleAndTheSanitizer(t *testing.T) {
 		if n := utf8.RuneCountInString(answer.Title); n > schema.Properties.Title.MaxLength {
 			t.Errorf("%s: %d characters, the schema allows %d", name, n, schema.Properties.Title.MaxLength)
 		}
+		link, err := r.Read(t.Context(), read.Request{Document: "[[a#" + answer.Title + "]]"})
+		if want := "vault:a.md#" + answer.Outline[0].Locator; err != nil || link.Citation != want {
+			t.Errorf("%s: a link with the title from the answer: citation %.40q, error %v", name, link.Citation, err)
+		}
 	}
 }
 

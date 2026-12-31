@@ -56,12 +56,20 @@ func visibleDocuments(ctx context.Context, file *index.Reader, rules policy.Rule
 	return found, nil
 }
 
-// linkSection returns the place of the section that the link names, or -1.
-func linkSection(l wikilink.Link, sections []part) int {
+// linkSection returns the place of the section that the link names, or -1. A link
+// can have a heading as an answer shows it: cut, and changed by the sanitizer.
+func linkSection(l wikilink.Link, sections []part, release func(string) policy.Released) int {
 	named := make([]wikilink.Section, len(sections))
 	whole := wholeTitles(sections)
+	shown := map[string]string{} // Many sections can stand below one long heading.
 	for i, s := range sections {
-		named[i].Hierarchy, named[i].Short = whole[i], s.hierarchy
+		named[i].Hierarchy, named[i].Short = whole[i], make([]string, len(s.hierarchy))
+		for level, title := range s.hierarchy {
+			if _, known := shown[title]; !known {
+				shown[title] = release(title).Text()
+			}
+			named[i].Short[level] = shown[title]
+		}
 		if l.Block != "" { // Only a link to a block needs the text.
 			named[i].Blocks = wikilink.Blocks(s.heading + s.text)
 		}
