@@ -401,8 +401,22 @@ func FuzzParseMarkdown(f *testing.F) {
 	}
 	f.Add([]byte("#\r# a-2\r\n> - a\n---\n[a]: <b> 'c\n===\n# [a] ![*x*][a] `y` &amp;\\\n"))
 	f.Add([]byte("\ufeff---\nid: &a x\naliases: [*a, 1]\n...\n\t# b\n   c\n ===\n<a\n>\n1. d\n\n\n   # e\n"))
+	f.Add([]byte("> <p\r\n> id=a><a\r\n> href=b>\r\n%%\rx\n%%\n![[a]] [[1]](u) <img\nsrc=c> [[1]] \\![[d|`e`]]\n\n[1]: f\n[^1]: [h](i '\n> j')\n``` [[g]]\n"))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		before := bytes.Clone(raw)
+		for _, obsidian := range []bool{false, true} {
+			file, err := defaults.ParseFile("a.md", raw, obsidian)
+			if err != nil {
+				continue
+			}
+			previous, last := 1, file.Line(len(file.Text))
+			for _, l := range file.Links(obsidian).Links {
+				if l.Line < previous || l.Line > last {
+					t.Fatalf("obsidian %v: %+v is not between line %d and %d", obsidian, l, previous, last)
+				}
+				previous = l.Line
+			}
+		}
 		d, err := defaults.ParseMarkdown(raw)
 		if !bytes.Equal(raw, before) {
 			t.Fatal("the input changed")

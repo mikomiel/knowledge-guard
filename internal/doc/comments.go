@@ -64,7 +64,7 @@ func (f Fields) withoutComments(raw []byte) (clean []byte, cuts []cut, err error
 // can be open at a comment on one line, which is still a pair. It cannot be open at
 // one over more lines or at code that holds a marker, because it can end in them.
 func findComments(body []byte) (comments []Span, at int, problem string) {
-	inline, fenced, indented, html := opaque(body)
+	inline, fenced, indented, html := opaque(markdown.Parse(body), body)
 	text := withoutCode(body, inline, fenced)
 	tag, literal := openTag(body), len(body)
 	if element := rawElement.FindIndex(body); element != nil {
@@ -309,15 +309,14 @@ func withoutCode(body []byte, inline, fenced []Span) []byte {
 	return blankLine.ReplaceAllFunc(text, func(b []byte) []byte { return bytes.Repeat([]byte("\n"), len(b)) })
 }
 
-// opaque returns the code and the HTML of the body.
-func opaque(body []byte) (inline, fenced, indented, html []Span) {
+// opaque returns the code and the HTML of the parsed body.
+func opaque(root ast.Node, body []byte) (inline, fenced, indented, html []Span) {
 	lines := func(list []text.Segment) []Span {
 		if len(list) == 0 {
 			return nil
 		}
 		return []Span{{list[0].Start, list[len(list)-1].Stop}}
 	}
-	root := markdown.Parse(body)
 	for n := root.FirstChild(); n != nil; n = following(n, root) {
 		switch n := n.(type) {
 		case *ast.CodeSpan:

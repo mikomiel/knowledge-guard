@@ -10,8 +10,9 @@ import (
 // File is a parsed file with the text that a reader may see.
 type File struct {
 	*Document
-	Text []byte // without the comments of Obsidian
-	cuts []cut  // the comments, in the order of the file
+	Text     []byte // without the comments of Obsidian
+	cuts     []cut  // the comments, in the order of the file
+	markdown bool
 }
 
 // cut is a removed comment. It holds the number of line ends and not the place in
@@ -27,14 +28,15 @@ type cut struct{ at, lines int } // at is the place in Text
 // The locators are those of the whole headings.
 func (f Fields) ParseFile(name string, raw []byte, obsidian bool) (File, error) {
 	parse := f.ParseMarkdown
-	switch strings.ToLower(path.Ext(name)) {
+	ending := strings.ToLower(path.Ext(name))
+	switch ending {
 	case ".md", ".markdown", ".mdx":
 	case ".txt":
 		parse = f.ParseText
 	default:
 		return File{}, errors.New("unknown type of file")
 	}
-	file := File{Text: raw}
+	file := File{Text: raw, markdown: ending != ".txt"}
 	if obsidian {
 		// Nothing below may see a comment.
 		var err error
@@ -98,18 +100,24 @@ func shortTitle(title string) string {
 
 // Line returns the line in the raw file, from 1, of the byte at offset in Text.
 func (f File) Line(offset int) int {
-	line, start := 1, 0
-	for _, c := range f.cuts {
-		if c.at > offset {
-			break
+	return f.lines()(offset)
+}
+
+// lines returns Line for offsets in rising order. It reads the text only once.
+func (f File) lines() func(offset int) int {
+	line, start, cuts := 1, 0, f.cuts
+	return func(offset int) int {
+		for ; len(cuts) > 0 && cuts[0].at <= offset; cuts = cuts[1:] {
+			line += lineEnds(f.Text[start:cuts[0].at]) + cuts[0].lines
+			start = cuts[0].at
 		}
-		line += lineEnds(f.Text[start:c.at]) + c.lines
-		start = c.at
+		if offset > start && offset < len(f.Text) && f.Text[offset-1] == '\r' && f.Text[offset] == '\n' {
+			offset-- // The line ends after the LF.
+		}
+		line += lineEnds(f.Text[start:offset])
+		start = offset
+		return line
 	}
-	if offset > start && offset < len(f.Text) && f.Text[offset-1] == '\r' && f.Text[offset] == '\n' {
-		offset-- // The line ends after the LF.
-	}
-	return line + lineEnds(f.Text[start:offset])
 }
 
 // lineEnds counts each LF, CRLF and single CR, like unifyLineEnds.
