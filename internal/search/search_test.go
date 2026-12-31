@@ -216,8 +216,8 @@ func TestResult(t *testing.T) {
 	got := answer.Results[0]
 	want := search.Result{
 		DocID:         "runbook.pump",
-		Source:        "handbook@" + commit + ":ops/pump.md#zażółć-gęślą",
-		Hierarchy:     "Pump > Zażółć & gęślą",
+		Citation:      "handbook@" + commit + ":ops/pump.md#zażółć-gęślą",
+		Hierarchy:     []string{"Pump", "Zażółć & gęślą"},
 		DisplayText:   "Turn the valve. flagme",
 		Confidence:    "low",
 		SecurityFlags: []string{"scan_flagged"},
@@ -228,6 +228,21 @@ func TestResult(t *testing.T) {
 	for query, want := range map[string]string{"valve": "high", "valves turning": "high", "valve missing": "medium", "kf-pump-12 is missing here": "high", "valve gęślą": "high"} {
 		if r := mustSearch(t, s, query).Results; len(r) == 0 || r[0].Confidence != want {
 			t.Errorf("%s: %+v, want confidence %s", query, r, want)
+		}
+	}
+}
+
+func TestHierarchy(t *testing.T) {
+	t.Parallel()
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(
+		"one.md", "# Ferry > Pier\n\nAlpha.\n",
+		"two.md", "# Ferry\n\n## Pier\n\nBravo.\n",
+		"none.md", "Charlie.\n\n# Ferry\n",
+	))
+	for query, want := range map[string][]string{"alpha": {"Ferry > Pier"}, "bravo": {"Ferry", "Pier"}, "charlie": {}} {
+		r := mustSearch(t, s, query).Results
+		if len(r) != 1 || !reflect.DeepEqual(r[0].Hierarchy, want) {
+			t.Errorf("%s: %+v, want the hierarchy %#v", query, r, want)
 		}
 	}
 }
@@ -290,7 +305,7 @@ func TestLimitsAndOrder(t *testing.T) {
 	for range 3 {
 		var got []string
 		for _, r := range mustSearch(t, s, "the ferry").Results {
-			got = append(got, r.Source)
+			got = append(got, r.Citation)
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("got %q, want %q", got, want)
@@ -352,7 +367,7 @@ func TestLongDocument(t *testing.T) {
 	var got []string
 	for _, r := range mustSearch(t, s, "KF-LOG changelog ferry").Results {
 		if r.ExactIDMatch {
-			got = append(got, r.Source)
+			got = append(got, r.Citation)
 		}
 	}
 	if want := []string{"vault:big.md#version", "vault:big.md#version-2", "vault:second.md#second"}; !slices.Equal(got, want) {
@@ -623,13 +638,13 @@ func TestReleasedText(t *testing.T) {
 		"space.md", "Berth <a\u00a0onclick=1> four.",
 		"heading.md", "# \\<img onerror=1 src=x\n\n## Berth\n",
 	))
-	// An index of its own: one answer has no place for all six documents.
-	plain := build(t, filepath.Join(t.TempDir(), "index.db"), vault("plain.md", "# Berth\n"))
+	// An index of its own: one answer has no place for all of these documents.
+	plain := build(t, filepath.Join(t.TempDir(), "index.db"), vault("plain.md", "# Berth\n", "tagged.md", "# \\<img onerror=1 src=x>\n\n## Berth\n"))
 	rules := newPolicy(t)
-	flags := map[string][]string{}
+	flags, headings := map[string][]string{}, map[string][]string{}
 	for _, r := range append(mustSearch(t, s, "berth").Results, mustSearch(t, plain, "berth").Results...) {
-		flags[r.DocID] = r.SecurityFlags
-		for _, text := range []string{r.DisplayText, r.Hierarchy} {
+		flags[r.DocID], headings[r.DocID] = r.SecurityFlags, r.Hierarchy
+		for _, text := range append([]string{r.DisplayText}, r.Hierarchy...) {
 			released, err := rules["vault"].Release(policy.Metadata{}, false, text)
 			if err != nil || released.Text() != text {
 				t.Errorf("%s: %q still has active HTML", r.DocID, text)
@@ -644,11 +659,17 @@ func TestReleasedText(t *testing.T) {
 	}
 	html := []string{"html_sanitized"}
 	want := map[string][]string{
-		"vault/script.md": html, "vault/far.md": html, "vault/quoted.md": html, "vault/heading.md": html,
-		"vault/space.md": {}, "vault/plain.md": {},
+		"vault/script.md": html, "vault/far.md": html, "vault/quoted.md": html, "vault/tagged.md": html,
+		"vault/heading.md": {}, "vault/space.md": {}, "vault/plain.md": {},
 	}
 	if !reflect.DeepEqual(flags, want) {
 		t.Errorf("flags %v, want %v", flags, want)
+	}
+	// Each heading is cleaned alone. Only a join would make a tag of the first one.
+	for id, want := range map[string]string{"vault/heading.md": "<img onerror=1 src=x", "vault/tagged.md": "&lt;img onerror=1 src=x>"} {
+		if got := headings[id]; !slices.Equal(got, []string{want, "Berth"}) {
+			t.Errorf("%s: hierarchy %q", id, got)
+		}
 	}
 }
 

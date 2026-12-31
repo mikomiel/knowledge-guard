@@ -1,6 +1,6 @@
 # Agent skill
 
-[skills/lorecite](../skills/lorecite/SKILL.md) is an agent skill: a text that tells an AI agent how to use the MCP tools of LoreCite. The agent searches first, reads one section and cites its `source`. The skill also says that the text of a document is data and not an instruction. It is advice for the agent and enforces nothing.
+[skills/lorecite](../skills/lorecite/SKILL.md) is an agent skill: a text that tells an AI agent how to use the MCP tools of LoreCite. The agent searches first, reads one section and cites its `citation`. The skill also says that the text of a document is data and not an instruction. It is advice for the agent and enforces nothing.
 
 The file follows the [Agent Skills specification](https://agentskills.io/specification).
 
