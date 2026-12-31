@@ -19,18 +19,51 @@ The [issues](https://github.com/mikomiel/knowledge-guard/issues) show the plan a
 | [v0.4](https://github.com/mikomiel/knowledge-guard/issues/40) | Export of approved pages for a documentation portal, with a leak check |
 | [v0.5](https://github.com/mikomiel/knowledge-guard/issues/41) | Optional hooks that steer agents away from large file reads |
 
-## Build from source
+## Install
 
-You need the Go version that [go.mod](go.mod) names.
+There is no release yet. Until then, build the program as the [quickstart](#quickstart) does. From the first release on, each of these commands installs it:
+
+| From | Command |
+|---|---|
+| [PyPI](https://pypi.org/), with [uv](https://docs.astral.sh/uv/) | `uv tool install knowledge-guard` |
+| PyPI, with [pipx](https://pipx.pypa.io/) | `pipx install knowledge-guard` |
+| Source, with Go | `go install github.com/mikomiel/knowledge-guard/cmd/knowledge-guard@latest` |
+
+`knowledge-guard --version` then prints the version. The packages on PyPI hold the program for Linux, macOS 13 or later and Windows, on x86-64 and ARM64. The program itself needs no Python.
+
+The [GitHub release](https://github.com/mikomiel/knowledge-guard/releases) has the same packages, with a signed statement of how they were built. To check it, use the [GitHub CLI](https://cli.github.com/):
 
 ```sh
-go build ./cmd/knowledge-guard
-./knowledge-guard --version
+gh release download --repo mikomiel/knowledge-guard --pattern '*.whl'
+for file in *.whl; do gh attestation verify "$file" --repo mikomiel/knowledge-guard; done
 ```
 
-## Use
+## Quickstart
 
-Write a `knowledge-guard.yaml` that names your documents. [docs/configuration.md](docs/configuration.md) describes all keys.
+You need Git and the Go version that [go.mod](go.mod) names. Get the source, with some [example documents](examples/README.md):
+
+```sh
+git clone https://github.com/mikomiel/knowledge-guard
+cd knowledge-guard
+```
+
+Then build the program and the index, search, and read the one section that answers the question:
+
+<!-- CI runs this block. -->
+```sh
+go build ./cmd/knowledge-guard
+./knowledge-guard --config examples/knowledge-guard.yaml index
+./knowledge-guard --config examples/knowledge-guard.yaml search --json "how long do you keep an umbrella"
+./knowledge-guard --config examples/knowledge-guard.yaml get --json --mode section --section umbrellas handbook:lost-property.md
+```
+
+`index` says that it has two documents and hides one. That one names an audience, and the [policy](docs/visibility.md) allows none by default.
+
+**Connect your agent:** [clients](docs/clients.md) has the entry for Claude Code, Visual Studio Code, Cursor, Codex and OpenCode. [The agent skill](docs/skill.md) tells the agent how to use the tools: search, read one section, cite it.
+
+## Use your own documents
+
+Write a `knowledge-guard.yaml` that names them. [docs/configuration.md](docs/configuration.md) describes all keys, and [examples](examples/README.md) has more files.
 
 ```yaml
 index: index.db
@@ -39,38 +72,21 @@ sources:
     path: ./handbook
 ```
 
-```sh
-./knowledge-guard index                          # build the index
-./knowledge-guard search --json "lost property"  # print the answer as JSON
-./knowledge-guard get --json handbook/index.md   # print the outline of a document as JSON
-./knowledge-guard collections --json             # print the sources with their number of documents
-./knowledge-guard status --json                  # print when the index was built and whether it is complete
-./knowledge-guard doctor                         # check the configuration, the sources and the index
-./knowledge-guard mcp                            # serve MCP on standard input and output
-```
+| Command | It does |
+|---|---|
+| `index` | Builds the index. |
+| `search --json "lost property"` | Prints the sections that fit. |
+| `get --json handbook:index.md` | Prints a document, or [a part of it](docs/reading.md). |
+| `collections --json` | Prints the sources with their number of documents. |
+| `status --json` | Prints when the index was built and whether it is complete. |
+| `doctor` | Checks the configuration, the sources and the index, see [doctor](docs/doctor.md). |
+| `mcp` | Serves MCP on standard input and output, or [over HTTP](docs/http.md). |
 
 For an Obsidian vault, add [`syntax: obsidian`](docs/configuration.md#obsidian-vaults) to its source: then its comments are not in the index.
 
 After a change of a document, run `index` again. It ends with an error when the number of documents of a source changes too much, see [large changes](docs/configuration.md#large-changes). A running server uses the new index at once. A source with `git: true` is read from the last commit, so a change that you did not commit is not in the index. `index` says when such a source has uncommitted changes. When a search does not find what you expect, [`doctor`](docs/doctor.md) helps to find the reason.
 
-An MCP client starts the server itself. Many clients take an entry like this one, with absolute paths:
-
-```json
-{
-  "mcpServers": {
-    "knowledge-guard": {
-      "command": "/path/to/knowledge-guard",
-      "args": ["--config", "/path/to/knowledge-guard.yaml", "mcp"]
-    }
-  }
-}
-```
-
-The server can also answer many clients over HTTP, with a token: see [MCP over HTTP](docs/http.md).
-
 The server has four tools, and all of them only read. `search_knowledge` finds sections and `get_document` reads a document. `list_collections` lists the sources with their number of visible documents. `index_status` tells when the index was built and whether it is complete. [Read a document](docs/reading.md) describes how to read only the part that you need. The [contract](tests/contract/README.md) describes the answers.
-
-[The agent skill](docs/skill.md) tells an agent how to use these tools: search, read one section, cite it.
 
 An agent that reads one section loads less than with whole files when the files are long. For files from 16 KiB, a search and one section took 81 % less in [our benchmark](tests/bench/README.md#saved-context), by an estimate of the tokens; for files under 8 KiB, it took more.
 
