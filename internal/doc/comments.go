@@ -54,32 +54,23 @@ func (f Fields) WithoutComments(raw []byte) ([]byte, error) {
 // a comment would stay. This needs other syntax that starts before the marker and
 // ends after it, so the paragraph of a marker must have none. When the whole
 // paragraph is in math or HTML, a comment on one line is still a pair. One over
-// more lines is not, so nothing may be open at its markers.
+// more lines is not, so nothing may be open at its markers. The same is so for code
+// that holds a marker, because syntax that is open before it can end in it.
 func findComments(body []byte) (comments []Span, at int, problem string) {
 	inline, fenced, html := opaque(body)
 	text := withoutCode(body, inline, fenced)
-	checked, clear, table := 0, false, false // the last paragraph: its end and what is in it
-	paragraph := func(at int) bool {
-		if at >= checked {
-			start := paragraphStart(text[:at])
-			checked = len(text)
-			if end := bytes.Index(text[at:], []byte("\n\n")); end >= 0 {
-				checked = at + end
-			}
-			rest := simple(text[start:checked])
-			clear, table = !special.Match(rest), bytes.IndexByte(rest, '|') >= 0
-		}
-		return clear
-	}
-	closed := 0 // Nothing is open here. Math and HTML comments can go over blank lines.
+	tag := openTag(body)
+	last := paragraph{body: body, text: text, tag: tag}
+	fence := last.uncertainFence(fenced)
+	closed := 0 // Nothing is open here. Math and HTML can go over blank lines.
 	block := func(at int) bool {
-		if !paragraph(at) || inside(html, at) || open.Match(mathBlock.ReplaceAllLiteral(text[closed:at], []byte{math})) {
+		if !last.clearAt(at) || tag < at || fence < at || inside(html, at) || openMath.Match(mathBlock.ReplaceAllLiteral(text[closed:at], []byte{math})) {
 			return false
 		}
 		closed = at
 		return true
 	}
-	last := 0 // the end of the last comment over more than one line
+	after := 0 // the end of the last comment over more than one line
 	for next := 0; ; {
 		found := bytes.Index(body[next:], []byte(marker))
 		if found < 0 {
@@ -87,6 +78,9 @@ func findComments(body []byte) (comments []Span, at int, problem string) {
 		}
 		at = next + found
 		if code, ok := around(fenced, at); ok {
+			if !block(code.Start) {
+				return nil, at, notCertain
+			}
 			next = code.End
 			continue
 		}
@@ -118,7 +112,7 @@ func findComments(body []byte) (comments []Span, at int, problem string) {
 		if found >= 0 && !lines {
 			// A | can end a cell of a table before the comment ends, and that of a link too.
 			// Code in the comment can hold the end of math that is open before it.
-			if !paragraph(at) || table && bytes.IndexByte(first, '|') >= 0 ||
+			if !last.clearAt(at) || last.table && bytes.IndexByte(first, '|') >= 0 ||
 				bytes.ContainsAny(first, "\x00\x01") && !block(at) {
 				return nil, at, notCertain
 			}
@@ -129,7 +123,7 @@ func findComments(body []byte) (comments []Span, at int, problem string) {
 		if at > 0 && body[at-1] != '\n' {
 			return nil, at, "a comment that starts inside a line must end on it"
 		}
-		before := simple(text[last+paragraphStart(text[last:at]) : at])
+		before, _ := simple(text[after+paragraphStart(text[after:at]) : at])
 		if !block(at) || bytes.IndexByte(first, '|') >= 0 || bytes.IndexByte(before, '|') >= 0 {
 			return nil, at, notCertain
 		}
@@ -140,7 +134,7 @@ func findComments(body []byte) (comments []Span, at int, problem string) {
 			return nil, end, notCertain
 		}
 		next = end + len(marker)
-		comments, last = append(comments, Span{at, next}), next
+		comments, after = append(comments, Span{at, next}), next
 	}
 }
 
@@ -156,6 +150,9 @@ var (
 	blankLine = regexp.MustCompile(`(?m)^[ \t]+$`)
 	fenceLine = regexp.MustCompile("(?m)^[ \t>]*(?:```+|~~~+)" + words + "$")
 
+	// The start of a line that can be the first or the last one of a fence.
+	fenceMark = regexp.MustCompile("(?m)^[ \t>]*(?:(?:[-*+]|[0-9]+[.)])[ \t]+)*(?:```|~~~)")
+
 	linkPattern = regexp.MustCompile(`\[` + words + `\]\((?:%?[^%\[\]()$<>|\\\s"'\x00` + "`" + `])*\)`)
 	wikilink    = regexp.MustCompile(`\[\[(?:%?(?:\||` + plain + `))*\]\]`)
 	brackets    = regexp.MustCompile(`\[` + words + `\]`) // such as [ ], [!note] and [^1]
@@ -164,20 +161,93 @@ var (
 	// No space next to a $ and no digit after it: this is math for every program.
 	inlineMath = regexp.MustCompile(`\$((?:\\[A-Za-z]|[^\s%$<>\[\]|:\\\x00` + "`" + `])(?:[ ]*(?:\\[A-Za-z]|[^\s%$<>\[\]|:\\\x00` + "`" + `]))*)\$([^0-9$]|$)`)
 	mathBlock  = regexp.MustCompile(`(?m)^\$\$(?:\n?(?:[^$%<\n\x00` + "`" + `]|<[^!$%\n\x00` + "`" + `]))+\n?\$\$$`)
-	open       = regexp.MustCompile(`\$\$|<!--|\$(?:\n?[^\n])*\n?\x01`)
-	// What can start or end other syntax. One $ is a price, and math needs two.
-	special = regexp.MustCompile(`[\[\]` + "`" + `]|\\[!-/:-@\[-` + "`" + `{-~]|<[A-Za-z/!?]|-->|\$[^$]*[$\x01]|\x01[^$]*\$|(?i:://|www\.|mailto:)\S*(?:%%|[\x00\x01])`)
+	openMath   = regexp.MustCompile(`\$\$|\$(?:\n?[^\n])*\n?\x01`)
+	url        = regexp.MustCompile(`(?i:://|www\.|mailto:)\S*(?:%%|[\x00\x01])`)
+	// What can start or end other syntax.
+	special = regexp.MustCompile(`[\[\]` + "`" + `]|\\[!-/:-@\[-` + "`" + `{-~]|<[A-Za-z/!?]`)
+
+	tagStart  = regexp.MustCompile(`<[A-Za-z/!?]`)
+	simpleTag = regexp.MustCompile(`<[A-Za-z/](?:[^<>"'%$\n` + "`" + `]|"[^<>"%$\n` + "`" + `]*"|'[^<>'%$\n` + "`" + `]*')*>`)
+	// The text in these elements is not Markdown.
+	rawElement = regexp.MustCompile(`^(?i:<(?:pre|code|script|style|textarea|math)\b)`)
 )
 
 // simple returns the text with a dot for each simple link and a sign for simple
-// math. What is left of others matches special.
-func simple(text []byte) []byte {
+// math. The text is clear when nothing is left that can start or end other syntax.
+func simple(text []byte) (rest []byte, clear bool) {
 	dot := []byte(".")
-	text = linkPattern.ReplaceAllLiteral(inlineMath.ReplaceAll(text, []byte("\x01$2")), dot)
-	if linkTail.Match(text) {
-		return []byte("[")
+	text = inlineMath.ReplaceAll(text, []byte("\x01$2"))
+	// One $ is a price. Two, or one and that of other math, can be math.
+	dollars := bytes.Count(text, []byte("$"))
+	clear = dollars == 0 || dollars == 1 && bytes.IndexByte(text, math) < 0
+	text = linkPattern.ReplaceAllLiteral(text, dot)
+	clear = clear && !linkTail.Match(text) && !url.Match(text)
+	text = brackets.ReplaceAllLiteral(wikilink.ReplaceAllLiteral(text, dot), dot)
+	return text, clear && !special.Match(text)
+}
+
+// openTag returns the place of the first tag or HTML comment that is not certainly
+// closed, or the length of the body. It also looks into code, because the code can be
+// a part of other syntax.
+func openTag(body []byte) int {
+	rest := simpleTag.ReplaceAllFunc(body, func(tag []byte) []byte {
+		if rawElement.Match(tag) {
+			return tag
+		}
+		return bytes.Repeat([]byte(" "), len(tag))
+	})
+	if at := tagStart.FindIndex(rest); at != nil {
+		return at[0]
 	}
-	return brackets.ReplaceAllLiteral(wikilink.ReplaceAllLiteral(text, dot), dot)
+	return len(body)
+}
+
+// paragraph knows the last paragraph that was asked for. The places must not go back.
+type paragraph struct {
+	body, text   []byte
+	tag          int // the result of openTag
+	end          int
+	clear, table bool
+}
+
+// clearAt tells whether the paragraph at this place has no unclear syntax.
+func (p *paragraph) clearAt(at int) bool {
+	if at < p.end {
+		return p.clear
+	}
+	start := paragraphStart(p.text[:at])
+	p.end = len(p.text)
+	if end := bytes.Index(p.text[at:], []byte("\n\n")); end >= 0 {
+		p.end = at + end
+	}
+	rest, clear := simple(p.text[start:p.end])
+	// Every tag and every HTML comment ends with a >.
+	p.clear = clear && (p.tag >= start || bytes.IndexByte(p.body[start:p.end], '>') < 0)
+	p.table = bytes.IndexByte(rest, '|') >= 0
+	return p.clear
+}
+
+// uncertainFence returns the place of the first line that can start or end fenced
+// code only in some readings, or the length of the body. All fences after it can be
+// the other way round.
+func (p paragraph) uncertainFence(fenced []Span) int {
+	for _, line := range fenceMark.FindAllIndex(p.body, -1) {
+		i := sort.Search(len(fenced), func(i int) bool { return fenced[i].End > line[0] })
+		if i > 0 && fenced[i-1].End == line[0] {
+			continue // the end of a fence
+		}
+		if i == len(fenced) {
+			return line[0]
+		}
+		if fenced[i].Start < line[1] {
+			continue // in a fence, maybe after the > of a quote
+		}
+		_, prefix, _ := bytes.Cut(p.body[line[1]:fenced[i].Start], []byte("\n"))
+		if len(bytes.Trim(prefix, " \t>")) > 0 || !p.clearAt(line[0]) {
+			return line[0]
+		}
+	}
+	return len(p.body)
 }
 
 // paragraphStart returns the start of the last paragraph of the text.
@@ -210,7 +280,7 @@ func withoutCode(body []byte, inline, fenced []Span) []byte {
 		hide(code.Start, code.End, math, '`')
 	}
 	for _, code := range fenced {
-		hide(code.Start, code.End, 0, 0)
+		hide(code.Start, code.End, math, 0)
 	}
 	for _, line := range fenceLine.FindAllIndex(text, -1) {
 		hide(line[0], line[1], 0, 0)
