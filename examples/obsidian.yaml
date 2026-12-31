@@ -1,0 +1,6 @@
+index: obsidian.db
+sources:
+  - name: notes
+    path: ./notes
+    syntax: obsidian
+    exclude: ["templates/**"]

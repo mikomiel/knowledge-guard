@@ -1,0 +1,7 @@
+index: team.db
+sources:
+  - name: handbook
+    path: ./handbook
+    git: true
+policy:
+  allow_audiences: [board]

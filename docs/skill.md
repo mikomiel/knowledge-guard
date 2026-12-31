@@ -6,7 +6,7 @@ The file follows the [Agent Skills specification](https://agentskills.io/specifi
 
 ## Install it
 
-1. Set up the MCP server in your client first, see [Use](../README.md#use). The skill holds no program, and without the tools of the server it does nothing.
+1. Set up the MCP server in your client first, see [clients](clients.md). The skill holds no program, and without the tools of the server it does nothing.
 2. Copy the directory `skills/knowledge-guard` into the directory for skills of your client. Keep its name, because the specification wants the same name for the directory and the skill.
 
 For example, for all your projects in Claude Code, from the root of a checkout of this repository:

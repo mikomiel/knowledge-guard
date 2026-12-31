@@ -1,4 +1,5 @@
 /knowledge-guard
+/examples/*.db*
 /coverage.out
 __pycache__/
 *.pyc

@@ -27,21 +27,7 @@ The server does not start without a token, with both a file and the variable, or
 
 ## Connect a client
 
-The client sends the token in the header `Authorization: Bearer TOKEN`. The names of the settings differ between clients. Many take an entry like this one:
-
-```json
-{
-  "mcpServers": {
-    "knowledge-guard": {
-      "type": "http",
-      "url": "http://127.0.0.1:8080/mcp",
-      "headers": {"Authorization": "Bearer TOKEN"}
-    }
-  }
-}
-```
-
-If your client can read the token from an environment variable, prefer that to a token in the file of the settings.
+The client sends the token in the header `Authorization: Bearer TOKEN`. [Clients](clients.md) has the entry for some clients. They read the token from an environment variable, so it is in no file of settings.
 
 ## Browsers
 
