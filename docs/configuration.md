@@ -212,7 +212,7 @@ The numbers are not known when the index file is missing or is from another buil
 
 A run leaves the record as it was when a signal ends it, when the command line is wrong, or when the configuration has an error. Only one error of the configuration is recorded: a source directory that is missing or is not a directory.
 
-The file is for the operator only, because it can name documents that a reader must not see, see [visibility](visibility.md#hidden-and-missing-documents). In a Git checkout, add it to `.gitignore` together with the index file. `index` never replaces a link or another file with this name, and it makes no directory only for the record. When it cannot write the record, it says so on the standard error output. The index and the exit code stay the same.
+The file is for the operator only, because it can name documents that a reader must not see, see [visibility](visibility.md#hidden-and-missing-documents). In a Git checkout, add it to `.gitignore` together with the index file. `index` never replaces a link or another file with this name, and on Linux and macOS it does not write to a record that other users can read. On Windows, the rights of the directory decide who can read the index file and the record: keep them in a directory that only you can read. `index` makes no directory only for the record. When it cannot write the record, it says so on the standard error output. The index and the exit code stay the same.
 
 ## Exit codes
 
