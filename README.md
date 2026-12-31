@@ -9,21 +9,20 @@ The name joins *lore*, the knowledge that a group shares, and *cite*: every sear
 
 ## Status
 
-Early development. There is no release yet. A build from source can index local directories and Git checkouts, search them and read their documents, from the command line and over MCP. The first release is planned to search and read local directories, Git checkouts and Obsidian vaults, from the command line and over [MCP](https://modelcontextprotocol.io/).
+Early development. LoreCite indexes local directories, Git checkouts and Obsidian vaults, searches them and reads their documents, from the command line and over [MCP](https://modelcontextprotocol.io/). It also finds broken links and wrong front matter, on your computer and in CI. Before version 1.0, a new minor version can change commands, options and output.
 
-The [issues](https://github.com/mikomiel/lorecite/issues) show the plan and its progress. The plan can change.
+The [releases](https://github.com/mikomiel/lorecite/releases) name the changes of each version, and the [issues](https://github.com/mikomiel/lorecite/issues) show the plan. The plan can change.
 
 | Release | Planned scope |
 |---|---|
-| [v0.1](https://github.com/mikomiel/lorecite/issues/37) | Search and bounded reading of local Markdown, on the command line and over MCP |
-| [v0.2](https://github.com/mikomiel/lorecite/issues/38) | Checks for links and front matter, use in CI, link graph |
+| [v0.2](https://github.com/mikomiel/lorecite/issues/38) | A GitHub Action, and recipes for GitLab CI and Forgejo Actions |
 | [v0.3](https://github.com/mikomiel/lorecite/issues/39) | Sync from GitHub, GitLab and Forgejo, more formats, optional vector search |
 | [v0.4](https://github.com/mikomiel/lorecite/issues/40) | Export of approved pages for a documentation portal, with a leak check |
 | [v0.5](https://github.com/mikomiel/lorecite/issues/41) | Optional hooks that steer agents away from large file reads |
 
 ## Install
 
-There is no release yet. Until then, build the program as the [quickstart](#quickstart) does. From the first release on, each of these commands installs it:
+Each of these commands installs the program:
 
 | From | Command |
 |---|---|
@@ -42,14 +41,14 @@ for file in *.whl; do gh attestation verify "$file" --repo mikomiel/lorecite; do
 
 ## Quickstart
 
-You need Git and the Go version that [go.mod](go.mod) names. Get the source, with some [example documents](examples/README.md):
+The source has some [example documents](examples/README.md). Get it with Git:
 
 ```sh
 git clone https://github.com/mikomiel/lorecite
 cd lorecite
 ```
 
-Then build the program and the index, search, and read the one section that answers the question:
+Then build the program and the index, search, and read the one section that answers the question. The build needs the Go version that [go.mod](go.mod) names. When you installed the program already, leave the first line out and write `lorecite` instead of `./lorecite`.
 
 <!-- CI runs this block. -->
 ```sh
