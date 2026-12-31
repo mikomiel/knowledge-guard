@@ -1,0 +1,9 @@
+{
+  "name": "cli-read-text",
+  "cli": {
+    "args": ["get", "--mode", "full", "pages:trip-log.md#season"],
+    "exit_code": 0,
+    "text": true,
+    "contains": ["\nmode: full\n", "--mode full --offset "]
+  }
+}

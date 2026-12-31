@@ -45,7 +45,7 @@ The report has no text of a document and no value of an environment variable. It
 
 ## Exit codes
 
-`doctor` ends with 0 when every check passed, with 1 when at least one check fails, and with 3 when there is no failure but a warning or a check that is not verified. [Exit codes](configuration.md#exit-codes) lists the codes of all commands.
+`doctor` ends with 0 when every check passed, with 1 when at least one check fails, and with 3 when there is no failure but a warning or a check that is not verified. With 1 and 3, it also writes a line such as `lorecite: the status of doctor is warning` to the standard error output. [Exit codes](configuration.md#exit-codes) lists the codes of all commands.
 
 ## What it does not check
 

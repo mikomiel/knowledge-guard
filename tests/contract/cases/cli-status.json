@@ -1,0 +1,8 @@
+{
+  "name": "cli-status",
+  "cli": { "args": ["status", "--json"], "exit_code": 0, "json": true },
+  "schema": "status",
+  "equals": {
+    "/index_incomplete": true
+  }
+}
