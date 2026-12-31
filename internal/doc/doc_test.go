@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -202,7 +203,7 @@ func TestFrontMatterErrors(t *testing.T) {
 func TestFrontMatterErrorsWithoutValues(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
-		"title: *hunter2":     "line 1: write a value that starts with * in quotes",
+		"title: *hunter2":     "line 2: write a value that starts with * in quotes",
 		"title: !hunter2 a":   "write a value that starts with ! in quotes",
 		"status: !!hunter2 a": "write a value that starts with ! in quotes",
 		"status: 7":           "a value of type !!int is not a string",
@@ -211,6 +212,20 @@ func TestFrontMatterErrorsWithoutValues(t *testing.T) {
 		_, err := defaults.ParseMarkdown([]byte("---\n" + text + "\n---\n"))
 		if err == nil || !strings.HasSuffix(err.Error(), want) || strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("%s: error %v, want %q", text, err, want)
+		}
+	}
+}
+
+func TestFrontMatterErrorsNameTheLineOfTheFile(t *testing.T) {
+	t.Parallel()
+	for name, raw := range map[string]string{
+		"field":           "---\ntitle: a\nstatus: []\n---\n",
+		"byte order mark": "\ufeff---\ntitle: a\nstatus: []\n---\n",
+		"CRLF":            "---\r\ntitle: a\r\nstatus: []\r\n---\r\n",
+		"YAML syntax":     "---\ntitle: a\n\tstatus: b\n---\n",
+	} {
+		if _, err := defaults.ParseMarkdown([]byte(raw)); err == nil || !regexp.MustCompile(`\b(line |L)3\b`).MatchString(err.Error()) {
+			t.Errorf("%s: error %v, want line 3", name, err)
 		}
 	}
 }
