@@ -4,6 +4,7 @@ package wikilink
 
 import (
 	"errors"
+	"fmt"
 	"path"
 	"regexp"
 	"slices"
@@ -42,15 +43,22 @@ func Parse(s string) (Link, bool) {
 	s, _, _ = strings.Cut(s, "|")
 	s = strings.TrimSuffix(s, `\`) // In a table, the text has \| for |.
 	name, anchor, _ := strings.Cut(s, "#")
-	l := Link{Name: norm.NFC.String(strings.TrimSpace(name))}
-	if anchor = strings.TrimSpace(anchor); blockID.MatchString(anchor) {
-		l.Block = anchor
-	} else {
-		for heading := range strings.FieldsFuncSeq(anchor, func(r rune) bool { return r == '#' }) {
-			l.Headings = append(l.Headings, strings.TrimSpace(heading))
-		}
-	}
+	l := Fragment(anchor)
+	l.Name = norm.NFC.String(strings.TrimSpace(name))
 	return l, l.Name != "" || l.Block != "" || len(l.Headings) > 0
+}
+
+// Fragment reads what stands after the first # of a link. The result has no name.
+func Fragment(s string) Link {
+	var l Link
+	if s = strings.TrimSpace(s); blockID.MatchString(s) {
+		l.Block = s
+		return l
+	}
+	for heading := range strings.FieldsFuncSeq(s, func(r rune) bool { return r == '#' }) {
+		l.Headings = append(l.Headings, strings.TrimSpace(heading))
+	}
+	return l
 }
 
 // File returns the key of the name for a lookup among the keys of Names. A name
@@ -131,45 +139,148 @@ func Blocks(text string) []string {
 	return ids
 }
 
-// Section returns the place of the section that the link names, or -1. Equal
-// headings come before equal locators, which drop the punctuation: C++ is not C.
-func (l Link) Section(sections []Section) int {
-	if l.Block != "" {
-		return slices.IndexFunc(sections, func(s Section) bool { return slices.Contains(s.Blocks, l.Block) })
-	}
-	// The locator of each heading without letters and digits is the same, so it says nothing.
-	locator := func(heading string) string {
-		if !strings.ContainsFunc(heading, isWord) {
-			return ""
+// Sections finds the sections of one document for many links. It has a number for
+// each text, so that a comparison does not depend on the length of a heading.
+type Sections struct {
+	headings [][]heading     // the hierarchy of each section
+	numbers  map[string]int  // from 1, of folded headings and of locators
+	places   map[level][]int // the sections that have the number there, in order
+	whole    map[level]bool  // the numbers there that are whole headings
+	blocks   map[string]int  // the first section with the block
+}
+
+// level is a place in a hierarchy, counted from its end, with a number there.
+type level struct{ fromEnd, number int }
+
+// heading holds numbers. 0 fits nothing.
+type heading struct{ whole, short, locator int }
+
+// NewSections takes the sections of a document in their order.
+func NewSections(sections []Section) *Sections {
+	x := &Sections{numbers: map[string]int{}, places: map[level][]int{}, whole: map[level]bool{}, blocks: map[string]int{}}
+	number := func(text string) int {
+		if x.numbers[text] == 0 {
+			x.numbers[text] = len(x.numbers) + 1
 		}
-		return doc.Locator(heading)
+		return x.numbers[text]
 	}
-	locators := make([]string, len(l.Headings)) // One time, because a link can be long.
-	for i, heading := range l.Headings {
-		locators[i] = locator(heading)
-	}
-	best, most := -1, -1
+	var above []string
+	seen := map[string]bool{}
 	for i, s := range sections {
-		first := len(s.Hierarchy) - len(l.Headings)
-		if first < 0 {
-			continue
-		}
-		equal := 0 // One bit for each equal heading. The last heading counts most.
-		for level, heading := range s.Hierarchy[first:] {
-			if strings.EqualFold(heading, l.Headings[level]) {
-				equal |= 1 << level
-			} else if s.Short != nil && strings.EqualFold(s.Short[first+level], l.Headings[level]) {
-				continue // The link has the heading from an answer.
-			} else if locators[level] == "" || locator(heading) != locators[level] {
-				equal = -1
-				break
+		headings := make([]heading, len(s.Hierarchy))
+		for at, text := range s.Hierarchy {
+			h := &headings[at]
+			if at < len(above) && above[at] == text { // One long heading can have many sections.
+				*h = x.headings[i-1][at]
+				h.short = 0
+			} else {
+				h.whole = number(fold(text))
+				if l := locator(text); l != "" {
+					h.locator = number(l)
+				}
+			}
+			if s.Short != nil && s.Short[at] != text {
+				h.short = number(fold(s.Short[at]))
 			}
 		}
-		if equal > most {
-			best, most = i, equal
+		above = s.Hierarchy
+		x.headings = append(x.headings, headings)
+		for _, block := range s.Blocks {
+			if _, known := x.blocks[block]; !known {
+				x.blocks[block] = i
+			}
+		}
+		// The first of equal hierarchies always wins, so no link needs the others.
+		key := fmt.Sprint(headings)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		for at, h := range headings {
+			x.whole[level{len(headings) - at, h.whole}] = true
+			numbers := []int{h.whole, h.short, h.locator}
+			slices.Sort(numbers)
+			for _, n := range slices.Compact(numbers) {
+				if n != 0 {
+					l := level{len(headings) - at, n}
+					x.places[l] = append(x.places[l], i)
+				}
+			}
+		}
+	}
+	return x
+}
+
+// Find returns the place of the section that the link names, or -1. Equal headings
+// come before equal locators, which drop the punctuation: C++ is not C.
+func (x *Sections) Find(l Link) int {
+	if l.Block != "" {
+		if i, found := x.blocks[l.Block]; found {
+			return i
+		}
+		return -1
+	}
+	if len(l.Headings) == 0 {
+		return min(0, len(x.headings)-1) // the start of the document
+	}
+	// A section must fit at each level, so the level with the fewest sections is enough.
+	var link []heading
+	var whole, located []int
+	possible := 0 // the best result that compare can give
+	for i, text := range l.Headings {
+		h := heading{whole: x.numbers[fold(text)], locator: x.numbers[locator(text)]}
+		link = append(link, h)
+		if x.whole[level{len(l.Headings) - i, h.whole}] {
+			possible |= 1 << i
+		}
+		w, l := x.places[level{len(l.Headings) - i, h.whole}], x.places[level{len(l.Headings) - i, h.locator}]
+		if i == 0 || len(w)+len(l) < len(whole)+len(located) {
+			whole, located = w, l
+		}
+	}
+	best, most := -1, -1
+	for _, places := range [][]int{whole, located} {
+		for _, i := range places {
+			equal := compare(link, x.headings[i])
+			if equal > most || equal == most && i < best {
+				best, most = i, equal
+			}
+			if equal == possible {
+				break // Nothing later in this list is better. The other list can have an earlier one.
+			}
 		}
 	}
 	return best
+}
+
+// compare returns one bit for each equal heading at the end of the hierarchy, or -1
+// when one does not fit. The last heading counts most.
+func compare(link, hierarchy []heading) int {
+	first := len(hierarchy) - len(link)
+	if first < 0 {
+		return -1
+	}
+	equal := 0
+	for at, h := range hierarchy[first:] {
+		l := link[at]
+		switch {
+		case l.whole == h.whole: // never 0 in the hierarchy
+			equal |= 1 << at
+		case l.whole != 0 && l.whole == h.short: // The link has the heading from an answer.
+		case l.locator == 0 || l.locator != h.locator:
+			return -1
+		}
+	}
+	return equal
+}
+
+// locator is empty for a heading without letters and digits. All of these have the
+// same locator, so it says nothing.
+func locator(heading string) string {
+	if !strings.ContainsFunc(heading, isWord) {
+		return ""
+	}
+	return doc.Locator(heading)
 }
 
 func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }

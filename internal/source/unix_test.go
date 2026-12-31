@@ -59,14 +59,19 @@ func TestUnreadable(t *testing.T) {
 	_, files := read(t, config.Source{Path: dir})
 	check(t, files, map[string]string{"a.md": "a", "closed": "!permission", "closed.md": "!permission"})
 
-	write(t, dir, map[string]string{"open.png": "x", "in/closed/b.md": "x"})
-	closed := filepath.Join(dir, "in", "closed")
-	if err := os.Chmod(closed, 0); err != nil {
-		t.Fatal(err)
+	write(t, dir, map[string]string{"open.png": "x", "in/closed/b.md": "x", "mixed/a.png": "x", "mixed/closed/b.md": "x"})
+	for _, name := range []string{"in", "mixed"} {
+		closed := filepath.Join(dir, name, "closed")
+		if err := os.Chmod(closed, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(closed, 0o700) })
 	}
-	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) })
 	n := readNames(t, config.Source{Path: dir}, "")
-	answers(t, "Opaque", n.Opaque, true, "closed", "closed/img.png", "in/closed")
-	answers(t, "Has", n.Has, true, "open.png")
+	answers(t, "Opaque", n.Opaque, true, "closed", "closed/img.png", "in/closed", "in")
+	answers(t, "Opaque", n.Opaque, false, "in/gone.png", "mixed", "mixed/gone.png")
+	answers(t, "OpaqueName", n.OpaqueName, true, "closed", "in/closed/gone")
+	answers(t, "OpaqueName", n.OpaqueName, false, "in", "gone")
+	answers(t, "Has", n.Has, true, "open.png", "mixed")
 	answers(t, "Has", n.Has, false, "closed", "closed/b.md", "closed.md", "in", "in/closed")
 }

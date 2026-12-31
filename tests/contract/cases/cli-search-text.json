@@ -1,0 +1,16 @@
+{
+  "name": "cli-search-text",
+  "cli": {
+    "args": ["search", "ADR-0007"],
+    "exit_code": 0,
+    "text": true,
+    "contains": [
+      "adr-0007-signal-relay.md",
+      "exact identifier",
+      "\nresults: ",
+      "\nindex: incomplete\n",
+      "\nnext: ",
+      " get "
+    ]
+  }
+}

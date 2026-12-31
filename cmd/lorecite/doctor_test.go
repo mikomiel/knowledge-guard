@@ -51,7 +51,8 @@ func (d doctorTest) call(code int, args ...string) string {
 	d.Helper()
 	var stdout, stderr strings.Builder
 	got := run(d.Context(), append([]string{"--config", d.config}, args...), &stdout, &stderr)
-	if got != code || args[0] == "doctor" && code != 2 && stderr.Len() > 0 {
+	status := map[int]string{1: "lorecite: the status of doctor is failure\n", 3: "lorecite: the status of doctor is warning\n"}[code]
+	if got != code || args[0] == "doctor" && code != 2 && stderr.String() != status {
 		d.Errorf("%q: exit code %d, want %d, stdout %s, stderr %s", args, got, code, &stdout, &stderr)
 	}
 	return stdout.String()

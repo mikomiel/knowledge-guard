@@ -2,13 +2,18 @@ package wikilink_test
 
 import (
 	"errors"
+	"math/rand/v2"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+	"unicode"
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/mikomiel/lorecite/internal/doc"
 	"github.com/mikomiel/lorecite/internal/wikilink"
 )
 
@@ -133,8 +138,135 @@ func TestSection(t *testing.T) {
 		"[[#None]]": -1, "[[#🚀]]": -1, "[[#Night shift#C]]": -1,
 	} {
 		l, ok := wikilink.Parse(text)
-		if got := l.Section(sections); !ok || got != want {
+		if got := wikilink.NewSections(sections).Find(l); !ok || got != want {
 			t.Errorf("%q: section %d, want %d", text, got, want)
+		}
+	}
+}
+
+// compareAll is the rule of Sections.Find without its maps: it compares the link
+// with each section.
+func compareAll(sections []wikilink.Section, l wikilink.Link) int {
+	if l.Block != "" {
+		return slices.IndexFunc(sections, func(s wikilink.Section) bool { return slices.Contains(s.Blocks, l.Block) })
+	}
+	isWord := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+	best, most := -1, -1
+	for i, s := range sections {
+		first := len(s.Hierarchy) - len(l.Headings)
+		if first < 0 {
+			continue
+		}
+		equal := 0
+		for level, heading := range s.Hierarchy[first:] {
+			wanted := l.Headings[level]
+			if strings.EqualFold(heading, wanted) {
+				equal |= 1 << level
+			} else if s.Short != nil && strings.EqualFold(s.Short[first+level], wanted) {
+				continue
+			} else if !strings.ContainsFunc(wanted, isWord) || !strings.ContainsFunc(heading, isWord) ||
+				doc.Locator(heading) != doc.Locator(wanted) {
+				equal = -1
+				break
+			}
+		}
+		if equal > most {
+			best, most = i, equal
+		}
+	}
+	return best
+}
+
+func TestSectionsLikeComparison(t *testing.T) {
+	t.Parallel()
+	random := rand.New(rand.NewPCG(1, 2))
+	// Texts that are equal by case, by locator, by only one of the two, or by none.
+	texts := []string{
+		"a", "A", "a!", "A-", "k", "K", "\u212A", "\u212A!", "s", "ſ", "ſ.", "İ", "i", "i\u0307", "ı", "ι", "Ι!", "\u0345", "x\u0345y", "xιy", "x y",
+		"ß", "ẞ", "ss", "Σ", "ς", "ǅ", "ǆ", "Łódź", "ŁÓDŹ?", "🚀", "!", "", "section", "\xff", "\ufffd", "long heading...", "long heading one", "long heading two",
+	}
+	pick := func(from []string, count int) []string {
+		list := make([]string, count)
+		for i := range list {
+			list[i] = from[random.IntN(len(from))]
+		}
+		return list
+	}
+	found := 0
+	for range 20_000 {
+		some := pick(texts, 1+random.IntN(8)) // Few texts give many repeated headings.
+		sections := make([]wikilink.Section, random.IntN(12))
+		for i := range sections {
+			s := &sections[i]
+			if i > 0 && random.IntN(2) == 0 { // the next section below the same headings
+				above := sections[i-1].Hierarchy
+				s.Hierarchy = slices.Clone(above[:random.IntN(len(above)+1)])
+			}
+			s.Hierarchy = append(s.Hierarchy, pick(some, random.IntN(5))...)
+			if random.IntN(3) == 0 {
+				s.Short = slices.Clone(s.Hierarchy)
+				for level := range s.Short {
+					if random.IntN(3) == 0 {
+						s.Short[level] = some[random.IntN(len(some))]
+					}
+				}
+			}
+			s.Blocks = pick([]string{"^a", "^A", "^b"}, random.IntN(2))
+		}
+		x := wikilink.NewSections(sections)
+		for range 5 {
+			l := wikilink.Link{Headings: pick(some, random.IntN(5))}
+			if random.IntN(10) == 0 {
+				l.Block = pick([]string{"^a", "^A", "^b"}, 1)[0]
+			}
+			if random.IntN(5) == 0 {
+				l.Headings = pick(some, random.IntN(10))
+			}
+			got, want := x.Find(l), compareAll(sections, l)
+			if got != want {
+				t.Fatalf("link %+q in %+q: section %d, want %d", l, sections, got, want)
+			}
+			if got >= 0 && len(l.Headings) > 0 {
+				found++
+			}
+		}
+	}
+	if found < 20_000 {
+		t.Errorf("only %d links lead to a heading", found)
+	}
+}
+
+// A link that fits only without its punctuation must not look at each section.
+func TestSectionsTimeOfLocators(t *testing.T) {
+	if testing.Short() {
+		t.Skip("200000 sections")
+	}
+	t.Parallel()
+	const count = 200_000
+	marks := []rune("!?.,;:+=")
+	for name, hierarchy := range map[string]func(i int) []string{
+		"other parents": func(i int) []string { return []string{strconv.Itoa(i), "X"} },
+		"other punctuation": func(i int) []string {
+			text := []rune{'X'}
+			for ; i > 0; i /= len(marks) {
+				text = append(text, marks[i%len(marks)])
+			}
+			return []string{string(text)}
+		},
+	} {
+		sections := make([]wikilink.Section, count)
+		for i := range sections {
+			sections[i].Hierarchy = hierarchy(i)
+		}
+		x := wikilink.NewSections(sections)
+		start := time.Now()
+		for range count {
+			if got := x.Find(wikilink.Link{Headings: []string{"X-"}}); got != 0 {
+				t.Fatalf("%s: section %d, want 0", name, got)
+			}
+			if time.Since(start) > 10*time.Second {
+				t.Fatalf("%s: more than 10 s for %d links", name, count)
+			}
 		}
 	}
 }
