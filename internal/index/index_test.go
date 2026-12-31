@@ -109,6 +109,9 @@ func TestBuildStoresOnlyVisibleDocuments(t *testing.T) {
 	if report.Documents != 3 || report.Sections != 3 {
 		t.Errorf("got %d documents and %d sections, want 3 and 3", report.Documents, report.Sections)
 	}
+	if want := []index.SourceReport{{Name: "handbook", Commit: commit, Documents: 1}, {Name: "vault", Documents: 2}}; !slices.Equal(report.Sources, want) {
+		t.Errorf("sources = %+v, want %+v", report.Sources, want)
+	}
 	hidden := map[policy.Reason]int{policy.ReasonAudience: 1, policy.ReasonStatus: 1, policy.ReasonScanBlocked: 1}
 	if !maps.Equal(report.Hidden, hidden) {
 		t.Errorf("hidden = %v, want %v", report.Hidden, hidden)

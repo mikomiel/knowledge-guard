@@ -175,16 +175,31 @@ func buildIndex(ctx context.Context, file string, stdout, stderr io.Writer) erro
 		return err
 	}
 	var sources []index.Source
+	var notes []string // for the operator, when the build succeeds
 	for _, s := range c.Sources {
 		commit, files, err := source.Read(ctx, s)
 		if err != nil {
 			return fmt.Errorf("source %s: %w", s.Name, err)
 		}
 		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields})
+		if !s.Git {
+			continue
+		}
+		// The index comes from the commit, so this check cannot make it wrong.
+		n, err := source.Uncommitted(ctx, s)
+		if err != nil {
+			notes = append(notes, fmt.Sprintf("source %s: cannot check for changes that are not committed: %v", s.Name, err))
+		}
+		if n > 0 {
+			notes = append(notes, fmt.Sprintf("source %s: changed documents that are not committed, so the index does not have the change: %d", s.Name, n))
+		}
 	}
 	report, err := index.Build(ctx, c.Index, c.Fingerprint(), rules, sources)
 	if err != nil {
 		return err
+	}
+	for _, note := range notes {
+		fmt.Fprintln(stderr, note)
 	}
 	return printReport(report, time.Since(start), stdout, stderr)
 }
@@ -201,6 +216,13 @@ func printReport(report index.Report, took time.Duration, stdout, stderr io.Writ
 		fmt.Fprintf(stderr, "skipped %s %q: %s\n", s.Source, s.Path, reason)
 	}
 	var text strings.Builder
+	for _, s := range report.Sources {
+		fmt.Fprintf(&text, "source %s: %d", s.Name, s.Documents)
+		if s.Commit != "" {
+			fmt.Fprintf(&text, " from commit %s", s.Commit)
+		}
+		text.WriteByte('\n')
+	}
 	fmt.Fprintf(&text, "documents: %d\nsections: %d\n", report.Documents, report.Sections)
 	for _, reason := range slices.Sorted(maps.Keys(report.Hidden)) {
 		fmt.Fprintf(&text, "hidden (%s): %d\n", reason, report.Hidden[reason])

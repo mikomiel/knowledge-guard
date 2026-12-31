@@ -59,6 +59,48 @@ func readGit(ctx context.Context, s config.Source) (string, iter.Seq2[File, erro
 	}, nil
 }
 
+// Uncommitted counts the documents of a Git source that "git status" reports as
+// changed, new or deleted since the last commit. It does not count a file that
+// Git ignores. The number holds hidden documents, so it is for the operator only.
+// With a warning of Git, the number and an error come together.
+func Uncommitted(ctx context.Context, s config.Source) (int, error) {
+	dir, err := config.RealPath(s.Path)
+	if err != nil {
+		return 0, err
+	}
+	prefix, err := gitLine(ctx, dir, "rev-parse", "--show-prefix")
+	if err != nil {
+		return 0, err
+	}
+	// The paths start at the top of the work tree, also in a subdirectory.
+	// A change of only the file mode leaves the text of the index as it is.
+	cmd := gitCommand(ctx, dir, "-c", "core.fileMode=false",
+		"status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all", "--", ".")
+	var warnings bytes.Buffer
+	cmd.Stderr = &warnings
+	status, err := cmd.Output()
+	if err != nil {
+		return 0, gitError("status", err, warnings.Bytes())
+	}
+	// A file that left the index but not the disk has two entries.
+	changed := map[string]bool{}
+	for entry := range strings.SplitSeq(string(status), "\x00") {
+		if len(entry) < 4 {
+			continue // The text after the last NUL is empty.
+		}
+		// XY SP PATH
+		path, inside := strings.CutPrefix(entry[3:], prefix)
+		if inside && config.IsDocument(path) && s.Selects(path) {
+			changed[path] = true
+		}
+	}
+	// Git can leave out a directory that it cannot read, and still exit with 0.
+	if message := bytes.TrimSpace(warnings.Bytes()); len(message) > 0 {
+		return len(changed), fmt.Errorf("git status: %s", message)
+	}
+	return len(changed), nil
+}
+
 // readTree returns nil when yield wants no more files.
 func readTree(ctx context.Context, s config.Source, dir, tree string, yield func(File, error) bool) error {
 	names, err := startGit(ctx, dir, "ls-tree", "-r", "-z", "-l", "--full-tree", tree)
@@ -161,7 +203,8 @@ func (p *gitProcess) explain(err error) error {
 	if p.ctx.Err() != nil {
 		return p.ctx.Err()
 	}
-	return gitError(p.cmd.Args[1], err, p.stderr.Bytes())
+	// The name of the subcommand follows "git -c NAME=VALUE".
+	return gitError(p.cmd.Args[3], err, p.stderr.Bytes())
 }
 
 // object reads one file. The size is that of ls-tree.
@@ -214,7 +257,9 @@ func gitError(command string, err error, stderr []byte) error {
 }
 
 func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	// The repository can name a program in core.fsmonitor, which "git status"
+	// would start. An older Git ignores GIT_CONFIG_COUNT, but knows -c.
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.WaitDelay = time.Second
 	// Inside a hook, GIT_DIR and others name another repository.

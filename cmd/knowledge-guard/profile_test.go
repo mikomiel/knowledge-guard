@@ -63,7 +63,7 @@ policy:
 	if code := run(t.Context(), []string{"--config", file, "index"}, &report, &stderr); code != 0 {
 		t.Fatalf("index: exit code %d, stderr %q", code, &stderr)
 	}
-	want := "documents: 3\nsections: 3\nhidden (audience): 2\nhidden (status): 1\nskipped: 1\ntime: "
+	want := "source notes: 2\nsource book: 1\ndocuments: 3\nsections: 3\nhidden (audience): 2\nhidden (status): 1\nskipped: 1\ntime: "
 	if !strings.HasPrefix(report.String(), want) {
 		t.Errorf("report = %q, want the start %q", &report, want)
 	}
