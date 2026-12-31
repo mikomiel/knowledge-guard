@@ -39,11 +39,11 @@ type Result struct {
 // Searcher searches one index file. It is safe for concurrent use.
 type Searcher struct {
 	path, fingerprint string
-	rules             *policy.Policy
+	rules             policy.Rules
 }
 
 // New does not open the file. Each search reads the file that is there then.
-func New(path, fingerprint string, rules *policy.Policy) *Searcher {
+func New(path, fingerprint string, rules policy.Rules) *Searcher {
 	return &Searcher{path: path, fingerprint: fingerprint, rules: rules}
 }
 

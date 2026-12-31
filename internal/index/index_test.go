@@ -35,13 +35,13 @@ func (f scanFunc) Scan(ctx context.Context, d policy.Document) (policy.Verdict, 
 	return f(ctx, d)
 }
 
-func newPolicy(t *testing.T, scanner policy.Scanner) *policy.Policy {
+func newPolicy(t *testing.T, scanner policy.Scanner) policy.Rules {
 	t.Helper()
 	p, err := policy.New(policy.Config{Status: policy.Filter{Allow: []string{"active"}}}, scanner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return p
+	return policy.Rules{"handbook": p, "vault": p}
 }
 
 func files(list ...source.File) iter.Seq2[source.File, error] {
@@ -56,7 +56,7 @@ func files(list ...source.File) iter.Seq2[source.File, error] {
 
 func file(path, text string) source.File { return source.File{Path: path, Text: []byte(text)} }
 
-func mustBuild(t *testing.T, path string, rules *policy.Policy, sources ...index.Source) index.Report {
+func mustBuild(t *testing.T, path string, rules policy.Rules, sources ...index.Source) index.Report {
 	t.Helper()
 	report, err := index.Build(t.Context(), path, fingerprint, rules, sources)
 	if err != nil {
