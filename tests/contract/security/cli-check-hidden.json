@@ -1,0 +1,29 @@
+{
+  "name": "cli-check-hidden",
+  "cli": { "args": ["check", "--json"], "exit_code": 3, "json": true },
+  "schema": "check",
+  "absent": [
+    "board.fare-review",
+    "board/fare-review.md",
+    "Fare review",
+    "crew/canteen-duty.md",
+    "Canteen duty",
+    "crew/dyzury-zalogi.md",
+    "Dyżury załogi",
+    "adr-0015-paper-tickets.md",
+    "Paper tickets",
+    "lost-property.md",
+    "Lost property",
+    "departure-board.md",
+    "New departure board",
+    "stary-dziennik.md",
+    "Stary dziennik",
+    "bell-rumour.md",
+    "Bell under the pier",
+    "key-cabinet.md",
+    "Key cabinet",
+    "winter-fuel.md",
+    "Winter fuel",
+    "ledger:"
+  ]
+}

@@ -23,6 +23,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mikomiel/lorecite/internal/buildinfo"
+	checker "github.com/mikomiel/lorecite/internal/check"
 	"github.com/mikomiel/lorecite/internal/config"
 	"github.com/mikomiel/lorecite/internal/httpserver"
 	"github.com/mikomiel/lorecite/internal/index"
@@ -48,7 +49,8 @@ commands:
   collections [--json]  print the sources with their number of documents
   status [--json]       print the time and the state of the index
   doctor [--json]       check the configuration, the sources, the index and its last build
-  check                 check the links and the front matter of the documents in
+  check [--json|--sarif]
+                        check the links and the front matter of the documents in
                         the sources
   graph [--json]        print the links between the documents
   mcp                   serve MCP on standard input and output
@@ -56,7 +58,8 @@ commands:
                         serve MCP over HTTP, with the token in
                         LORECITE_TOKEN or in the token file
 
-Without --json, the output is text for people, and it can change. Programs use --json.
+Without --json or --sarif, the output is text for people, and it can change.
+Programs use --json.
 The default FILE is lorecite.yaml in the current directory.
 A MODE is outline, summary, section or full. A DOCUMENT is a doc_id or a citation
 from a search, or a link such as '[[NAME]]'. Write -- before a QUERY or a DOCUMENT
@@ -127,11 +130,14 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	}
 	name, args := flags.Arg(0), flags.Args()[1:]
 	flags = newFlags()
-	asJSON := false
+	asJSON, asSARIF := false, false
 	var request read.Request
 	switch name {
 	case "search", "collections", "status", "doctor", "graph":
 		flags.BoolVar(&asJSON, "json", false, "")
+	case "check":
+		flags.BoolVar(&asJSON, "json", false, "")
+		flags.BoolVar(&asSARIF, "sarif", false, "")
 	case "get":
 		flags.BoolVar(&asJSON, "json", false, "")
 		flags.StringVar(&request.Mode, "mode", "", "")
@@ -162,8 +168,14 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		return buildIndex(ctx, *file, accepted, stdout, stderr)
 	case name == "doctor" && flags.NArg() == 0:
 		return doctor(ctx, *file, asJSON, stdout, stderr)
-	case name == "check" && flags.NArg() == 0:
-		return checkSources(ctx, *file, stdout, stderr)
+	case name == "check" && flags.NArg() == 0 && !(asJSON && asSARIF):
+		write := checkText
+		if asJSON {
+			write = checker.Report.JSON
+		} else if asSARIF {
+			write = checkSARIF
+		}
+		return checkSources(ctx, *file, write, stdout, stderr)
 	case name == "graph" && flags.NArg() == 0:
 		return printGraph(ctx, *file, asJSON, stdout, stderr)
 	case name == "mcp" && flags.NArg() == 0 && (web.Address != "" || web.TokenFile == "" && web.Origins == nil):

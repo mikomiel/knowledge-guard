@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Check report as SARIF",
+  "description": "The part of SARIF 2.1.0 that `check --sarif` prints. It is stricter than the schema of the standard and does not replace it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "version", "runs"],
+  "properties": {
+    "$schema": {
+      "const": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
+    },
+    "version": { "const": "2.1.0" },
+    "runs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool", "invocations", "results"],
+        "properties": {
+          "tool": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["driver"],
+            "properties": { "driver": { "$ref": "#/$defs/driver" } }
+          },
+          "invocations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "items": { "$ref": "#/$defs/invocation" }
+          },
+          "results": {
+            "description": "The findings in the order of the other forms. Empty when there is none, never null.",
+            "type": "array",
+            "items": { "$ref": "#/$defs/result" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": { "text": { "type": "string", "minLength": 1 } }
+    },
+    "rule": {
+      "enum": ["link-target", "link-anchor", "link-ambiguous", "wikilink-target", "field-required", "field-value"]
+    },
+    "driver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "informationUri", "rules"],
+      "properties": {
+        "name": { "const": "LoreCite" },
+        "version": { "type": "string", "minLength": 1 },
+        "informationUri": { "const": "https://github.com/mikomiel/lorecite" },
+        "rules": {
+          "description": "All rules, also those without a finding and those that are off.",
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "shortDescription"],
+            "properties": {
+              "id": { "$ref": "#/$defs/rule" },
+              "shortDescription": { "$ref": "#/$defs/text" }
+            }
+          }
+        }
+      }
+    },
+    "invocation": {
+      "description": "A check without a verdict was not successful and has one notification with the reason.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["executionSuccessful"],
+          "properties": { "executionSuccessful": { "const": true } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["executionSuccessful", "toolExecutionNotifications"],
+          "properties": {
+            "executionSuccessful": { "const": false },
+            "toolExecutionNotifications": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["level", "message"],
+                "properties": {
+                  "level": { "const": "error" },
+                  "message": { "$ref": "#/$defs/text" }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ruleId", "ruleIndex", "level", "message", "locations"],
+      "properties": {
+        "ruleId": { "$ref": "#/$defs/rule" },
+        "ruleIndex": { "type": "integer", "minimum": 0, "maximum": 5 },
+        "level": { "const": "error" },
+        "message": { "$ref": "#/$defs/text" },
+        "locations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["physicalLocation"],
+            "properties": {
+              "physicalLocation": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["artifactLocation", "region"],
+                "properties": {
+                  "artifactLocation": { "$ref": "#/$defs/artifact" },
+                  "region": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["startLine"],
+                    "properties": { "startLine": { "type": "integer", "minimum": 1 } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uri"],
+      "properties": {
+        "uri": {
+          "description": "The percent-encoded path of the document from the current directory, or with uriBaseId from its source. It has no scheme, no slash at its start and no '..' as a part.",
+          "type": "string",
+          "pattern": "^([A-Za-z0-9._~$&+=@-]|%[0-9A-F]{2})+(/([A-Za-z0-9._~$&+=@-]|%[0-9A-F]{2})+)*$",
+          "not": { "pattern": "(^|/)\\.\\.(/|$)" }
+        },
+        "uriBaseId": {
+          "description": "The name of the source of a document that is not below the current directory.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        }
+      }
+    }
+  }
+}
