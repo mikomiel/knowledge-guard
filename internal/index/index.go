@@ -98,6 +98,10 @@ func Build(ctx context.Context, path, fingerprint string, start time.Time, rules
 	if err := syncFile(temporary); err != nil {
 		return Report{}, fmt.Errorf("sync the new index: %w", err)
 	}
+	// The build can take minutes, and a checkout can put another file there.
+	if err := checkOld(path); err != nil {
+		return Report{}, err
+	}
 	if err := replace(ctx, temporary, path); err != nil {
 		return Report{}, fmt.Errorf("replace the index: %w", err)
 	}
