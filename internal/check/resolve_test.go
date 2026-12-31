@@ -99,8 +99,12 @@ type row struct {
 func checkRows(t *testing.T, c *check.Corpus, from *check.Document, rows []row) {
 	t.Helper()
 	for _, r := range rows {
-		if got := show(c.Resolve(from, doc.Link{Form: r.form, Target: r.target})); got != r.want {
+		target := c.Resolve(from, doc.Link{Form: r.form, Target: r.target})
+		if got := show(target); got != r.want {
 			t.Errorf("%s:%s: form %d %.80q: %q, want %q", from.Source, from.Path, r.form, r.target, got, r.want)
+		}
+		if d := target.Document; d != nil && target.Path != d.Path {
+			t.Errorf("%s:%s: form %d %.80q: path %q, but the document has %q", from.Source, from.Path, r.form, r.target, target.Path, d.Path)
 		}
 	}
 }

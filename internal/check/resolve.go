@@ -112,6 +112,7 @@ func (c *Corpus) resolvePath(from *Document, file string) Target {
 	if found := c.byFile[file]; len(found) > 0 {
 		own := slices.IndexFunc(found, func(d *Document) bool { return d.place == from.place })
 		t.State, t.Document = Resolved, found[max(own, 0)]
+		t.Path = t.Document.Path // It can be in another source, or in another Unicode form.
 	} else if c.directories[file] {
 		t.State = Resolved
 	}
