@@ -46,13 +46,17 @@ policy:
 | `sources[].policy` | A policy for this source only, see [a policy for one source](#a-policy-for-one-source). The default is `policy`. |
 | `sources[].drift.percent` | The allowed change of the number of documents, in percent of the last accepted number. The default is 30, see [large changes](#large-changes). |
 | `sources[].drift.minimum` | A change of at most this many documents is allowed, unless none is left. The default is 20. |
+| `sources[].check.rules` | `NAME: false` switches off a [rule of `check`](check.md#rules) for this source. All rules are on by default. |
+| `sources[].check.ignore_links` | [Patterns](#include-and-exclude-patterns) for the targets of links that `check` ignores. The default is none. |
+| `sources[].check.front_matter` | A list of rules for the [front matter](check.md#front-matter), with `include`, `exclude` and `fields`. The default is none. |
+| `sources[].check.front_matter[].fields` | At least one field with its name in the file. Each has at least one of `required`, `allow` and `pattern`. |
 | `policy` | Which documents a reader can see in each source without its own policy, see [visibility](visibility.md). |
 | `policy.audience` | `allow` is the list of allowed audiences. **Every** audience of a document must be in it, while the other filters check one value. A document without an audience is not limited, and there is no `required`. The default is none. |
 | `policy.status`, `policy.sensitivity`, `policy.source_class` | `allow` is the list of allowed values. With `required: true`, a document without a value is hidden. The defaults are no value and `false`. |
 
 A relative path starts at the directory of the configuration file. A link in the path of the index or of a source is refused when it lies in a Git checkout, because a commit could lead it to other files. Each search and each read checks the path of the index again. Other links are followed. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a text that looks like a number, a date or a boolean in quotes, for example a status `"2026"`. The numbers of `drift` and the values `true` and `false` of a setting have no quotes.
 
-After a change of `sources`, with all its keys except `drift`, of `policy` or the profile of a source, run `index` again: a search or a read refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start.
+After a change of `sources`, with all its keys except `drift` and `check`, of `policy` or the profile of a source, run `index` again: a search or a read refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start.
 
 On Linux and macOS, only its owner can read the index file that `index` makes. So run `mcp`, `doctor` and the other commands as the user who ran `index`.
 
@@ -124,6 +128,8 @@ The fields are `id`, `title`, `aliases`, `audience`, `status`, `sensitivity` and
 **A listed field has only the new name. The default name then means nothing in this source.** With `audience: visibility`, a line `audience: crew` does **not** hide a document: only `visibility: crew` does. So before you map a field of the [visibility](visibility.md) policy, check that every document of the source uses the new name. The reason for this rule is that a vault may use a name such as `status` for something else.
 
 The mapped name follows the same rules as the default name. A value of a wrong type, a repeated key, an empty value of a policy field and front matter that cannot be read hide the document. For `audience`, `status`, `sensitivity` and `source_class`, a key that differs from the mapped name only in the case of letters, in invisible characters or in the Unicode form of an accented letter, such as `Visibility`, hides the document too.
+
+A profile only gives a field another name. [`check.front_matter`](check.md#front-matter) checks the values, under the names in the file.
 
 Two fields cannot have the same name, also not two names that differ only in one of these three ways. This includes the default name of a field that is not listed: `title: status` is an error unless `status` has another name. An unknown field, an empty name, a profile without fields, an unknown profile and a profile that no source uses are errors.
 
@@ -233,8 +239,8 @@ The file is for the operator only, because it can name documents that a reader m
 
 | Code | Meaning |
 |---|---|
-| 0 | Success. `index` also ends with 0 when it skipped files, `mcp` when a signal ends it, and [`doctor`](doctor.md) when every check passed. |
-| 1 | Failure, and no other code fits. The standard error output has the reason. `mcp` ends with 1 when it cannot use its address, origin or token. `doctor` ends with 1 when at least one check fails, and its report is on the standard output. |
+| 0 | Success. `index` also ends with 0 when it skipped files, `mcp` when a signal ends it, [`doctor`](doctor.md) when every check passed, and [`check`](check.md) when it read all documents and found no problem. |
+| 1 | Failure, and no other code fits. The standard error output has the reason. `mcp` ends with 1 when it cannot use its address, origin or token. `doctor` ends with 1 when at least one check fails, and its report is on the standard output. `check` ends with 1 when it read all documents and found a problem. |
 | 2 | The command line is wrong, for example an unknown flag, options of `get` that do not fit together, or an unknown source name in `--accept-change`. The standard error output has the reason, if there is one, and the usage. |
-| 3 | Only for `doctor`: no failure, but a warning or a check that is not verified. |
+| 3 | For `doctor`: no failure, but a warning or a check that is not verified. For `check`: no verdict, because a document could not be read, there is no visible document, or the command failed, for example with an error in the configuration. |
 | 4 | Only for `index`: it replaced the index, but it blocked a [large change](#large-changes). The new index is in use and it is incomplete. |

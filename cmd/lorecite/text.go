@@ -35,7 +35,8 @@ func oneLine(text string) string {
 
 // label is oneLine for a title or a heading path, which can be very long.
 func label(text string) string {
-	text = oneLine(text)
+	// A character has at most 4 bytes, so the rest cannot be in the result.
+	text = oneLine(text[:min(len(text), 4*(maxLabel+1))])
 	count := 0
 	for i := range text {
 		if count == maxLabel {
