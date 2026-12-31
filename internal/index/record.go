@@ -29,9 +29,9 @@ const (
 // client may use it.
 type Record struct {
 	Format string `json:"format"` // It marks the file as a record.
-	// IndexModified is the modification time of the index file that the values
-	// belong to. It only identifies that file: the time of the build is in the index.
-	IndexModified time.Time `json:"index_modified,omitzero"`
+	// Build is the number of the build that the values belong to. It is random, and
+	// the header of the index file has it as user_version.
+	Build uint32 `json:"build,omitzero"`
 	// Hidden, Skipped and SkippedCount belong to the index in use. Hidden is nil
 	// when they are not known.
 	Hidden       map[policy.Reason]int `json:"hidden,omitzero"`
@@ -50,13 +50,16 @@ type Failure struct {
 // WriteRecord stores the result of a build next to its index. With a failure, it
 // ignores the report and keeps what the record says about the index in use. It
 // makes no directory: that could be the missing directory of a source.
+//
+// As with the index file, the check of the old file and the rename are two steps.
+// So the directory must not belong to somebody who is not trusted.
 func WriteRecord(index string, report Report, failure *Failure) error {
 	record, err := ReadRecord(index)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err // Never replace the file of somebody else.
 	}
 	if failure == nil {
-		record = Record{IndexModified: report.Modified, Hidden: report.Hidden, SkippedCount: len(report.Skipped)}
+		record = Record{Build: report.Build, Hidden: report.Hidden, SkippedCount: len(report.Skipped)}
 		for _, s := range report.Skipped[:min(len(report.Skipped), maxRecordSkipped)] {
 			record.Skipped = append(record.Skipped, Skipped{s.Source, shorten(s.Path), shorten(s.Reason)})
 		}
@@ -103,23 +106,19 @@ func ReadRecord(index string) (Record, error) {
 	if err != nil {
 		return Record{}, err
 	}
-	data, err := io.ReadAll(io.LimitReader(file, maxRecord))
+	data, err := io.ReadAll(io.LimitReader(file, maxRecord+1))
 	if err != nil {
 		return Record{}, err
 	}
 	var record Record
-	if err := json.Unmarshal(data, &record); err != nil || record.Format != recordFormat {
+	if err := json.Unmarshal(data, &record); err != nil || record.Format != recordFormat || len(data) > maxRecord {
 		return Record{}, fmt.Errorf("%s is not a record of a build: look at it, then move it or choose another path for the index", path)
 	}
-	built, err := os.Stat(index)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return Record{Format: recordFormat, Failure: record.Failure}, nil
-	case err != nil:
-		return Record{}, err
-	case built.ModTime().Equal(record.IndexModified):
+	if build, err := readBuild(index); err == nil && build == record.Build && build != 0 {
 		return record, nil
-	case built.ModTime().After(written.ModTime()): // The build could not write its record.
+	}
+	built, err := os.Stat(index)
+	if err == nil && built.ModTime().After(written.ModTime()) { // The build could not write its record.
 		return Record{Format: recordFormat}, nil
 	}
 	return Record{Format: recordFormat, Failure: record.Failure}, nil

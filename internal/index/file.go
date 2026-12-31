@@ -17,7 +17,9 @@ import (
 
 // layout is the version of the tables below and of the text and the metadata in
 // them. Raise it with every change of these, also when internal/doc reads a file
-// in another way: Open refuses an index with another layout.
+// in another way: Open refuses an index with another layout. readOld does not, so
+// sources.name, sources.accepted, documents.source and documents.path must keep
+// their meaning, or get another name.
 const layout = 7
 
 // ErrNotReady reports an index that is missing, damaged or made for another
@@ -127,20 +129,13 @@ func (r *Reader) Close() error {
 	return errors.Join(r.Conn.Close(), r.db.Close())
 }
 
-func (r *Reader) checkLayout(ctx context.Context) error {
+func (r *Reader) check(ctx context.Context, fingerprint string) error {
 	var gotLayout int
 	if err := r.QueryRowContext(ctx, "SELECT layout FROM meta").Scan(&gotLayout); err != nil {
 		return err
 	}
 	if gotLayout != layout {
 		return fmt.Errorf("the index has layout %d, this program needs %d", gotLayout, layout)
-	}
-	return nil
-}
-
-func (r *Reader) check(ctx context.Context, fingerprint string) error {
-	if err := r.checkLayout(ctx); err != nil {
-		return err
 	}
 	var gotWords, gotFingerprint string
 	var built int64

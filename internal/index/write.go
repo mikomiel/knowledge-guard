@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
@@ -76,11 +78,13 @@ func write(ctx context.Context, file, fingerprint string, start time.Time, rules
 		return Report{}, err
 	}
 	defer tx.Rollback() // It does nothing after the commit.
-	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d;", applicationID)+schema+hashSize); err != nil {
+	// SQLite takes a signed number, and a file without one has 0.
+	build := 1 + rand.Uint32N(math.MaxInt32)
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d; PRAGMA user_version = %d;", applicationID, build)+schema+hashSize); err != nil {
 		return Report{}, err
 	}
 
-	w := &writer{rules: rules, report: Report{Hidden: map[policy.Reason]int{}}, owners: map[string]string{}, sources: sources}
+	w := &writer{rules: rules, report: Report{Build: build, Hidden: map[policy.Reason]int{}}, owners: map[string]string{}, sources: sources}
 	for _, statement := range []struct {
 		target **sql.Stmt
 		text   string
