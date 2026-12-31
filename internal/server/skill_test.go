@@ -20,8 +20,8 @@ import (
 var (
 	fence = regexp.MustCompile("(?ms)^ *```json\n(.*?)^ *```$")
 	// One word in backticks is a name. A word with "_" is one also without them.
-	codeWord = regexp.MustCompile("`([A-Za-z_-]+)`")
-	longName = regexp.MustCompile(`[A-Za-z]+(?:_[A-Za-z]+)+`)
+	codeWord = regexp.MustCompile("`([A-Za-z0-9_-]+)`")
+	longName = regexp.MustCompile(`[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+`)
 )
 
 // serverNames returns the names that a client can meet, and the schema of each tool.
@@ -75,7 +75,9 @@ func addFields(names map[string]bool, answer reflect.Type) {
 	}
 }
 
-// skillProblems returns what the text says about the server that is not so.
+// skillProblems returns the names in the text that the server does not have, and the
+// calls that it refuses. It does not know whether a name belongs to the tool that the
+// text is about.
 func skillProblems(text string, names map[string]bool, schemas map[string]*jsonschema.Resolved) (problems []string) {
 	examples := fence.FindAllStringSubmatch(text, -1)
 	if strings.Count(text, "```") != 2*len(examples) {
@@ -163,6 +165,7 @@ func TestSkillProblems(t *testing.T) {
 		{"`get_document`", "`getDocument`"},
 		{"`full`", "`abstract`"},
 		{"`chars`", "`size`"},
+		{"`chars`", "`chars2`"},
 		{`"outline"`, `"toc"`},
 		{`"mode"`, `"part"`},
 		{`"document": "a", `, ""},
