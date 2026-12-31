@@ -41,6 +41,9 @@ type Report struct {
 	Hidden              map[policy.Reason]int
 	Skipped             []Skipped
 	Blocked             []Change // The new index is in use, but incomplete.
+	// Modified is the modification time of the new index file. The record of the
+	// build uses it to know its index again.
+	Modified time.Time
 }
 
 // SourceReport counts the documents of a source that are in the index.
@@ -51,7 +54,9 @@ type SourceReport struct {
 
 // Skipped is a document that could not be read, so the index is incomplete.
 type Skipped struct {
-	Source, Path, Reason string
+	Source string `json:"source"`
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
 }
 
 const (
@@ -92,9 +97,20 @@ func Build(ctx context.Context, path, fingerprint string, start time.Time, rules
 	if err != nil {
 		return Report{}, fmt.Errorf("build the index: %w", err)
 	}
+	// Many systems give all files that are written within some milliseconds the same
+	// time. This one is exact, so builds at the same time get different ones.
+	if err := os.Chtimes(temporary, time.Time{}, time.Now()); err != nil {
+		return Report{}, fmt.Errorf("set the time of the new index: %w", err)
+	}
 	if err := syncFile(temporary); err != nil {
 		return Report{}, fmt.Errorf("sync the new index: %w", err)
 	}
+	// Another build can replace the file at path at any time, so look before.
+	info, err := os.Stat(temporary)
+	if err != nil {
+		return Report{}, fmt.Errorf("read the time of the new index: %w", err)
+	}
+	report.Modified = info.ModTime().UTC()
 	if err := replace(ctx, temporary, path); err != nil {
 		return Report{}, fmt.Errorf("replace the index: %w", err)
 	}

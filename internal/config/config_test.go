@@ -135,6 +135,21 @@ func TestLoadRefuses(t *testing.T) {
 	}
 }
 
+// The caller can use the index path only when it passed every check.
+func TestMissingSourceDirectory(t *testing.T) {
+	t.Parallel()
+	const sources = "\nsources:\n  - {name: a, path: docs}\n  - {name: b, path: gone}\n"
+	c, err := config.Load(write(t, "index: a.db"+sources))
+	if err == nil || !strings.Contains(err.Error(), "line 4: sources[1].path: ") || c == nil || filepath.Base(c.Index) != "a.db" {
+		t.Errorf("Load() = %+v, %v, want a configuration and an error", c, err)
+	}
+	for _, index := range []string{"docs", "knowledge-guard.yaml", "docs/a.md"} {
+		if c, err := config.Load(write(t, "index: "+index+sources)); c != nil || err == nil || !strings.Contains(err.Error(), "index: ") {
+			t.Errorf("index %s: Load() = %+v, %v, want only an error of the index", index, c, err)
+		}
+	}
+}
+
 func TestIndexInsideSource(t *testing.T) {
 	t.Parallel()
 	for _, index := range []string{"docs/index.db", "docs/.cache/index.md", "docs-index.md"} {
