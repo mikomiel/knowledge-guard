@@ -70,7 +70,7 @@ func TestProgramName(t *testing.T) {
 	for _, tc := range []struct{ written, unix, windows, installed string }{
 		{"lorecite", "lorecite", "lorecite", "lorecite"},
 		{"./lorecite", "./lorecite", "./lorecite", "./lorecite"},
-		{"/opt/lore-cite_1.0/lorecite", "/opt/lore-cite_1.0/lorecite", "/opt/lore-cite_1.0/lorecite", "/opt/lore-cite_1.0/lorecite"},
+		{"/tools/lore-cite_1.0/lorecite", "/tools/lore-cite_1.0/lorecite", "/tools/lore-cite_1.0/lorecite", "/tools/lore-cite_1.0/lorecite"},
 		{`C:\bin\lorecite.exe`, `'C:\bin\lorecite.exe'`, `C:\bin\lorecite.exe`, `C:\bin\lorecite.exe`},
 		{"/my programs/lorecite", "'/my programs/lorecite'", "PROGRAM", "lorecite"},
 		{"/$HOME/it's/lorecite", `'/$HOME/it'\''s/lorecite'`, "PROGRAM", "lorecite"},
