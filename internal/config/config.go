@@ -106,7 +106,7 @@ func parse(text []byte, file string) (*Config, error) {
 	var document yaml.Node
 	// Load refuses an empty file and more than one document.
 	if err := yaml.Load(text, &document); err != nil {
-		return nil, err
+		return nil, doc.YAMLError(err)
 	}
 	root := &document
 	if root.Kind == yaml.DocumentNode {
