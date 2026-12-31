@@ -1,0 +1,12 @@
+{
+  "name": "cli-collections",
+  "cli": { "args": ["collections", "--json"], "exit_code": 0, "json": true },
+  "schema": "collections",
+  "equals": {
+    "/collections": [
+      { "name": "handbook", "documents": 12 },
+      { "name": "pages", "documents": 1 },
+      { "name": "vault", "documents": 5 }
+    ]
+  }
+}

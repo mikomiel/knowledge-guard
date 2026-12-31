@@ -60,7 +60,7 @@ type exitCode int
 
 func (e exitCode) Error() string { return fmt.Sprintf("exit code %d", int(e)) }
 
-func doctor(ctx context.Context, file string, asJSON bool, stdout io.Writer) error {
+func doctor(ctx context.Context, file string, asJSON bool, stdout, stderr io.Writer) error {
 	d := diagnose(ctx, file)
 	if err := ctx.Err(); err != nil {
 		return err // The checks failed only because of the signal.
@@ -88,6 +88,9 @@ func doctor(ctx context.Context, file string, asJSON bool, stdout io.Writer) err
 	}
 	if _, err := io.WriteString(stdout, text.String()); err != nil {
 		return err
+	}
+	if d.Status != pass {
+		fmt.Fprintf(stderr, "lorecite: the status of doctor is %s\n", d.Status)
 	}
 	switch d.Status {
 	case failure:
