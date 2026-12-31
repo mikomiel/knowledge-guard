@@ -1,4 +1,5 @@
 /lorecite
+/.lorecite.db*
 /examples/*.db*
 /coverage.out
 __pycache__/
