@@ -41,6 +41,12 @@ A scanner can check each document when it is indexed. It can pass, flag or block
 
 A hidden document and a missing document give the same answer: `document not found`. This is also so for a request that names a section. There is one exception: an answer may say that the index is incomplete. It gives no paths, titles, reasons or counts. Only local output for the operator shows paths and reasons.
 
+## When a hidden document disappears
+
+When you hide, move or delete a document, the change counts after the next `index` that replaces the index file. This is also so when `index` blocks a [large change](configuration.md#large-changes): a blocked source never keeps a document that is hidden or gone now.
+
+**A failed build keeps the old index in use, with every document in it.** For example, one source that cannot be read stops the whole build, and a document of another source that you have just hidden can still be read. Correct the error and run `index` again, or delete the index file to stop all answers at once.
+
 ## Security flags
 
 | Flag | Meaning |

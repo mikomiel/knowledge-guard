@@ -38,6 +38,7 @@ sources:
     git: true
   - name: vault
     path: ./notes
+    drift: {minimum: 1000000}
 policy:
   allow_audiences: []
   status: {allow: [active, "2"], required: true}
@@ -55,8 +56,8 @@ policy:
 	want := &config.Config{
 		Index: filepath.Join(real, "index.db"),
 		Sources: []config.Source{
-			{Name: "handbook", Path: filepath.Join(dir, "docs"), Git: true, Policy: rules},
-			{Name: "vault", Path: filepath.Join(dir, "notes"), Policy: rules},
+			{Name: "handbook", Path: filepath.Join(dir, "docs"), Git: true, Policy: rules, Drift: config.Drift{Percent: 30, Minimum: 20}},
+			{Name: "vault", Path: filepath.Join(dir, "notes"), Policy: rules, Drift: config.Drift{Percent: 30, Minimum: 1000000}},
 		},
 		Policy: rules,
 	}
@@ -83,6 +84,7 @@ func TestLoadWithoutPolicy(t *testing.T) {
 func TestLoadRefuses(t *testing.T) {
 	t.Parallel()
 	const valid = "index: a.db\nsources: [{name: a, path: docs}]\n"
+	const source = "index: a.db\nsources:\n  - name: a\n    path: docs\n"
 	tests := []struct{ name, text, want string }{
 		{"empty file", "", "no documents"},
 		{"two documents", valid + "---\n" + valid, "multiple"},
@@ -105,6 +107,13 @@ func TestLoadRefuses(t *testing.T) {
 		{"missing directory", "index: a.db\nsources: [{name: a, path: gone}]\n", "line 2: sources[0].path"},
 		{"file as a source", "index: a.db\nsources: [{name: a, path: file}]\n", "sources[0].path: not a directory"},
 		{"git is not a boolean", "index: a.db\nsources: [{name: a, path: docs, git: null}]\n", "sources[0].git: must be true or false"},
+		{"negative percent", source + "    drift: {percent: -1}\n", "line 5: sources[0].drift.percent: must be a whole number from 0 to 1000000"},
+		{"large minimum", source + "    drift: {minimum: 1000001}\n", "line 5: sources[0].drift.minimum: must be a whole number from 0 to 1000000"},
+		{"fraction for a number", source + "    drift: {percent: 1.5}\n", "line 5: sources[0].drift.percent: must be a whole number from 0 to 1000000"},
+		{"string for a number", source + "    drift: {percent: '30'}\n", "line 5: sources[0].drift.percent: must be a whole number from 0 to 1000000"},
+		{"null for a number", source + "    drift: {minimum: }\n", "line 5: sources[0].drift.minimum: must be a whole number from 0 to 1000000"},
+		{"unknown key in drift", source + "    drift: {max: 2}\n", "line 5: sources[0].drift.max: unknown key"},
+		{"number for drift", source + "    drift: 30\n", "line 5: sources[0].drift: must be a mapping"},
 		{"string for a list", valid + "policy: {allow_audiences: crew}\n", "line 3: policy.allow_audiences: must be a list"},
 		{"null for a list", valid + "policy: {status: {allow: }}\n", "policy.status.allow: must be a list"},
 		{"null for required", valid + "policy: {status: {required: }}\n", "policy.status.required: must be true or false"},
@@ -242,6 +251,7 @@ func TestFingerprint(t *testing.T) {
 		"index":             func(c *config.Config) { c.Index = "/other.db" },
 		"order of allow":    func(c *config.Config) { c.Policy.Status.Allow = []string{"draft", "active"} },
 		"order in a source": func(c *config.Config) { c.Sources[0].Policy.Status.Allow = []string{"draft", "active"} },
+		"drift":             func(c *config.Config) { c.Sources[0].Drift = config.Drift{Percent: 1, Minimum: 2} },
 		"empty list":        func(c *config.Config) { c.Policy.Sensitivity.Allow = []string{} },
 	}
 	other := map[string]func(*config.Config){

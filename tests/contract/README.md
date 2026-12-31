@@ -74,7 +74,7 @@ The runner refuses a case with an unknown key, an `mcp` case without any expecta
 | Field | Type | Meaning |
 |---|---|---|
 | `query` | string | The query as the caller wrote it |
-| `index_incomplete` | boolean | True when a part of the documents is not in the index |
+| `index_incomplete` | boolean | True when a part of the documents is not in the index, because it could not be read or a source changed too much |
 | `results` | array | The hits, best first. Empty when nothing matches, never null |
 
 Each result has all of these fields and no others:

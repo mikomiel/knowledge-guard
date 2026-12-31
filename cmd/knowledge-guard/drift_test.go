@@ -1,0 +1,85 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func TestAcceptChange(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	config := filepath.Join(dir, "knowledge-guard.yaml")
+	writeFiles(t, dir, map[string]string{
+		"knowledge-guard.yaml": `index: index.db
+sources:
+  - {name: book, path: book, git: true}
+  - {name: notes, path: notes, drift: {percent: 0, minimum: 1}}
+  - {name: extra, path: extra, drift: {percent: 0, minimum: 1}}
+`,
+		"book/a.md": "a\n", "notes/a.md": "ferry\n", "extra/a.md": "ferry\n",
+	})
+	book := filepath.Join(dir, "book")
+	gitRun(t, book, "init", "-q")
+	gitRun(t, book, "add", "-A")
+	gitRun(t, book, "commit", "-q", "-m", "test")
+	commit := gitRun(t, book, "rev-parse", "HEAD")
+	took := regexp.MustCompile(`time: .* s\n`)
+	// One writer for both outputs shows their order.
+	call := func(args ...string) (int, string) {
+		var out strings.Builder
+		code := run(t.Context(), append([]string{"--config", config}, args...), &out, &out)
+		return code, took.ReplaceAllString(out.String(), "")
+	}
+	if code, out := call("index"); code != 0 {
+		t.Fatalf("first build: exit code %d, output %q", code, out)
+	}
+	writeFiles(t, dir, map[string]string{"book/a.md": "changed\n",
+		"notes/b.md": "ferry\n", "notes/c.md": "ferry\n", "extra/b.md": "ferry\n", "extra/c.md": "ferry\n"})
+
+	report := func(notes, extra int) string {
+		return fmt.Sprintf("source book: changed documents that are not committed, so the index does not have the change: 1\n"+
+			"source book: 1 from commit %s\nsource notes: %d\nsource extra: %d\ndocuments: %d\nsections: %[4]d\n", commit, notes, extra, 1+notes+extra)
+	}
+	const (
+		tooMuch = "knowledge-guard: the number of documents changed too much. The new index is in use, but it is incomplete:\n"
+		numbers = ": 1 documents before, 3 now, 1 in the index\n"
+	)
+	advice := fmt.Sprintf("Check these sources. When a change is right, run: knowledge-guard --config %q index", config)
+	for _, step := range []struct {
+		args       []string
+		code       int
+		want       string
+		incomplete bool // in the answers after it
+	}{
+		{[]string{"index"}, 1, report(1, 1) + tooMuch + "source notes" + numbers + "source extra" + numbers +
+			advice + " --accept-change notes --accept-change extra\n", true},
+		{[]string{"index", "--accept-change", "notes"}, 1, report(3, 1) + tooMuch + "source extra" + numbers + advice + " --accept-change extra\n", true},
+		{[]string{"get", "--json", "extra/b.md"}, 1, "knowledge-guard: document not found\n", true},
+		{[]string{"index", "--accept-change", "notes", "--accept-change", "extra"}, 0, report(3, 3), false},
+		{[]string{"index"}, 0, report(3, 3), false},
+	} {
+		if code, out := call(step.args...); code != step.code || out != step.want {
+			t.Errorf("%q: exit code %d, output\n%s\nwant %d and\n%s", step.args, code, out, step.code, step.want)
+		}
+		_, found := call("search", "--json", "ferry")
+		_, got := call("get", "--json", "extra/a.md")
+		want := fmt.Sprintf(`"index_incomplete":%t`, step.incomplete)
+		if !strings.Contains(found, want) || !strings.Contains(got, want) {
+			t.Errorf("after %q: answers %s and %s, want %s", step.args, found, got, want)
+		}
+	}
+
+	if err := os.Remove(filepath.Join(dir, "index.db")); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := call("index", "--accept-change", "no"); code != 1 || out != "knowledge-guard: --accept-change: no source has the name \"no\"\n" {
+		t.Errorf("unknown name: exit code %d, output %q", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "index.db")); !os.IsNotExist(err) {
+		t.Errorf("an unknown name built an index, error %v", err)
+	}
+}

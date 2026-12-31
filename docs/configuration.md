@@ -13,6 +13,7 @@ sources:
   - name: handbook
     path: ../handbook
     git: true
+    drift: {percent: 30, minimum: 20}
   - name: vault
     path: ./notes
     profile: vault
@@ -42,13 +43,15 @@ policy:
 | `sources[].profile` | The profile of this source. The default is none. |
 | `sources[].include`, `sources[].exclude` | Patterns that choose the files of the source, see [patterns](#include-and-exclude-patterns). |
 | `sources[].policy` | A policy for this source only, see [a policy for one source](#a-policy-for-one-source). The default is `policy`. |
+| `sources[].drift.percent` | The allowed change of the number of documents, in percent of the last accepted number. The default is 30, see [large changes](#large-changes). |
+| `sources[].drift.minimum` | A change of at most this many documents is allowed, unless none is left. The default is 20. |
 | `policy` | Which documents a reader can see in each source without its own policy, see [visibility](visibility.md). |
 | `policy.allow_audiences` | The allowed audiences. The default is none. |
 | `policy.status`, `policy.sensitivity`, `policy.source_class` | `allow` is the list of allowed values. With `required: true`, a document without a value is hidden. The defaults are no value and `false`. |
 
 A relative path starts at the directory of the configuration file. A link in the path of the index or of a source is refused when it lies in a Git checkout, because a commit could lead it to other files. Each search and each read checks the path of the index again. Other links are followed. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a value that looks like a number, a date or a boolean in quotes.
 
-After a change of `sources`, `policy`, `sources[].policy` or the profile of a source, run `index` again: a search or a read refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start.
+After a change of `sources`, `policy`, `sources[].policy` or the profile of a source, run `index` again: a search or a read refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start. A change of `drift` needs no new index.
 
 The configuration file has no settings for [MCP over HTTP](http.md). Its address, token and origins come from flags and from the environment variable `KNOWLEDGE_GUARD_TOKEN`.
 
@@ -129,10 +132,42 @@ The path must be in a work tree, so a bare repository is refused. It can be a su
 
 `index` prints the commit of each Git source. It also writes to the standard error output how many documents of the source have changes that are not committed: changed, new and deleted ones, also hidden ones. Files that Git ignores and symbolic links do not count. A change of only the file mode does not count. A check that fails, or in which Git writes a warning, is a note there too and does not change the exit code. The check runs `git status`, so it can start a `clean` filter from your Git configuration or from `.git/config` of the repository, for example the one of Git LFS. Such a filter can write below `.git`.
 
+## Large changes
+
+A wrong pattern, a directory that is not mounted or a wrong branch can take many documents away or show many by mistake. So `index` compares the number of visible documents of each source with the last accepted number. It blocks a source when one of these is true:
+
+- The change is larger than `drift.percent` **and** larger than `drift.minimum`, up or down.
+- The source had documents and now has none. No value of `drift` allows this.
+
+Without an accepted number above 0 there is no check: in the first build, for a new or renamed source, and after an index that is damaged or has another layout. A change of the configuration does not switch the check off. Both values of `drift` are whole numbers from 0 to 1000000.
+
+The new index replaces the old one also when a source is blocked. All other sources are built as usual. The index holds a document of a blocked source only when the document is visible now **and** its path was in the old index, always with the text of now:
+
+| Case | In the index |
+|---|---|
+| Many documents fewer | The old paths that are left. New paths wait, although the source became smaller. |
+| Many documents more | The old paths. The new ones wait, because they may be visible by mistake. |
+| None left | Nothing |
+
+Each answer then has `index_incomplete: true`, and says no more about the change. `index` prints its usual report, then this message on the standard error output, and ends with exit code 1:
+
+```text
+knowledge-guard: the number of documents changed too much. The new index is in use, but it is incomplete:
+source notes: 60 documents before, 112 now, 60 in the index
+Check these sources. When a change is right, run: knowledge-guard --config "knowledge-guard.yaml" index --accept-change notes
+```
+
+- `--accept-change` accepts every change of the named source in this one build. Repeat the flag for more sources. An unknown name is an error.
+- The accepted number stays, so a second run without the flag is blocked again. A source that is repaired needs no flag.
+- Waiting documents enter the index without the flag when the number is inside the limit again, also when it is so only because you hid or removed other documents. So correct the cause first.
+- After an accident, the missing documents come back with the next build that is not blocked.
+- A file with a new path counts as new, so a file that was moved can wait too.
+- The check sees only the number. It does not notice when other documents replace the same number of documents, or a slow change in many small steps.
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Success. `index` also ends with 0 when it skipped files, and `mcp` when a signal ends it. |
-| 1 | Failure. The standard error output has the reason. |
+| 1 | Failure. The standard error output has the reason. `index` also ends with 1 when it blocks a [large change](#large-changes). The new index is then in use. |
 | 2 | The command line is wrong. |
