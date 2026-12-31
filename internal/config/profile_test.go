@@ -140,3 +140,27 @@ func TestFingerprintOfProfilesAndPatterns(t *testing.T) {
 		}
 	}
 }
+
+func TestObsidianSyntax(t *testing.T) {
+	t.Parallel()
+	load := func(syntax string) (*config.Config, error) {
+		return config.Load(write(t, "index: a.db\nsources:\n  - {name: a, path: docs, syntax: "+syntax+"}\n  - {name: b, path: notes}\n"))
+	}
+	if c, err := load("obsidian"); err != nil || !c.Sources[0].Obsidian || c.Sources[1].Obsidian {
+		t.Errorf("Load() = %+v, %v, want only the first source with the syntax", c, err)
+	}
+	for syntax, want := range map[string]string{
+		"other":      "line 3: sources[0].syntax: must be obsidian",
+		"[obsidian]": "sources[0].syntax: must be a string",
+	} {
+		if _, err := load(syntax); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: Load() error = %v, want %q", syntax, err, want)
+		}
+	}
+	first, second := example(), example()
+	first.Sources[0].Obsidian, second.Sources[1].Obsidian = true, true
+	prints := map[string]bool{example().Fingerprint(): true, first.Fingerprint(): true, second.Fingerprint(): true}
+	if len(prints) != 3 {
+		t.Errorf("%d fingerprints, want 3", len(prints))
+	}
+}

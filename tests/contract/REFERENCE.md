@@ -20,6 +20,7 @@ Rules of the data:
 - Headings follow CommonMark. A heading in a quote or in a list does not count, and neither does a `#` line in a code block.
 - The locator of a heading without a letter or a digit, such as an empty heading, is `section`. A repeated locator gets the next free number: `section-2`, `section-3`.
 - `hierarchy` holds the title of the section itself as its last entry.
+- The source `vault` has `syntax: obsidian` in the reference configuration, so no answer holds a comment. The golden files describe the raw files with their comments.
 - The reference configuration allows the status `active`, the sensitivity `public` and the source class `curated`. It allows no audience and requires no value. The program has no allowed values of its own, so a test must set these. A document is visible when it is readable, has no `audience`, and each of its other three values is absent or allowed.
 - A document is unreadable when it is not UTF-8 or when its front matter is malformed. The first line with text must also not be like `---` without being that line, for example `----`, `--- # note` or `+++`. Such a line can be a thematic break, but the text below it can also be front matter whose audience would be lost. Use `***` for a thematic break at the start.
 - The `doc_id` of an unreadable document is its source and path, because its front matter is not used.

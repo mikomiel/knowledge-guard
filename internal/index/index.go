@@ -32,6 +32,8 @@ type Source struct {
 	// Fields are the names in the front matter of the documents.
 	Fields doc.Fields
 	Limit  Limit
+	// Obsidian means that the documents are notes of Obsidian.
+	Obsidian bool
 }
 
 // Report is for local operator output only.
