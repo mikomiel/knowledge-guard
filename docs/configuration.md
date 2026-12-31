@@ -4,12 +4,20 @@ The program reads `knowledge-guard.yaml` in the current directory, or the file a
 
 ```yaml
 index: index.db
+profiles:
+  - name: vault
+    fields:
+      id: uid
+      audience: visibility
 sources:
   - name: handbook
     path: ../handbook
     git: true
   - name: vault
     path: ./notes
+    profile: vault
+    include: ["**/*.md"]
+    exclude: ["templates/**", "**/private/**"]
 policy:
   allow_audiences: [crew]
   status: {allow: [active], required: false}
@@ -20,17 +28,22 @@ policy:
 | Key | Meaning |
 |---|---|
 | `index` | The index file. The program replaces it with each `index`, so it cannot be a directory, a link, the configuration file or a file that is not a database. |
+| `profiles` | Other names for fields of the front matter, see [profiles](#profiles). |
+| `profiles[].name` | The name that `sources[].profile` uses. Each name is used once. |
+| `profiles[].fields` | At least one field with its name in the front matter. |
 | `sources` | At least one source of documents. |
 | `sources[].name` | The name in citations: `a-z`, `0-9`, `_` and `-`, with a letter or a digit first. Each name is used once. |
 | `sources[].path` | A directory. |
 | `sources[].git` | `true` reads the documents from Git, see below. The default is `false`. |
+| `sources[].profile` | The profile of this source. The default is none. |
+| `sources[].include`, `sources[].exclude` | Patterns that choose the files of the source, see [patterns](#include-and-exclude-patterns). |
 | `policy` | Which documents a reader can see, see [visibility](visibility.md). |
 | `policy.allow_audiences` | The allowed audiences. The default is none. |
 | `policy.status`, `policy.sensitivity`, `policy.source_class` | `allow` is the list of allowed values. With `required: true`, a document without a value is hidden. The defaults are no value and `false`. |
 
 A relative path starts at the directory of the configuration file. A link in the path of the index or of a source is refused when it lies in a Git checkout, because a commit could lead it to other files. Each search checks the path of the index again. Other links are followed. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a value that looks like a number, a date or a boolean in quotes.
 
-After a change of `sources` or `policy`, run `index` again: a search refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start.
+After a change of `sources`, `policy` or the profile of a source, run `index` again: a search refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start.
 
 ## Which files are documents
 
@@ -38,6 +51,57 @@ After a change of `sources` or `policy`, run `index` again: a search refuses an 
 - Front matter at the start of a file counts in all of these formats, so an audience in a `.txt` file hides it too. A `.txt` file that starts with a line `---` for another reason can be hidden, because the program cannot tell the two apart.
 - Files and directories with a name that starts with `.` are left out, and so are symbolic links. A source with `git: true` also leaves out submodules.
 - These files are skipped: a file larger than 4 MiB, and a file whose path a citation cannot hold, for example one with `#`, `\` or a control character. `index` prints each skipped file with the reason on the standard error output, and each answer then has `index_incomplete: true`.
+
+## Include and exclude patterns
+
+A pattern is compared with the path of a file relative to the `path` of the source, and it has to match the whole path. Write `/` between the parts on every system.
+
+| In a pattern | Matches |
+|---|---|
+| `*` | any characters inside one part, also none |
+| `?` | one character inside one part |
+| `[abc]`, `[a-z]`, `[^a-z]` | one character of the class, or one that is not in it |
+| `**` as a whole part | zero or more parts |
+
+| Pattern | Matches | Does not match |
+|---|---|---|
+| `*.md` | `a.md` | `notes/a.md` |
+| `**/*.md` | `a.md`, `notes/day/a.md` | `a.txt` |
+| `templates/**` | `templates/a.md`, `templates/old/b.md` | `notes/templates/a.md` |
+| `**/private/**` | `private/a.md`, `team/private/b.md` | `private.md` |
+
+- Without `include`, every document of the source is taken. With it, a file has to match one of its patterns. `include` cannot add a file that is not a document, such as a `.png` file or a file in a directory that starts with `.`.
+- A file that matches a pattern of `exclude` is left out, also when `include` matches it.
+- The comparison is exact, also in the case of letters: `Private/**` does not match `private/a.md`. Only the Unicode form of an accented letter does not count.
+- The name of a directory alone leaves out nothing: write `drafts/**` and not `drafts`.
+- A file that the patterns leave out is not read, not counted and not listed as skipped. A directory that cannot be read is always listed as skipped, also when `exclude` would leave out everything in it.
+- These are errors: an empty list, a `/` at the start or the end, `//`, a part that is `.` or `..`, a `\`, `**` together with other characters in one part, a class that is empty or not closed, a range such as `[z-a]`, a `-` that is not between two characters of a class, and a class that starts with `!`, because the sign for "not" is `^`.
+
+## Profiles
+
+A profile reads a source whose front matter has other names. `fields` maps a field of the program to **one** name in the front matter:
+
+```yaml
+profiles:
+  - name: vault
+    fields:
+      id: uid
+      title: name
+      audience: visibility
+      aliases: aka
+sources:
+  - name: notes
+    path: ./notes
+    profile: vault
+```
+
+The fields are `id`, `title`, `aliases`, `audience`, `status`, `sensitivity` and `source_class`. A field that is not listed keeps its own name.
+
+**A listed field has only the new name. The default name then means nothing in this source.** With `audience: visibility`, a line `audience: crew` does **not** hide a document: only `visibility: crew` does. So before you map a field of the [visibility](visibility.md) policy, check that every document of the source uses the new name. The reason for this rule is that a vault may use a name such as `status` for something else.
+
+The mapped name follows the same rules as the default name. A value of a wrong type, a repeated key, an empty value of a policy field and front matter that cannot be read hide the document. For `audience`, `status`, `sensitivity` and `source_class`, a key that differs from the mapped name only in the case of letters, in invisible characters or in the Unicode form of an accented letter, such as `Visibility`, hides the document too.
+
+Two fields cannot have the same name, also not two names that differ only in one of these three ways. This includes the default name of a field that is not listed: `title: status` is an error unless `status` has another name. An unknown field, an empty name, a profile without fields, an unknown profile and a profile that no source uses are errors.
 
 ## Git sources
 

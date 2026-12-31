@@ -17,7 +17,7 @@ import (
 // layout is the version of the tables below and of the text and the metadata in
 // them. Raise it with every change of these, also when internal/doc reads a file
 // in another way: a search refuses an index with another layout.
-const layout = 2
+const layout = 3
 
 // SQLite writes application_id into the header of the file. It says that the
 // file is an index of this program, whatever its layout is.

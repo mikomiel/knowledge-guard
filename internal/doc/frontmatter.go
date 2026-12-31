@@ -13,7 +13,7 @@ import (
 const maxFrontMatter = 64 << 10
 
 // readFrontMatter sets the metadata and moves BodyStart behind the front matter.
-func (d *Document) readFrontMatter(raw []byte) error {
+func (d *Document) readFrontMatter(raw []byte, fields Fields) error {
 	line, rest := cutLine(raw[d.BodyStart:])
 	if line != "---" {
 		if damagedOpening(raw[d.BodyStart:]) {
@@ -31,7 +31,7 @@ func (d *Document) readFrontMatter(raw []byte) error {
 		line, rest = cutLine(rest)
 		if line == "---" || line == "..." {
 			d.BodyStart = len(raw) - len(rest)
-			return d.readFields(raw[start:end])
+			return d.readFields(raw[start:end], fields)
 		}
 	}
 }
@@ -56,18 +56,6 @@ func damagedOpening(text []byte) bool {
 	return line != "" && line != "-" && !strings.ContainsFunc(line, func(r rune) bool { return !unicode.Is(unicode.Pd, r) })
 }
 
-// policyField returns the policy field that key names when case and invisible
-// characters do not count.
-func policyField(key string) string {
-	key = withoutInvisible(key)
-	for _, field := range []string{"audience", "status", "sensitivity", "source_class"} {
-		if strings.EqualFold(key, field) {
-			return field
-		}
-	}
-	return ""
-}
-
 // cutLine returns the first line without white space at its end, and the text
 // after the line.
 func cutLine(text []byte) (line string, rest []byte) {
@@ -86,7 +74,7 @@ func withoutInvisible(s string) string {
 	return strings.Join(strings.FieldsFunc(s, invisible), "")
 }
 
-func (d *Document) readFields(text []byte) error {
+func (d *Document) readFields(text []byte, fields Fields) error {
 	if len(text) > maxFrontMatter {
 		return fmt.Errorf("%d bytes, the limit is %d", len(text), maxFrontMatter)
 	}
@@ -122,15 +110,15 @@ func (d *Document) readFields(text []byte) error {
 			return fmt.Errorf("duplicate key %q", key.Value)
 		}
 		seen[key.Value] = true
-		if err := d.setField(key.Value, value); err != nil {
+		if err := d.setField(fields, key.Value, value); err != nil {
 			return fmt.Errorf("line %d: %q: %w", key.Line, key.Value, err)
 		}
 	}
 	return nil
 }
 
-func (d *Document) setField(name string, value *yaml.Node) (err error) {
-	switch name {
+func (d *Document) setField(fields Fields, key string, value *yaml.Node) (err error) {
+	switch fields.field(key) {
 	case "id":
 		d.ID, err = label(value)
 	case "title":
@@ -165,8 +153,10 @@ func (d *Document) setField(name string, value *yaml.Node) (err error) {
 	default:
 		// Without this check, a typing error that is hard to see would show the
 		// document.
-		if field := policyField(name); field != "" {
-			return fmt.Errorf("write the key exactly as %s", field)
+		for _, field := range policyFields {
+			if name := fields.Name(field); SameName(key, name) {
+				return fmt.Errorf("write the key exactly as %s", name)
+			}
 		}
 	}
 	return err
