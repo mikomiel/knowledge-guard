@@ -91,11 +91,12 @@ func TestSanitize(t *testing.T) {
 	}
 }
 
-// Four times the input takes about 4 times as long, and 16 times with a
-// quadratic algorithm. A comparison needs no limit that depends on the machine.
+// 16 times the input takes about 16 times as long, and 256 times with a
+// quadratic algorithm. A comparison needs no limit that depends on the machine,
+// and 64 leaves room for other load, which slows a long run more than a short one.
 func TestSanitizeIsLinear(t *testing.T) {
 	const size = 1 << 20
-	small, large := hostile(size/4), hostile(size)
+	small, large := hostile(size/16), hostile(size)
 	for name := range large {
 		t.Run(name, func(t *testing.T) {
 			// Other load on the machine can only add time: keep the best of a few runs.
@@ -103,7 +104,7 @@ func TestSanitizeIsLinear(t *testing.T) {
 			for range 6 {
 				short = min(short, sanitizeTime(t, small[name]))
 				long = min(long, sanitizeTime(t, large[name]))
-				if long < 8*short {
+				if long < 64*short {
 					return
 				}
 			}
