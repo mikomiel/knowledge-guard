@@ -45,10 +45,11 @@ sources:
 ./knowledge-guard get --json handbook/index.md   # print the outline of a document as JSON
 ./knowledge-guard collections --json             # print the sources with their number of documents
 ./knowledge-guard status --json                  # print when the index was built and whether it is complete
+./knowledge-guard doctor                         # check the configuration, the index and its last build
 ./knowledge-guard mcp                            # serve MCP on standard input and output
 ```
 
-After a change of a document, run `index` again. It ends with an error when the number of documents of a source changes too much, see [large changes](docs/configuration.md#large-changes). A running server uses the new index at once. A source with `git: true` is read from the last commit, so a change that you did not commit is not in the index. `index` says when such a source has uncommitted changes.
+After a change of a document, run `index` again. It ends with an error when the number of documents of a source changes too much, see [large changes](docs/configuration.md#large-changes). A running server uses the new index at once. A source with `git: true` is read from the last commit, so a change that you did not commit is not in the index. `index` says when such a source has uncommitted changes. When a search does not find what you expect, [`doctor`](docs/doctor.md) helps to find the reason.
 
 An MCP client starts the server itself. Many clients take an entry like this one, with absolute paths:
 
