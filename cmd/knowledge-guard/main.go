@@ -174,10 +174,12 @@ func notEmpty(value *string) func(string) error {
 	}
 }
 
+// load returns the configuration together with an error when only the directory of
+// a source is wrong.
 func load(file string) (*config.Config, policy.Rules, error) {
 	c, err := config.Load(file)
 	if err != nil {
-		return nil, nil, err
+		return c, nil, err
 	}
 	rules := policy.Rules{}
 	for _, s := range c.Sources {
@@ -191,7 +193,7 @@ func load(file string) (*config.Config, policy.Rules, error) {
 func buildIndex(ctx context.Context, file string, accepted []string, stdout, stderr io.Writer) error {
 	start := time.Now() // before the first source, because source.Read chooses the commit
 	c, rules, err := load(file)
-	if err != nil {
+	if c == nil {
 		return err
 	}
 	for _, name := range accepted {
@@ -199,12 +201,42 @@ func buildIndex(ctx context.Context, file string, accepted []string, stdout, std
 			return fmt.Errorf("--accept-change: no source has the name %q", name)
 		}
 	}
+	var report index.Report
+	var notes []string
+	if err == nil {
+		report, notes, err = buildSources(ctx, c, rules, accepted, start)
+	}
+	var failure *index.Failure
+	if err != nil {
+		if ctx.Err() != nil {
+			return err // An interrupted build shows no problem, so the old record stays true.
+		}
+		failure = &index.Failure{Time: start.UTC(), Reason: oneLine(err.Error())}
+		notes = nil
+	}
+	if err := index.WriteRecord(c.Index, report, failure); err != nil {
+		notes = append(notes, fmt.Sprintf("cannot write the record of this build: %v", err))
+	}
+	for _, note := range notes {
+		fmt.Fprintln(stderr, oneLine(note))
+	}
+	if err != nil {
+		return err
+	}
+	if err := printReport(report, time.Since(start), stdout, stderr); err != nil {
+		return err
+	}
+	return blocked(report.Blocked, file)
+}
+
+// buildSources also returns notes for the operator, for a build that succeeds.
+func buildSources(ctx context.Context, c *config.Config, rules policy.Rules, accepted []string, start time.Time) (index.Report, []string, error) {
 	var sources []index.Source
-	var notes []string // for the operator, when the build succeeds
+	var notes []string
 	for _, s := range c.Sources {
 		commit, files, err := source.Read(ctx, s)
 		if err != nil {
-			return fmt.Errorf("source %s: %w", s.Name, err)
+			return index.Report{}, nil, fmt.Errorf("source %s: %w", s.Name, err)
 		}
 		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields,
 			Limit: index.Limit{Percent: s.Drift.Percent, Minimum: s.Drift.Minimum, Accept: slices.Contains(accepted, s.Name)}})
@@ -221,16 +253,7 @@ func buildIndex(ctx context.Context, file string, accepted []string, stdout, std
 		}
 	}
 	report, err := index.Build(ctx, c.Index, c.Fingerprint(), start, rules, sources)
-	if err != nil {
-		return err
-	}
-	for _, note := range notes {
-		fmt.Fprintln(stderr, oneLine(note))
-	}
-	if err := printReport(report, time.Since(start), stdout, stderr); err != nil {
-		return err
-	}
-	return blocked(report.Blocked, file)
+	return report, notes, err
 }
 
 // blocked returns the error for the sources that changed too much. It has only
