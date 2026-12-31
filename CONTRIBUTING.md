@@ -38,7 +38,7 @@ go build -o /tmp/knowledge-guard ./cmd/knowledge-guard
 /tmp/knowledge-guard --version
 ```
 
-CI also runs `go test` with `-race` and builds the program for Linux, macOS and Windows. Its job `budgets` measures memory, latency and search quality of a release build and fails over a limit; [tests/bench](tests/bench/README.md) shows how to run it.
+On Linux, `go test ./...` also fails when search quality drops on the reference corpus. CI also runs `go test` with `-race` and builds the program for Linux, macOS and Windows. Its job `budgets` measures memory, latency and search quality of a release build and fails over a limit; [tests/bench](tests/bench/README.md) shows how to run it.
 
 - A change of behavior needs a test and an update of the documentation that describes it.
 - After a change of dependencies, run `go mod tidy` and commit `go.mod` and `go.sum`.

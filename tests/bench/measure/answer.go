@@ -38,6 +38,7 @@ type answer struct {
 	results    []result
 	// canonical is equal for equal answers.
 	canonical string
+	textBytes int64 // of the reply
 }
 
 var (
