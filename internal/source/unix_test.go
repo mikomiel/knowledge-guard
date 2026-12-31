@@ -58,4 +58,15 @@ func TestUnreadable(t *testing.T) {
 	}
 	_, files := read(t, config.Source{Path: dir})
 	check(t, files, map[string]string{"a.md": "a", "closed": "!permission", "closed.md": "!permission"})
+
+	write(t, dir, map[string]string{"open.png": "x", "in/closed/b.md": "x"})
+	closed := filepath.Join(dir, "in", "closed")
+	if err := os.Chmod(closed, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) })
+	n := readNames(t, config.Source{Path: dir}, "")
+	answers(t, "Opaque", n.Opaque, true, "closed", "closed/img.png", "in/closed")
+	answers(t, "Has", n.Has, true, "open.png")
+	answers(t, "Has", n.Has, false, "closed", "closed/b.md", "closed.md", "in", "in/closed")
 }

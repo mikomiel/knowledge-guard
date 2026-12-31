@@ -22,7 +22,7 @@ const (
 // lower case, composed letters, and single spaces only between words. It keeps
 // punctuation and diacritics.
 func Identifier(s string) string {
-	return strings.Join(strings.Fields(lower(s)), " ")
+	return strings.Join(strings.Fields(Lower(s)), " ")
 }
 
 // Candidates returns the parts of query that can be an identifier, in the form
