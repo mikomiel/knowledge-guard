@@ -1,0 +1,8 @@
+{
+  "name": "mcp-read-unknown-mode",
+  "mcp": {
+    "tool": "get_document",
+    "arguments": {"document": "note.storm-lessons", "mode": "abstract"},
+    "error": "The mode is not known. Send outline, summary, section or full, or leave it out"
+  }
+}

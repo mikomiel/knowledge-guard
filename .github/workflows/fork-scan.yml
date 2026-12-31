@@ -29,6 +29,6 @@ jobs:
     # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
     # actionlint 1.7.12 does not know it and reports an error.
     cache-mode: none
-    uses: mikomiel/merge-guard/.github/workflows/fork-scan.yml@868a63e9eb6cc07bd1389a68809f04a528216805  # v0.23.0
+    uses: mikomiel/merge-guard/.github/workflows/fork-scan.yml@96261e998ba27040ed259fe26b9905816675f151  # v0.26.3
     with:
       pull_request: ${{ inputs.pull_request || '' }}

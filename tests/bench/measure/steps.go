@@ -499,7 +499,7 @@ func (m *measurement) searchContract(ctx context.Context) error {
 		}
 		section := info.Size()
 		if at >= 0 {
-			if section, err = m.readSection(ctx, s, a.results[at].Source); err != nil {
+			if section, err = m.readSection(ctx, s, a.results[at].Citation); err != nil {
 				return err
 			}
 		}
@@ -555,7 +555,7 @@ sources:
     path: %s
     syntax: obsidian
 policy:
-  allow_audiences: []
+  audience: {allow: []}
   status: {allow: [active], required: false}
   sensitivity: {allow: [public], required: false}
   source_class: {allow: [curated], required: false}

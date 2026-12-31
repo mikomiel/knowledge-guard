@@ -728,11 +728,11 @@ func checkSchema(name string, document any) error {
 
 // checkCitations refuses what the pattern in the schema cannot express in all regular expression dialects.
 func checkCitations(document any) error {
-	pointers := []jsontext.Pointer{"/source"} // of a document answer
+	pointers := []jsontext.Pointer{"/citation"} // of a document answer
 	if results, err := lookup(document, "/results"); err == nil {
 		list, _ := results.([]any)
 		for i := range list {
-			pointers = append(pointers, jsontext.Pointer(fmt.Sprintf("/results/%d/source", i)))
+			pointers = append(pointers, jsontext.Pointer(fmt.Sprintf("/results/%d/citation", i)))
 		}
 	}
 	for _, pointer := range pointers {
@@ -803,8 +803,8 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 		"index_incomplete": false,
 		"results": [{
 			"doc_id": "runbook.rozklad-awaryjny",
-			"source": "handbook@0123456789abcdef0123456789abcdef01234567:runbooks/rozklad-awaryjny.md#kiedy-zmieniamy-rozkład",
-			"hierarchy": "Rozkład awaryjny > Kiedy zmieniamy rozkład",
+			"citation": "handbook@0123456789abcdef0123456789abcdef01234567:runbooks/rozklad-awaryjny.md#kiedy-zmieniamy-rozkład",
+			"hierarchy": ["Rozkład awaryjny", "Kiedy zmieniamy rozkład"],
 			"display_text": "Decyzję podejmuje dyspozytor dyżurny.",
 			"exact_id_match": false,
 			"confidence": "high",
@@ -835,8 +835,8 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 		{"longest text", func(_, r map[string]any) { r["display_text"] = strings.Repeat("ż", 400) }},
 		{"all flags", func(_, r map[string]any) { r["security_flags"] = []any{"scan_flagged", "html_sanitized"} }},
 		{"medium confidence", func(_, r map[string]any) { r["confidence"] = "medium" }},
-		{"path with a space", func(_, r map[string]any) { r["source"] = "vault:notes/new pier.md#pier-2" }},
-		{"Polish section", func(_, r map[string]any) { r["source"] = "vault:notes/łódź.md#łódź-2" }},
+		{"path with a space", func(_, r map[string]any) { r["citation"] = "vault:notes/new pier.md#pier-2" }},
+		{"Polish section", func(_, r map[string]any) { r["citation"] = "vault:notes/łódź.md#łódź-2" }},
 	}
 	for _, v := range valid {
 		t.Run("valid "+v.name, func(t *testing.T) {
@@ -875,14 +875,14 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 		{"/query", 7}, {"/index_incomplete", "no"}, {"/results", nil}, {"/results", []any{"text"}}, {"/extra", 1},
 		{"extra", 1},
 		{"doc_id", ""}, {"doc_id", nil},
-		{"source", 7}, {"source", ""}, {"source", "handbook"}, {"source", "handbook:"}, {"source", "vault:/guides/a.md"},
-		{"source", "handbook@0123456:guides/a.md"}, {"source", "handbook@" + strings.ToUpper(commit) + ":guides/a.md"},
-		{"source", "handbook@" + commit + "0:guides/a.md"}, {"source", "vault:guides\\a.md"},
-		{"source", "vault:a.md#"}, {"source", "vault:a.md#Pier"}, {"source", "vault:a.md#-pier"},
-		{"source", "vault:a.md#pier-"}, {"source", "vault:a.md#two words"}, {"source", "vault:a.md#a#b"},
-		{"source", "vault:a.md#Łódź"}, {"source", "vault:a.md#a\u2014b"}, {"source", "vault:a.md#a\u00a0b"},
-		{"source", "vault:."}, {"source", "vault:.#pier"}, {"source", "vault:../a.md"}, {"source", "vault:a/../b.md"},
-		{"hierarchy", nil},
+		{"citation", 7}, {"citation", ""}, {"citation", "handbook"}, {"citation", "handbook:"}, {"citation", "vault:/guides/a.md"},
+		{"citation", "handbook@0123456:guides/a.md"}, {"citation", "handbook@" + strings.ToUpper(commit) + ":guides/a.md"},
+		{"citation", "handbook@" + commit + "0:guides/a.md"}, {"citation", "vault:guides\\a.md"},
+		{"citation", "vault:a.md#"}, {"citation", "vault:a.md#Pier"}, {"citation", "vault:a.md#-pier"},
+		{"citation", "vault:a.md#pier-"}, {"citation", "vault:a.md#two words"}, {"citation", "vault:a.md#a#b"},
+		{"citation", "vault:a.md#Łódź"}, {"citation", "vault:a.md#a\u2014b"}, {"citation", "vault:a.md#a\u00a0b"},
+		{"citation", "vault:."}, {"citation", "vault:.#pier"}, {"citation", "vault:../a.md"}, {"citation", "vault:a/../b.md"},
+		{"hierarchy", nil}, {"hierarchy", "Pier"}, {"hierarchy", []any{nil}},
 		{"display_text", 7}, {"display_text", ""}, {"display_text", strings.Repeat("ż", 401)},
 		{"score", 1.5},
 		{"exact_id_match", "yes"},
@@ -905,10 +905,10 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 
 func TestCheckRefusesChangedDocuments(t *testing.T) {
 	const fields = `"doc_id": "a", "title": "", "index_incomplete": false, "security_flags": []`
-	const outline = `{` + fields + `, "source": "vault:a.md", "mode": "outline", "truncated": false,
+	const outline = `{` + fields + `, "citation": "vault:a.md", "mode": "outline", "truncated": false,
 		"outline": [{"level": 1, "title": "", "locator": "pier", "chars": 9}]}`
-	const section = `{` + fields + `, "source": "vault:a.md#pier", "mode": "section", "truncated": true, "text": "a", "next_offset": 1}`
-	const summary = `{` + fields + `, "source": "vault:a.md", "mode": "summary", "truncated": true, "text": "a"}`
+	const section = `{` + fields + `, "citation": "vault:a.md#pier", "mode": "section", "truncated": true, "text": "a", "next_offset": 1}`
+	const summary = `{` + fields + `, "citation": "vault:a.md", "mode": "summary", "truncated": true, "text": "a"}`
 	validate := func(recorded string, changes map[string]any) error {
 		var document map[string]any
 		if err := json.Unmarshal([]byte(recorded), &document); err != nil {
@@ -929,7 +929,7 @@ func TestCheckRefusesChangedDocuments(t *testing.T) {
 		if err := validate(recorded, nil); err != nil {
 			t.Errorf("check() = %v, want nil", err)
 		}
-		for _, field := range []string{"doc_id", "source", "title", "mode", "index_incomplete", "security_flags", "truncated"} {
+		for _, field := range []string{"doc_id", "citation", "title", "mode", "index_incomplete", "security_flags", "truncated"} {
 			refused(t, "removed "+field, func() error { return validate(recorded, map[string]any{field: nil}) })
 		}
 	}
@@ -939,12 +939,14 @@ func TestCheckRefusesChangedDocuments(t *testing.T) {
 	}{
 		{"unknown field", outline, map[string]any{"extra": 1}},
 		{"no outline", outline, map[string]any{"outline": nil}},
+		{"preamble of no characters", outline, map[string]any{"preamble_chars": 0}},
+		{"preamble outside the outline", section, map[string]any{"preamble_chars": 1}},
 		{"outline and text", outline, map[string]any{"text": "a"}},
 		{"heading without a locator", outline, map[string]any{"outline": []any{map[string]any{"level": 1, "title": "", "chars": 9}}}},
 		{"no text", section, map[string]any{"text": nil}},
 		{"section and outline", section, map[string]any{"outline": []any{}}},
-		{"section without a name", section, map[string]any{"source": "vault:a.md"}},
-		{"path that is not clean", section, map[string]any{"source": "vault:../a.md#pier"}},
+		{"section without a name", section, map[string]any{"citation": "vault:a.md"}},
+		{"path that is not clean", section, map[string]any{"citation": "vault:../a.md#pier"}},
 		{"truncated without the next offset", section, map[string]any{"next_offset": nil}},
 		{"next offset at the end", section, map[string]any{"truncated": false}},
 		{"next offset of a summary", summary, map[string]any{"next_offset": 1}},

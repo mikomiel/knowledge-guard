@@ -81,8 +81,8 @@ policy:
 	}
 	var answer struct {
 		Results []struct {
-			ID     string `json:"doc_id"`
-			Source string `json:"source"`
+			ID       string `json:"doc_id"`
+			Citation string `json:"citation"`
 		} `json:"results"`
 	}
 	if err := json.Unmarshal([]byte(output.String()), &answer); err != nil {
@@ -90,7 +90,7 @@ policy:
 	}
 	var found []string
 	for _, r := range answer.Results {
-		found = append(found, r.ID+" "+r.Source)
+		found = append(found, r.ID+" "+r.Citation)
 	}
 	slices.Sort(found)
 	wantFound := []string{"book/day/plan.md book:day/plan.md", "note.open notes:open.md", "notes/day/plan.md notes:day/plan.md"}
@@ -106,14 +106,14 @@ policy:
 	for _, name := range []string{"note.open", "notes:open.md"} {
 		code, got, message := get(name)
 		var document struct {
-			ID     string `json:"doc_id"`
-			Source string `json:"source"`
-			Title  string `json:"title"`
+			ID       string `json:"doc_id"`
+			Citation string `json:"citation"`
+			Title    string `json:"title"`
 		}
 		if err := json.Unmarshal([]byte(got), &document); code != 0 || err != nil {
 			t.Fatalf("get %s: exit code %d, stderr %q, error %v", name, code, message, err)
 		}
-		if document.ID != "note.open" || document.Source != "notes:open.md" || document.Title != "Night ferry" {
+		if document.ID != "note.open" || document.Citation != "notes:open.md" || document.Title != "Night ferry" {
 			t.Errorf("get %s = %+v", name, document)
 		}
 	}

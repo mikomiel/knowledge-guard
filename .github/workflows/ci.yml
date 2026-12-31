@@ -51,7 +51,7 @@ jobs:
             ~/.cache/go-build
           key: ${{ runner.os }}-go-${{ hashFiles('**/go.mod', '**/go.sum') }}
           restore-keys: ${{ runner.os }}-go-
-      - uses: mikomiel/merge-guard/actions/go-check@868a63e9eb6cc07bd1389a68809f04a528216805  # v0.23.0
+      - uses: mikomiel/merge-guard/actions/go-check@96261e998ba27040ed259fe26b9905816675f151  # v0.26.3
         with:
           targets: |
             linux/amd64
@@ -130,7 +130,7 @@ jobs:
 
   # The scan of the tree, the whole history and the commit messages.
   shared-scan:
-    uses: mikomiel/merge-guard/.github/workflows/reusable-public-content.yml@868a63e9eb6cc07bd1389a68809f04a528216805  # v0.23.0
+    uses: mikomiel/merge-guard/.github/workflows/reusable-public-content.yml@96261e998ba27040ed259fe26b9905816675f151  # v0.26.3
     with:
       check-identifiers: true
       # Skips checksum lines of go.sum files in the scan of old file versions. They look like keys.

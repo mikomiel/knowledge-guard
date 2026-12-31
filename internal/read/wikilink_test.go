@@ -67,8 +67,8 @@ func TestWikilink(t *testing.T) {
 		"[[Ło\u0301dź]]":                 "vault:Łódź.md",
 		"[[Roster#None]]":                "vault:literal.md", // A doc_id comes first.
 	} {
-		if got, err := r.Read(t.Context(), read.Request{Document: link}); err != nil || got.Source != want {
-			t.Errorf("%s: source %q, error %v, want %q", link, got.Source, err, want)
+		if got, err := r.Read(t.Context(), read.Request{Document: link}); err != nil || got.Citation != want {
+			t.Errorf("%s: citation %q, error %v, want %q", link, got.Citation, err, want)
 		}
 	}
 	for link, want := range map[string]error{
@@ -89,8 +89,8 @@ func TestWikilink(t *testing.T) {
 		{Document: "[[Night rota#Other]]", Mode: "section"}: {"section", "#other"},
 		{Document: "[[Night rota#None]]", Mode: "summary"}:  {"summary", ""},
 	} {
-		if got := mustRead(t, r, request); got.Mode != want[0] || got.Source != "vault:ops/Night rota.md"+want[1] {
-			t.Errorf("%+v: mode %s of %s, want %q", request, got.Mode, got.Source, want)
+		if got := mustRead(t, r, request); got.Mode != want[0] || got.Citation != "vault:ops/Night rota.md"+want[1] {
+			t.Errorf("%+v: mode %s of %s, want %q", request, got.Mode, got.Citation, want)
 		}
 	}
 	if _, err := r.Read(t.Context(), read.Request{Document: "[[Night rota#^top]]", Mode: "section"}); !errors.Is(err, read.ErrRequest) {
@@ -109,8 +109,8 @@ func TestWikilinkUsesThePolicyOfTheSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := read.New(path, fingerprint, policy.Rules{"vault": onlyCrew, "book": none})
-	if got := mustRead(t, r, read.Request{Document: "[[0]]"}); got.Source != "vault:0.md" {
-		t.Errorf("source %q, want the visible document", got.Source)
+	if got := mustRead(t, r, read.Request{Document: "[[0]]"}); got.Citation != "vault:0.md" {
+		t.Errorf("citation %q, want the visible document", got.Citation)
 	}
 	if _, err := r.Read(t.Context(), read.Request{Document: "[[0#None]]"}); err != read.ErrSection {
 		t.Errorf("error %v, want %v", err, read.ErrSection)

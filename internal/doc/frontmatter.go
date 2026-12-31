@@ -31,7 +31,12 @@ func (d *Document) readFrontMatter(raw []byte, fields Fields) error {
 		line, rest = cutLine(rest)
 		if line == "---" || line == "..." {
 			d.BodyStart = len(raw) - len(rest)
-			return d.readFields(raw[start:end], fields)
+			if end-start > maxFrontMatter {
+				return fmt.Errorf("%d bytes, the limit is %d", end-start, maxFrontMatter)
+			}
+			// The line end of the opening line makes the line numbers of YAML
+			// those of the file.
+			return d.readFields(raw[start-1:end], fields)
 		}
 	}
 }
@@ -75,9 +80,6 @@ func withoutInvisible(s string) string {
 }
 
 func (d *Document) readFields(text []byte, fields Fields) error {
-	if len(text) > maxFrontMatter {
-		return fmt.Errorf("%d bytes, the limit is %d", len(text), maxFrontMatter)
-	}
 	// Front matter that is empty or has only comments is a stream without a
 	// document. Load alone refuses it.
 	var documents []yaml.Node

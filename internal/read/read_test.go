@@ -176,7 +176,7 @@ func TestReferenceCorpus(t *testing.T) {
 				source := file[s.Start:s.End]
 				want = append(want, read.Heading{Level: s.Level, Title: s.Title, Locator: s.Locator, Chars: utf8.RuneCountInString(source)})
 				answer := mustRead(t, r, read.Request{Document: citation + "#" + s.Locator})
-				if *answer.Text != source || answer.Source != citation+"#"+s.Locator || len(answer.SecurityFlags) > 0 {
+				if *answer.Text != source || answer.Citation != citation+"#"+s.Locator || len(answer.SecurityFlags) > 0 {
 					t.Errorf("%s#%s: %+v with the text %q, want %q", d.Path, s.Locator, answer, *answer.Text, source)
 				}
 			}
@@ -202,14 +202,14 @@ func TestAnswer(t *testing.T) {
 	)
 	text := func(s string) *string { return &s }
 	cited := "vault@" + commit + ":ops/pump.md"
-	base := read.Answer{DocID: "runbook.pump", Source: cited, Title: "Pumps", SecurityFlags: []string{}}
+	base := read.Answer{DocID: "runbook.pump", Citation: cited, Title: "Pumps", SecurityFlags: []string{}}
 	with := func(change func(*read.Answer)) read.Answer {
 		answer := base
 		change(&answer)
 		return answer
 	}
 	section := func(locator, content string) read.Answer {
-		return with(func(a *read.Answer) { a.Source, a.Mode, a.Text = cited+"#"+locator, "section", &content })
+		return with(func(a *read.Answer) { a.Citation, a.Mode, a.Text = cited+"#"+locator, "section", &content })
 	}
 	outline := with(func(a *read.Answer) {
 		a.Mode = "outline"
@@ -234,15 +234,15 @@ func TestAnswer(t *testing.T) {
 		{"summary", read.Request{Document: cited, Mode: "summary"},
 			with(func(a *read.Answer) { a.Mode, a.Text = "summary", text(strings.TrimSpace(pump)) })},
 		{"text file with a flag", read.Request{Document: "vault/plain.txt", Mode: "full"}, read.Answer{
-			DocID: "vault/plain.txt", Source: "vault@" + commit + ":plain.txt", Mode: "full", Text: text("flagme # x\n"), SecurityFlags: []string{"scan_flagged"}}},
+			DocID: "vault/plain.txt", Citation: "vault@" + commit + ":plain.txt", Mode: "full", Text: text("flagme # x\n"), SecurityFlags: []string{"scan_flagged"}}},
 		{"outline of a text file", read.Request{Document: "vault/plain.txt", Mode: "outline"}, read.Answer{
-			DocID: "vault/plain.txt", Source: "vault@" + commit + ":plain.txt", Mode: "outline", Outline: []read.Heading{}, SecurityFlags: []string{"scan_flagged"}}},
+			DocID: "vault/plain.txt", Citation: "vault@" + commit + ":plain.txt", Mode: "outline", PreambleChars: 11, Outline: []read.Heading{}, SecurityFlags: []string{"scan_flagged"}}},
 		{"empty document", read.Request{Document: "vault/empty.md", Mode: "full"}, read.Answer{
-			DocID: "vault/empty.md", Source: "vault@" + commit + ":empty.md", Title: "Nothing", Mode: "full", Text: text(""), SecurityFlags: []string{}}},
+			DocID: "vault/empty.md", Citation: "vault@" + commit + ":empty.md", Title: "Nothing", Mode: "full", Text: text(""), SecurityFlags: []string{}}},
 		{"blank document", read.Request{Document: "vault/blank.md", Mode: "full"}, read.Answer{
-			DocID: "vault/blank.md", Source: "vault@" + commit + ":blank.md", Mode: "full", Text: text(" \n\n"), SecurityFlags: []string{}}},
+			DocID: "vault/blank.md", Citation: "vault@" + commit + ":blank.md", Mode: "full", Text: text(" \n\n"), SecurityFlags: []string{}}},
 		{"active HTML over two lines", read.Request{Document: "vault/tag.md", Section: "c"}, read.Answer{
-			DocID: "vault/tag.md", Source: "vault@" + commit + ":tag.md#c", Title: "A b", Mode: "section",
+			DocID: "vault/tag.md", Citation: "vault@" + commit + ":tag.md#c", Title: "A b", Mode: "section",
 			Text: text("## C\n\n&lt;b\nonclick=x>\n"), SecurityFlags: []string{"html_sanitized"}}},
 	} {
 		if got := mustRead(t, r, tc.request); !reflect.DeepEqual(got, tc.want) {
@@ -299,6 +299,36 @@ func TestLongText(t *testing.T) {
 	parts := readAll(t, r, read.Request{Document: "vault/tag.md", Section: "a"})
 	if len(parts) != 2 || !strings.HasSuffix(parts[0], "word &lt;b title=\"ł\" ") || parts[1] != "onclick=x> end\n" {
 		t.Errorf("the parts around the tag end with %.40q", parts[1:])
+	}
+}
+
+// The outline lists no text before the first heading, so it gives its size.
+func TestPreamble(t *testing.T) {
+	t.Parallel()
+	r, _ := build(t, "",
+		"preamble.md", "---\ntitle: A\n---\nŻółć <b onclick=x>b</b>\n\n# One\n\n# Two\n",
+		"none.md", "---\ntitle: B\n---\n\n# One\n",
+	)
+	full := *mustRead(t, r, read.Request{Document: "vault/preamble.md", Mode: "full"}).Text
+	before, _, _ := strings.Cut(full, "# One")
+	if !strings.HasPrefix(before, "Żółć &lt;b") {
+		t.Fatalf("the text before the first heading is %q", before)
+	}
+	for _, offset := range []int{0, 1} {
+		got := mustRead(t, r, read.Request{Document: "vault/preamble.md", Mode: "outline", Offset: offset})
+		if got.PreambleChars != utf8.RuneCountInString(before) {
+			t.Errorf("offset %d: preamble_chars %d, want %d", offset, got.PreambleChars, utf8.RuneCountInString(before))
+		}
+	}
+	for _, request := range []read.Request{
+		{Document: "vault/none.md", Mode: "outline"},
+		{Document: "vault/preamble.md", Mode: "summary"},
+		{Document: "vault/preamble.md", Mode: "full"},
+		{Document: "vault/preamble.md", Section: "one"},
+	} {
+		if got := mustRead(t, r, request); got.PreambleChars != 0 {
+			t.Errorf("%+v: preamble_chars %d, want none", request, got.PreambleChars)
+		}
 	}
 }
 

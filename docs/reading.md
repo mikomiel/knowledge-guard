@@ -6,7 +6,7 @@
 lorecite get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
 ```
 
-`DOCUMENT` is a `doc_id` or a `source` from a search, or a [wikilink](#wikilinks) from a text. The commit in a `source` is ignored: the answer comes from the current index, and its own `source` names the commit of the text.
+`DOCUMENT` is a `doc_id` or a `citation` from a search, or a [wikilink](#wikilinks) from a text. The commit in a `citation` is ignored: the answer comes from the current index, and its own `citation` names the commit of the text.
 
 A read takes the text from the index and never opens a source file. A file that has changed, or that a link has replaced, has no effect before the next `index`.
 
@@ -14,18 +14,18 @@ A read takes the text from the index and never opens a source file. A file that 
 
 | Mode | Answer |
 |---|---|
-| `outline` | The headings with their level, locator and size. The default without a section, if the document has headings |
+| `outline` | The headings with their level, locator and size, and the size of the text before the first heading. The default without a section, if the document has headings |
 | `summary` | The start of the document, at most 600 characters. It has no next part |
 | `section` | One section with its heading and all its subsections. The default with a section |
 | `full` | The document without its front matter. The default without a section, if the document has no headings, such as each `.txt` file |
 
-The section is the `locator` of a heading in the outline, or the part after `#` in a `source`. When both are there, `--section` counts. The other modes ignore the section of a `source` and refuse `--section`.
+The section is the `locator` of a heading in the outline, or the part after `#` in a `citation`. When both are there, `--section` counts. The other modes ignore the section of a `citation` and refuse `--section`.
 
-So an agent can pass the `source` of a search result to read that section. A `source` without `#` names text before the first heading: the outline does not hold it, but the modes `summary` and `full` do. For a long document, it reads the outline first and then the sections that it needs.
+So an agent can pass the `citation` of a search result to read that section. A `citation` without `#` names text before the first heading. The outline does not list it, but `preamble_chars` gives its number of characters, and the modes `summary` and `full` show it. `preamble_chars` is only there when the document has such text. For a long document, it reads the outline first and then the sections that it needs.
 
 ## Wikilinks
 
-A text can hold a link such as `[[Rota#Night shift|the rota]]`, as Obsidian writes it. An agent passes it unchanged as `document`. On the command line, put it in single quotes: `lorecite get --json '[[Rota]]'`. A link is tried only when no visible document has this text as its `doc_id` or `source`.
+A text can hold a link such as `[[Rota#Night shift|the rota]]`, as Obsidian writes it. An agent passes it unchanged as `document`. On the command line, put it in single quotes: `lorecite get --json '[[Rota]]'`. A link is tried only when no visible document has this text as its `doc_id` or `citation`.
 
 | Link | Opens |
 |---|---|
@@ -54,7 +54,7 @@ After a change of the document and a new `index`, an old offset can point to ano
 | Error | Meaning |
 |---|---|
 | `document not found` | There is no such document, or it is [hidden](visibility.md#hidden-and-missing-documents) |
-| `the link fits more than one document` | More than one visible document has this name. Write the whole path in the link, such as `[[crew/Rota]]` or `[[/Rota]]`, or use a `doc_id` or a `source` |
+| `the link fits more than one document` | More than one visible document has this name. Write the whole path in the link, such as `[[crew/Rota]]` or `[[/Rota]]`, or use a `doc_id` or a `citation` |
 | `section not found` | The document has no section with this locator, or not the heading or block of the wikilink |
 | `invalid request` | For example an unknown mode, or an offset after the end |
 
