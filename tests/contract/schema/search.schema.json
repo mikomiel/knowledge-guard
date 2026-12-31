@@ -17,6 +17,7 @@
     "results": {
       "description": "The hits, best first. Empty when nothing matches, never null.",
       "type": "array",
+      "maxItems": 5,
       "items": { "$ref": "#/$defs/result" }
     }
   },
@@ -29,10 +30,6 @@
         "source",
         "hierarchy",
         "display_text",
-        "score",
-        "dense_score",
-        "lexical_score",
-        "match_type",
         "exact_id_match",
         "confidence",
         "security_flags"
@@ -58,26 +55,6 @@
           "minLength": 1,
           "maxLength": 400
         },
-        "score": {
-          "description": "Orders the results of one answer, higher is better. 0 or more, with no fixed upper bound. Do not compare it between answers.",
-          "type": "number",
-          "minimum": 0
-        },
-        "dense_score": {
-          "description": "Similarity of the vectors, 0 to 1. Null when the search had no vectors for this hit.",
-          "type": ["number", "null"],
-          "minimum": 0,
-          "maximum": 1
-        },
-        "lexical_score": {
-          "description": "Score of the word search, 0 or more, with no fixed upper bound. Null when the lexical part did not find the hit.",
-          "type": ["number", "null"],
-          "minimum": 0
-        },
-        "match_type": {
-          "description": "The part of the search that found the hit. hybrid means both parts.",
-          "enum": ["lexical", "dense", "hybrid"]
-        },
         "exact_id_match": {
           "description": "True only when the query holds an identifier that this document owns. A document that only mentions the identifier has false.",
           "type": "boolean"
@@ -92,36 +69,7 @@
           "uniqueItems": true,
           "items": { "enum": ["scan_flagged", "html_sanitized"] }
         }
-      },
-      "allOf": [
-        {
-          "if": { "properties": { "match_type": { "const": "lexical" } } },
-          "then": {
-            "properties": {
-              "dense_score": { "type": "null" },
-              "lexical_score": { "type": "number" }
-            }
-          }
-        },
-        {
-          "if": { "properties": { "match_type": { "const": "dense" } } },
-          "then": {
-            "properties": {
-              "dense_score": { "type": "number" },
-              "lexical_score": { "type": "null" }
-            }
-          }
-        },
-        {
-          "if": { "properties": { "match_type": { "const": "hybrid" } } },
-          "then": {
-            "properties": {
-              "dense_score": { "type": "number" },
-              "lexical_score": { "type": "number" }
-            }
-          }
-        }
-      ]
+      }
     }
   }
 }

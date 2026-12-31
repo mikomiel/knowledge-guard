@@ -27,10 +27,6 @@ type Result struct {
 	Source        string   `json:"source"`
 	Hierarchy     string   `json:"hierarchy"`
 	DisplayText   string   `json:"display_text"`
-	Score         float64  `json:"score"`
-	DenseScore    *float64 `json:"dense_score"`
-	LexicalScore  *float64 `json:"lexical_score"`
-	MatchType     string   `json:"match_type"`
 	ExactIDMatch  bool     `json:"exact_id_match"`
 	Confidence    string   `json:"confidence"`
 	SecurityFlags []string `json:"security_flags"`
@@ -49,7 +45,7 @@ func New(path, fingerprint string, rules policy.Rules) *Searcher {
 
 const (
 	maxQuery    = 4096 // bytes
-	maxResults  = 10
+	maxResults  = 5
 	maxSections = 2 // of one document
 )
 
@@ -93,6 +89,10 @@ func (s *Searcher) search(ctx context.Context, query string) (Answer, error) {
 	}
 	shown := map[int64]int{} // sections of each document
 	full := map[int64]bool{} // sections of the documents that have no place left
+	most := maxSections
+	if (len(owners)-1)*maxSections >= maxResults {
+		most = 1 // Two places for the first owners would leave none for the last.
+	}
 	// add reports whether the answer has a place for more.
 	add := func(h hit) (bool, error) {
 		if full[h.section] {
@@ -103,7 +103,7 @@ func (s *Searcher) search(ctx context.Context, query string) (Answer, error) {
 			return true, err
 		}
 		answer.Results = append(answer.Results, result)
-		if shown[document]++; shown[document] == maxSections {
+		if shown[document]++; shown[document] == most {
 			sections, err := queryIDs(ctx, file, sectionsQuery, document)
 			if err != nil {
 				return false, err
@@ -139,18 +139,9 @@ func (s *Searcher) search(ctx context.Context, query string) (Answer, error) {
 		}
 	}
 	if len(answer.Results) < maxResults {
+		most = maxSections
 		if err := eachHit(ctx, file, match, owners, false, add); err != nil {
 			return Answer{}, err
-		}
-	}
-	// An identifier wins over every word, and the score has to say so.
-	best := 0.0
-	for _, r := range answer.Results {
-		best = max(best, r.Score)
-	}
-	for i := range answer.Results {
-		if answer.Results[i].ExactIDMatch {
-			answer.Results[i].Score += best + 1
 		}
 	}
 	return answer, nil
