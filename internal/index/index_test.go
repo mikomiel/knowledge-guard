@@ -188,6 +188,27 @@ func TestSections(t *testing.T) {
 	}
 }
 
+func TestFrequentTerms(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "index.db")
+	mustBuild(t, path, newPolicy(t, nil), index.Source{Name: "vault", Files: files(
+		file("a.md", strings.Repeat("# Ferry\n\nferries stop\n", 499)), file("b.md", "ferries"),
+		file("hidden.md", "---\naudience: board\n---\n"+strings.Repeat("# Stop\n\nstop secret\n", 600)))})
+	r, err := index.Open(t.Context(), path, fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	var got string
+	if err := r.QueryRowContext(t.Context(), "SELECT group_concat(term || ' ' || sections) FROM frequent").Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	// Each section counts once, whatever column has the term.
+	if want := "ferr 500,ferries 500"; got != want {
+		t.Errorf("frequent terms %q, want %q", got, want)
+	}
+}
+
 func TestFailedBuildKeepsTheOldIndex(t *testing.T) {
 	t.Parallel()
 	good := file("a.md", "text")
@@ -481,6 +502,7 @@ func TestOpenRefusesAnotherIndex(t *testing.T) {
 		// It could show a document whose front matter has a look-alike of a policy field.
 		{"layout before the full comparison of names", change("UPDATE meta SET layout = 2"), "layout 2"},
 		{"layout without the headings", change("UPDATE meta SET layout = 3"), "layout 3"},
+		{"layout without the frequent terms", change("UPDATE meta SET layout = 4"), "layout 4"},
 		{"other layout", change("DROP TABLE meta; CREATE TABLE meta (layout); INSERT INTO meta VALUES (99)"), "layout 99"},
 		{"empty file", write(""), "no such table"},
 		{"no database", write(strings.Repeat("text ", 1000)), "not a database"},

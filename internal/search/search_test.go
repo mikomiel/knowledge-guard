@@ -404,6 +404,57 @@ func TestQuestionWords(t *testing.T) {
 	}
 }
 
+// The 59 words of the long document are each in more than 500 sections, in
+// sum in more than a question may match. It leaves out the most frequent two.
+func TestFrequentWords(t *testing.T) {
+	t.Parallel()
+	var list []string
+	for i := range 57 {
+		list = append(list, string([]byte{'b' + byte(i/8), 'p' + byte(i%8)}))
+	}
+	common := strings.Join(list, " ")
+	pairs := []string{
+		"big.md", strings.Repeat("# Log\n\n"+common+" gamma delta\n\n", 520),
+		"rare.md", "# Lamp\n\nThe rowan lamp.\n",
+		"stem.md", "One delto.\n", // It has the stem of delta.
+		"two.md", "gamma delta\n",
+		"one.md", "delta\n",
+	}
+	dir := t.TempDir()
+	s := build(t, filepath.Join(dir, "one.db"), vault(pairs...))
+	results := func(query string) []search.Result {
+		results := mustSearch(t, s, query).Results
+		for i := range results {
+			results[i].Confidence = "" // It counts every word of the question.
+		}
+		return results
+	}
+	for query, first := range map[string]string{"delta gamma " + common + " rowan": "vault/rare.md", "delta gamma " + common + " delto": "vault/stem.md"} {
+		got, want := results(query), results(strings.TrimPrefix(query, "delta gamma "))
+		if len(got) == 0 || got[0].DocID != first || !reflect.DeepEqual(got, want) {
+			t.Errorf("results %+v, want %s first and those without the two most frequent words %+v", got, first, want)
+		}
+	}
+	// The hidden document would make the rare word the most frequent one.
+	hidden := "---\naudience: board\n---\n" + strings.Repeat("# Log\n\nrowan delto\n\n", 2000)
+	other := build(t, filepath.Join(dir, "two.db"), vault(append(pairs, "hidden.md", hidden)...))
+	for _, query := range []string{"delta gamma " + common + " rowan", "delta gamma " + common + " delto", "rowan"} {
+		if got, want := mustSearch(t, other, query), mustSearch(t, s, query); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: a hidden document changes the answer to\n%+v, want\n%+v", query, got, want)
+		}
+	}
+}
+
+// Each of the three words is in more than a third of what a question may match.
+func TestThreeWordsAlwaysCount(t *testing.T) {
+	t.Parallel()
+	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault(
+		"big.md", strings.Repeat("# Log\n\nberth deck mast\n\n", 10_100), "one.md", "mast\n"))
+	if got := documents(mustSearch(t, s, "berth deck mast")); !slices.Contains(got, "vault/one.md") {
+		t.Errorf("documents %q, want the one with only the most frequent word", got)
+	}
+}
+
 func TestHostileQueries(t *testing.T) {
 	t.Parallel()
 	s := build(t, filepath.Join(t.TempDir(), "index.db"), vault("a.md", "# Pump\n\nChange the pump near the berth.\n"))
