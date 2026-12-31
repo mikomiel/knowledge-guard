@@ -31,6 +31,6 @@ A line that starts with `next:` holds a complete command, with the program as yo
 
 ## Exit codes and errors
 
-Both forms have the same exit codes: 0 for an answer, also with no results, 1 for a failure and 2 for a wrong command line. A failure prints its message on stderr and nothing on stdout.
+Both forms have the same exit codes: 0 for an answer, also with no results, 1 for a failure and 2 for a wrong command line, see [exit codes](configuration.md#exit-codes). A failure prints its message on stderr and nothing on stdout.
 
 The JSON is exact. It leaves some characters, such as U+202E, as they are. So do not print it to a terminal when you do not trust the documents.

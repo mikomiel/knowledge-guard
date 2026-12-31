@@ -4,6 +4,7 @@ package contract_test
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json/jsontext"
@@ -70,6 +71,9 @@ type mcpCall struct {
 	Arguments map[string]any `json:"arguments"`
 	ListTools bool           `json:"list_tools"`
 	Error     string         `json:"error"`
+	// ExitCode is the one of the same call on the command line when it has an
+	// Error. Without it, that is 1.
+	ExitCode int `json:"exit_code"`
 }
 
 // An answer is what a program returned for one call.
@@ -441,7 +445,7 @@ func (call mcpCall) onCommandLine() (cliCall, error) {
 	}
 	same := cliCall{Args: append(args, "--", text), JSON: call.Error == ""}
 	if call.Error != "" {
-		same.ExitCode = 1
+		same.ExitCode = cmp.Or(call.ExitCode, 1)
 	}
 	return same, nil
 }
@@ -965,6 +969,8 @@ func TestOnCommandLine(t *testing.T) {
 		{mcpCall{Tool: searchTool, Arguments: map[string]any{"query": "a"}}, cliCall{Args: []string{"search", "--json", "--", "a"}, JSON: true}},
 		{mcpCall{Tool: readTool, Arguments: map[string]any{"document": "a", "section": "b", "offset": 12000000.0}, Error: "gone"},
 			cliCall{Args: []string{"get", "--json", "--offset=12000000", "--section=b", "--", "a"}, ExitCode: 1}},
+		{mcpCall{Tool: readTool, Arguments: map[string]any{"document": "a"}, Error: "gone", ExitCode: 2},
+			cliCall{Args: []string{"get", "--json", "--", "a"}, ExitCode: 2}},
 		{mcpCall{Tool: listTool}, cliCall{Args: []string{"collections", "--json"}, JSON: true}},
 		{mcpCall{Tool: statusTool}, cliCall{Args: []string{"status", "--json"}, JSON: true}},
 	} {

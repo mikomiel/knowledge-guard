@@ -219,7 +219,10 @@ func TestDoctorNamesSkippedDocuments(t *testing.T) {
 	d.call(0, "index")
 	empty := `warning documents : in the index: 0, hidden \(status\): 1. The index has no document of notes \| Check .* Then run lorecite `
 	report, text := d.doctor("four", 3, empty, "warning skipped : not in the index: 4 ")
-	documents := report.Checks[len(report.Checks)-1].Documents
+	documents := report.Checks[len(report.Checks)-1].Skipped
+	if output := d.call(3, "doctor", "--json"); !strings.Contains(output, `"skipped":[{"source":"notes"`) {
+		t.Errorf("output %s", output)
+	}
 	if len(documents) != 4 || documents[0].Source != "notes" || documents[0].Path != "#bad.md" || !strings.Contains(documents[1].Reason, "line 2: write a value") ||
 		!strings.Contains(text, `skipped notes "#bad.md": `+documents[0].Reason) || !strings.Contains(text, `skipped notes "title.md": `+documents[1].Reason) {
 		t.Errorf("documents %q, text %s", documents, text)
@@ -237,7 +240,7 @@ func TestDoctorNamesSkippedDocuments(t *testing.T) {
 	d.write(more)
 	d.call(0, "index")
 	report, text = d.doctor("many", 3, empty, "warning skipped : not in the index: 103. The record names only the first 100 ")
-	if n := len(report.Checks[len(report.Checks)-1].Documents); n != 100 || strings.Count(text, " skipped notes ") != 100 {
+	if n := len(report.Checks[len(report.Checks)-1].Skipped); n != 100 || strings.Count(text, " skipped notes ") != 100 {
 		t.Errorf("%d documents, text %s", n, text)
 	}
 
@@ -258,7 +261,7 @@ func TestDoctorNamesABlockedSource(t *testing.T) {
 	d := newDoctorTest(t, notesOnly+"  - {name: other, path: other}\n", map[string]string{"notes/a.md": "a\n", "other/a.md": "a\n"})
 	d.call(0, "index")
 	d.write(map[string]string{"notes/b.md": "b\n", "notes/c.md": "c\n"})
-	d.call(1, "index")
+	d.call(4, "index")
 	blocked := regexp.QuoteMeta(fmt.Sprintf("failure build notes: 1 documents before, 3 now, 1 in the index. The index in use is incomplete | "+
 		"Check this source. Accept its change only when it is right: %s --accept-change notes", indexCommand(d.config))) + "$"
 	if report, _ := d.doctor("blocked", 1, blocked); len(report.Checks) != 10 {
