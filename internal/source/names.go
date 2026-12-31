@@ -150,6 +150,9 @@ func (n *Names) listCommit(ctx context.Context, s config.Source, commit string) 
 		if !found {
 			return fmt.Errorf("git ls-tree: unknown output %q", entry)
 		}
+		if !fs.ValidPath(path) { // Such as /data/a.png: no link in a document leads there.
+			continue
+		}
 		if isFile(mode) {
 			n.addFile(path)
 		} else { // With -r, only links and submodules are left.

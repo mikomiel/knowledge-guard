@@ -2,6 +2,7 @@ package source_test
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -151,5 +152,24 @@ func TestNamesErrors(t *testing.T) {
 		if _, err := source.ReadNames(t.Context(), s, commit); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("git %t: error = %v, want %v", isGit, err, os.ErrNotExist)
 		}
+	}
+}
+
+// Git itself writes no such tree, but a repository can hold one.
+func TestReadNamesInvalidPath(t *testing.T) {
+	t.Parallel()
+	dir, _ := repository(t, map[string]string{"a.png": "a"})
+	object, err := hex.DecodeString(git(t, dir, "rev-parse", "HEAD:a.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, map[string]string{"tree": "100644 /data/a.png\x00" + string(object) + "120000 /link\x00" + string(object) + "100644 b.png\x00" + string(object)})
+	tree := git(t, dir, "hash-object", "-t", "tree", "--literally", "-w", "tree")
+	names, err := source.ReadNames(t.Context(), config.Source{Path: dir, Git: true}, git(t, dir, "commit-tree", "-m", "test", tree))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !names.Has("b.png") || names.Has("/data/a.png") || names.Has("/data") || names.Has("/") || names.Attachment("a.png") || names.Opaque("/link") {
+		t.Errorf("names %+v, want only b.png", names)
 	}
 }
