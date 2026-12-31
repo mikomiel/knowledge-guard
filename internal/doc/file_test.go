@@ -3,6 +3,8 @@ package doc_test
 import (
 	"bytes"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mikomiel/lorecite/internal/doc"
@@ -60,6 +62,40 @@ func TestParseFile(t *testing.T) {
 		}
 		if got.Title != tc.title || string(got.Text) != tc.text || len(got.Sections) != tc.sections {
 			t.Errorf("%s: title %q, text %q, %d sections", tc.path, got.Title, got.Text, len(got.Sections))
+		}
+	}
+}
+
+func TestLongTitles(t *testing.T) {
+	t.Parallel()
+	fits, long := strings.Repeat("ł", 1000), strings.Repeat("ł", 1001)
+	cut := strings.Repeat("ł", 997) + "..."
+	for title, want := range map[string]string{fits: fits, long: cut} {
+		for name, raw := range map[string]string{
+			"heading.md":  "# " + title + "\n\n## " + title + "\n\n### b\n\n## c\n",
+			"field.md":    "---\ntitle: " + title + "\n---\n",
+			"text.txt":    "---\ntitle: " + title + "\n---\n",
+			title + ".md": "a\n",
+		} {
+			got, err := doc.Fields(nil).ParseFile(name, []byte(raw), true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Title != want {
+				t.Errorf("%.20s: title of %d bytes that ends with %q", name, len(got.Title), got.Title[len(got.Title)-6:])
+			}
+			if name != "heading.md" {
+				continue
+			}
+			for i, hierarchy := range [][]string{{want}, {want, want}, {want, want, "b"}, {want, "c"}} {
+				s := got.Sections[i]
+				if !slices.Equal(s.Hierarchy, hierarchy) || s.Title != hierarchy[len(hierarchy)-1] {
+					t.Errorf("section %d: wrong hierarchy", i)
+				}
+			}
+			if got.Sections[0].Locator != title || got.Sections[1].Locator != title+"-2" {
+				t.Error("a locator is not that of the whole heading")
+			}
 		}
 	}
 }

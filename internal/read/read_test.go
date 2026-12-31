@@ -385,6 +385,60 @@ func TestOutlineOfLongHeadings(t *testing.T) {
 	}
 }
 
+func TestLongHeading(t *testing.T) {
+	t.Parallel()
+	heading := "# " + strings.Repeat("title ", 1200) + "end\n"
+	r, _ := build(t, "", "a.md", heading+"\n## b\n\nx\n")
+	answer := mustRead(t, r, read.Request{Document: "vault/a.md", Section: "b"})
+	if n := utf8.RuneCountInString(answer.Title); n != 1000 || !strings.HasSuffix(answer.Title, "...") || *answer.Text != "## b\n\nx\n" {
+		t.Errorf("a title of %d characters and the text %q", n, *answer.Text)
+	}
+	locator := mustRead(t, r, read.Request{Document: "vault/a.md"}).Outline[0].Locator
+	if want := doc.Locator(heading); locator != want {
+		t.Errorf("a locator of %d bytes, want %d", len(locator), len(want))
+	}
+	for _, request := range []read.Request{{Document: "vault/a.md", Mode: "full"}, {Document: "vault/a.md", Section: locator}} {
+		if got := *mustRead(t, r, request).Text; got != heading+"\n## b\n\nx\n" {
+			t.Errorf("mode %q: the text is not whole", request.Mode)
+		}
+	}
+}
+
+// A cut title goes through the sanitizer as each other text.
+func TestCutTitleAndTheSanitizer(t *testing.T) {
+	t.Parallel()
+	var schema struct {
+		Properties struct {
+			Title struct{ MaxLength int }
+		}
+	}
+	readJSON(t, "schema/document.schema.json", &schema)
+	fill := func(n int) string { return strings.Repeat("a", n) }
+	most := strings.Repeat("<a", 498) + "/on>" // No title of 1000 characters has more active tags.
+	for name, tc := range map[string]struct{ title, want string }{
+		"in a script tag":    {fill(990) + "<script>" + fill(9), fill(990) + "<script..."},
+		"before the end":     {fill(989) + "<script >" + fill(9), fill(989) + "<script ..."},
+		"in a handler":       {fill(980) + "<a onclick=alert(1)>b", fill(980) + "<a onclick=alert(..."},
+		"after a script tag": {fill(989) + "<script>" + fill(9), fill(989) + "&lt;script>..."},
+		"in an entity":       {fill(995) + "&lt;script>", fill(995) + "&l..."},
+		"most active tags":   {most, strings.ReplaceAll(most, "<", "&lt;")},
+	} {
+		// In code, the text of the heading is exactly this.
+		r, _ := build(t, "", "a.md", "# `"+tc.title+"`\n")
+		answer := mustRead(t, r, read.Request{Document: "vault/a.md"})
+		if answer.Title != tc.want || answer.Outline[0].Title != tc.want {
+			t.Errorf("%s: the title ends with %q, want %q", name, answer.Title[len(answer.Title)-20:], tc.want[len(tc.want)-20:])
+		}
+		if n := utf8.RuneCountInString(answer.Title); n > schema.Properties.Title.MaxLength {
+			t.Errorf("%s: %d characters, the schema allows %d", name, n, schema.Properties.Title.MaxLength)
+		}
+		link, err := r.Read(t.Context(), read.Request{Document: "[[a#" + answer.Title + "]]"})
+		if want := "vault:a.md#" + answer.Outline[0].Locator; err != nil || link.Citation != want {
+			t.Errorf("%s: a link with the title from the answer: citation %.40q, error %v", name, link.Citation, err)
+		}
+	}
+}
+
 // The limit counts what the caller gets, and the sanitizer makes these titles longer.
 func TestOutlineAfterTheSanitizer(t *testing.T) {
 	t.Parallel()

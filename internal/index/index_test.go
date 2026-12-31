@@ -191,6 +191,25 @@ func TestSections(t *testing.T) {
 	}
 }
 
+// Each section repeats the title of the document and the headings above it.
+func TestLongTitleDoesNotMultiply(t *testing.T) {
+	t.Parallel()
+	size := func(title int) int64 {
+		path := filepath.Join(t.TempDir(), "index.db")
+		text := "# " + strings.Repeat("title ", title/6) + "\n\n" + strings.Repeat("## b\n", 2000)
+		mustBuild(t, path, newPolicy(t, nil), index.Source{Name: "vault", Files: files(file("a.md", text))})
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Size()
+	}
+	// 20 times the text may not give more than that of the limit, about 1000 characters.
+	if control, long := size(1000), size(20000); long > 2*control {
+		t.Errorf("the index has %d bytes, with a title at the limit %d", long, control)
+	}
+}
+
 func TestFrequentTerms(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "index.db")
@@ -562,6 +581,7 @@ func TestOpenRefusesAnotherIndex(t *testing.T) {
 		{"layout without the frequent terms", change("UPDATE meta SET layout = 4"), "layout 4"},
 		{"layout without the accepted numbers", change("UPDATE meta SET layout = 5"), "layout 5"},
 		{"layout without the time of the build", change("UPDATE meta SET layout = 6"), "layout 6"},
+		{"layout with titles of any length", change("UPDATE meta SET layout = 7"), "layout 7"},
 		{"other layout", change("DROP TABLE meta; CREATE TABLE meta (layout); INSERT INTO meta VALUES (99)"), "layout 99"},
 		{"empty file", write(""), "no such table"},
 		{"no database", write(strings.Repeat("text ", 1000)), "not a database"},
