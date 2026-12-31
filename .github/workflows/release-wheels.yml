@@ -53,8 +53,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check --no-index \
             "$RUNNER_TEMP"/dist/*-manylinux_*_x86_64.whl
-          printed="$("$RUNNER_TEMP/venv/bin/knowledge-guard" --version)"
-          test "$printed" = "knowledge-guard 0.0.1"
+          printed="$("$RUNNER_TEMP/venv/bin/lorecite" --version)"
+          test "$printed" = "lorecite 0.0.1"
 
   # Only a program that starts shows that a platform accepts a program built on another one.
   platforms:
@@ -99,5 +99,5 @@ jobs:
           "$python" -m venv "$RUNNER_TEMP/venv"
           "$programs/pip" install --disable-pip-version-check --no-index \
             dist/*-"$WHEEL_OS"_*"$ARCH".whl
-          printed="$("$programs/knowledge-guard" --version)"
-          test "$printed" = "knowledge-guard $VERSION"
+          printed="$("$programs/lorecite" --version)"
+          test "$printed" = "lorecite $VERSION"

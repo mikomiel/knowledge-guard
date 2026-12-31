@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikomiel/knowledge-guard/internal/words"
+	"github.com/mikomiel/lorecite/internal/words"
 )
 
 // A word that Terms folds in another way would never be found in the lists.

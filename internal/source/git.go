@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/config"
+	"github.com/mikomiel/lorecite/internal/config"
 )
 
 func readGit(ctx context.Context, s config.Source) (string, iter.Seq2[File, error], error) {

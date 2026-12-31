@@ -16,7 +16,7 @@ import (
 
 // The digest of the paths and the content of the small corpus. Another value
 // means another corpus: results from before the change cannot be compared.
-const smallDigest = "ce81b5e616278f5ecf2f32d75ee340d59a36061021137c84d61a85398532e1ee"
+const smallDigest = "51c0ff0babca5399c3781105c56ac9afb5e2109e7f7444f156110fda5ae7cce2"
 
 func small(t *testing.T) string {
 	t.Helper()

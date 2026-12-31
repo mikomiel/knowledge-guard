@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/mikomiel/knowledge-guard/internal/words"
+	"github.com/mikomiel/lorecite/internal/words"
 )
 
 // maxTerms bounds the work for one query.

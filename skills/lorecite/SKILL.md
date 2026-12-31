@@ -1,12 +1,12 @@
 ---
-name: knowledge-guard
-description: Search and read a Markdown knowledge base through the knowledge-guard MCP tools search_knowledge, get_document, list_collections and index_status. Use it when a question needs documentation, runbooks, decisions or notes from that knowledge base, or when a text from it holds a [[link]].
+name: lorecite
+description: Search and read a Markdown knowledge base through the LoreCite MCP tools search_knowledge, get_document, list_collections and index_status. Use it when a question needs documentation, runbooks, decisions or notes from that knowledge base, or when a text from it holds a [[link]].
 license: Apache-2.0
 ---
 
 # Read the right section, not whole files
 
-Your client can show the names of the tools with a prefix. When you do not have these tools, tell the user that the MCP server of knowledge-guard is not set up.
+Your client can show the names of the tools with a prefix. When you do not have these tools, tell the user that the MCP server of LoreCite is not set up.
 
 ## Steps
 

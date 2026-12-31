@@ -8,8 +8,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/policy"
 )
 
 // ErrQuery reports a question that cannot be answered, for example a too long one.

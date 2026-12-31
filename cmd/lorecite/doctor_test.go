@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/policy"
 )
 
 type doctorTest struct {
@@ -185,13 +185,13 @@ func TestDoctor(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	var stdout, stderr strings.Builder
-	if code := run(ctx, []string{"--config", d.config, "doctor"}, &stdout, &stderr); code != 1 || stdout.Len() > 0 || stderr.String() != "knowledge-guard: interrupted\n" {
+	if code := run(ctx, []string{"--config", d.config, "doctor"}, &stdout, &stderr); code != 1 || stdout.Len() > 0 || stderr.String() != "lorecite: interrupted\n" {
 		t.Errorf("interrupted: exit code %d, stdout %q, stderr %q", code, &stdout, &stderr)
 	}
 }
 
 func TestDoctorWithAWrongConfiguration(t *testing.T) {
-	t.Setenv("KNOWLEDGE_GUARD_TOKEN", "hunter2")
+	t.Setenv("LORECITE_TOKEN", "hunter2")
 	d := newDoctorTest(t, "", nil)
 	for _, tc := range []struct{ text, want string }{
 		{notesOnly + "color: hunter2\n", "line 4: color: unknown key"},
@@ -217,7 +217,7 @@ func TestDoctorNamesSkippedDocuments(t *testing.T) {
 		"notes/#bad.md": "a\n", "notes/title.md": "---\ntitle: *hunter2\n---\n",
 		"notes/type.md": "---\ntitle: !hunter2 a\n---\n", "notes/type2.md": "---\nstatus: !!hunter2 a\n---\n"})
 	d.call(0, "index")
-	empty := `warning documents : in the index: 0, hidden \(status\): 1. The index has no document of notes \| Check .* Then run knowledge-guard `
+	empty := `warning documents : in the index: 0, hidden \(status\): 1. The index has no document of notes \| Check .* Then run lorecite `
 	report, text := d.doctor("four", 3, empty, "warning skipped : not in the index: 4 ")
 	documents := report.Checks[len(report.Checks)-1].Documents
 	if len(documents) != 4 || documents[0].Source != "notes" || documents[0].Path != "#bad.md" || !strings.Contains(documents[1].Reason, "line 1: write a value") ||

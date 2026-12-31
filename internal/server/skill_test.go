@@ -12,9 +12,9 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"go.yaml.in/yaml/v4"
 
-	"github.com/mikomiel/knowledge-guard/internal/policy"
-	"github.com/mikomiel/knowledge-guard/internal/read"
-	"github.com/mikomiel/knowledge-guard/internal/search"
+	"github.com/mikomiel/lorecite/internal/policy"
+	"github.com/mikomiel/lorecite/internal/read"
+	"github.com/mikomiel/lorecite/internal/search"
 )
 
 var (
@@ -112,7 +112,7 @@ func skillProblems(text string, names map[string]bool, schemas map[string]*jsons
 
 func TestSkill(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile("../../skills/knowledge-guard/SKILL.md")
+	data, err := os.ReadFile("../../skills/lorecite/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestSkill(t *testing.T) {
 	if err := yaml.Load([]byte(parts[1]), &head, yaml.WithKnownFields()); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(head.Description); head.Name != "knowledge-guard" || n == 0 || n > 1024 {
+	if n := len(head.Description); head.Name != "lorecite" || n == 0 || n > 1024 {
 		t.Errorf("name %q, want that of the directory; description with %d bytes, want 1 to 1024", head.Name, n)
 	}
 }

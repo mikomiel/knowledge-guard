@@ -12,14 +12,14 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mikomiel/knowledge-guard/internal/buildinfo"
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/lorecite/internal/buildinfo"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/policy"
 )
 
 // The test program can also be the real program, for the tests that need a process.
 func TestMain(m *testing.M) {
-	if os.Getenv("KNOWLEDGE_GUARD_TEST_MAIN") == "1" {
+	if os.Getenv("LORECITE_TEST_MAIN") == "1" {
 		main()
 	}
 	os.Exit(m.Run())
@@ -35,7 +35,7 @@ func TestRun(t *testing.T) {
 		stdout string
 		stderr string
 	}{
-		{name: "version", args: []string{"--version"}, stdout: "knowledge-guard " + buildinfo.Version() + "\n"},
+		{name: "version", args: []string{"--version"}, stdout: "lorecite " + buildinfo.Version() + "\n"},
 		{name: "help", args: []string{"--help"}, stdout: usage + "\n"},
 		{name: "help of index", args: []string{"index", "--help"}, stdout: usage + "\n"},
 		{name: "help of search", args: []string{"search", "-h"}, stdout: usage + "\n"},
@@ -92,7 +92,7 @@ func TestFailures(t *testing.T) {
 		if code := run(t.Context(), append([]string{"--config", missing}, args...), &stdout, &stderr); code != 1 {
 			t.Errorf("%q: exit code %d, want 1", args, code)
 		}
-		if stdout.Len() > 0 || !strings.HasPrefix(stderr.String(), "knowledge-guard: read the configuration") {
+		if stdout.Len() > 0 || !strings.HasPrefix(stderr.String(), "lorecite: read the configuration") {
 			t.Errorf("%q: stdout %q, stderr %q", args, &stdout, &stderr)
 		}
 	}
@@ -101,7 +101,7 @@ func TestFailures(t *testing.T) {
 	cancel()
 	var stdout, stderr strings.Builder
 	code := run(ctx, []string{"--config", configuration(t), "index"}, &stdout, &stderr)
-	if code != 1 || stdout.Len() > 0 || stderr.String() != "knowledge-guard: interrupted\n" {
+	if code != 1 || stdout.Len() > 0 || stderr.String() != "lorecite: interrupted\n" {
 		t.Errorf("interrupted build: exit code %d, stdout %q, stderr %q", code, &stdout, &stderr)
 	}
 }
@@ -128,7 +128,7 @@ func TestPrintReport(t *testing.T) {
 }
 
 // The message must lead to the index of the configuration in use, and not to the
-// one of knowledge-guard.yaml in the current directory.
+// one of lorecite.yaml in the current directory.
 func TestSearchWithoutIndex(t *testing.T) {
 	t.Parallel()
 	config := filepath.Join(filepath.Dir(configuration(t)), "my notes.yaml")
@@ -191,9 +191,9 @@ func TestGet(t *testing.T) {
 			`"outline":[{"level":1,"title":"One","locator":"one","chars":22},{"level":2,"title":"Two","locator":"two","chars":15}],"truncated":false}` + "\n"},
 		{args: []string{"get", "--json", "--mode", "section", "--section", "two", "--offset", "8", "notes/a.md"},
 			stdout: `{"doc_id":"notes/a.md","source":"notes:a.md#two","title":"One","mode":"section","index_incomplete":false,"security_flags":[],"text":"<text>\n","truncated":false}` + "\n"},
-		{args: []string{"get", "--json", "a.md"}, code: 1, stderr: "knowledge-guard: document not found\n"},
+		{args: []string{"get", "--json", "a.md"}, code: 1, stderr: "lorecite: document not found\n"},
 		{args: []string{"get", "--json", "--mode", "all", "notes/a.md"}, code: 1,
-			stderr: "knowledge-guard: invalid request: the mode is not outline, summary, section or full\n"},
+			stderr: "lorecite: invalid request: the mode is not outline, summary, section or full\n"},
 	} {
 		var stdout, stderr strings.Builder
 		if code := run(t.Context(), append([]string{"--config", config}, tc.args...), &stdout, &stderr); code != tc.code {
@@ -208,7 +208,7 @@ func TestGet(t *testing.T) {
 // configuration has one source and no index file.
 func configuration(t *testing.T) string {
 	t.Helper()
-	file := filepath.Join(t.TempDir(), "knowledge-guard.yaml")
+	file := filepath.Join(t.TempDir(), "lorecite.yaml")
 	if err := os.WriteFile(file, []byte("index: index.db\nsources: [{name: notes, path: .}]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestMCPProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), executable, "--config", configuration(t), "mcp")
-	cmd.Env = append(os.Environ(), "KNOWLEDGE_GUARD_TEST_MAIN=1")
+	cmd.Env = append(os.Environ(), "LORECITE_TEST_MAIN=1")
 	cmd.Stderr = t.Output()
 	client, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).
 		Connect(t.Context(), &mcp.CommandTransport{Command: cmd}, nil)
@@ -248,7 +248,7 @@ func TestMCPProcess(t *testing.T) {
 
 	// A client that goes away in the middle of a message.
 	cmd = exec.CommandContext(t.Context(), executable, "--config", configuration(t), "mcp")
-	cmd.Env = append(os.Environ(), "KNOWLEDGE_GUARD_TEST_MAIN=1")
+	cmd.Env = append(os.Environ(), "LORECITE_TEST_MAIN=1")
 	cmd.Stdin = strings.NewReader(`{"jsonrpc"`)
 	if output, err := cmd.CombinedOutput(); err != nil || len(output) > 0 {
 		t.Errorf("half a message: %v, output %q", err, output)
@@ -264,13 +264,13 @@ func TestHTTPProcess(t *testing.T) {
 	}
 	const token = "a token that is not valid, because it has spaces"
 	for _, tc := range []struct{ variable, want string }{
-		{"", "knowledge-guard: MCP over HTTP needs a token. Set KNOWLEDGE_GUARD_TOKEN or use --token-file\n"},
-		{token, "knowledge-guard: the token in KNOWLEDGE_GUARD_TOKEN holds white space or another character that is not visible ASCII\n"},
+		{"", "lorecite: MCP over HTTP needs a token. Set LORECITE_TOKEN or use --token-file\n"},
+		{token, "lorecite: the token in LORECITE_TOKEN holds white space or another character that is not visible ASCII\n"},
 	} {
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, executable, "--config", configuration(t), "mcp", "--http", "127.0.0.1:0")
-		cmd.Env = append(os.Environ(), "KNOWLEDGE_GUARD_TEST_MAIN=1", "KNOWLEDGE_GUARD_TOKEN="+tc.variable)
+		cmd.Env = append(os.Environ(), "LORECITE_TEST_MAIN=1", "LORECITE_TOKEN="+tc.variable)
 		output, _ := cmd.CombinedOutput() // The exit code says more than the error.
 		if code := cmd.ProcessState.ExitCode(); code != 1 || string(output) != tc.want {
 			t.Errorf("token %q: exit code %d, output %q, want 1 and %q", tc.variable, code, output, tc.want)

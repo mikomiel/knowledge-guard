@@ -1,22 +1,22 @@
 name: Report a bug
-description: Report a reproducible problem with knowledge-guard.
+description: Report a reproducible problem with LoreCite.
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: This issue is public. Remove tokens, host names, addresses and private document text. Report a vulnerability [privately](https://github.com/mikomiel/knowledge-guard/security/advisories/new).
+      value: This issue is public. Remove tokens, host names, addresses and private document text. Report a vulnerability [privately](https://github.com/mikomiel/lorecite/security/advisories/new).
   - type: input
     id: version
     attributes:
       label: Version
-      description: The output of `knowledge-guard --version`.
+      description: The output of `lorecite --version`.
     validations:
       required: true
   - type: input
     id: client
     attributes:
       label: Client
-      description: The name and version of the agent or program that calls knowledge-guard. Leave it empty when you run it in a terminal.
+      description: The name and version of the agent or program that calls LoreCite. Leave it empty when you run it in a terminal.
   - type: input
     id: os
     attributes:

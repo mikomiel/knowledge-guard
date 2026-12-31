@@ -14,11 +14,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/mikomiel/knowledge-guard/internal/doc"
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
-	"github.com/mikomiel/knowledge-guard/internal/read"
-	"github.com/mikomiel/knowledge-guard/internal/source"
+	"github.com/mikomiel/lorecite/internal/doc"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/policy"
+	"github.com/mikomiel/lorecite/internal/read"
+	"github.com/mikomiel/lorecite/internal/source"
 )
 
 const (

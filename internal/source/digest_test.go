@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/mikomiel/knowledge-guard/internal/source"
+	"github.com/mikomiel/lorecite/internal/source"
 )
 
 func TestWithDigest(t *testing.T) {

@@ -12,10 +12,10 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/mikomiel/knowledge-guard/internal/doc"
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
-	"github.com/mikomiel/knowledge-guard/internal/words"
+	"github.com/mikomiel/lorecite/internal/doc"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/policy"
+	"github.com/mikomiel/lorecite/internal/words"
 )
 
 // ErrLink reports a wikilink that fits more than one visible document.

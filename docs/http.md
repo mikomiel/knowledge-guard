@@ -1,14 +1,14 @@
 # MCP over HTTP
 
-`knowledge-guard mcp` serves one client on standard input and output. With `--http`, the same server answers many clients over HTTP. Every client must send a token.
+`lorecite mcp` serves one client on standard input and output. With `--http`, the same server answers many clients over HTTP. Every client must send a token.
 
 ## Start
 
 Make a token and keep it in a file that only your user can read:
 
 ```sh
-(umask 077 && openssl rand -hex 32 > ~/.knowledge-guard-token)
-./knowledge-guard --config knowledge-guard.yaml mcp --http 127.0.0.1:8080 --token-file ~/.knowledge-guard-token
+(umask 077 && openssl rand -hex 32 > ~/.lorecite-token)
+./lorecite --config lorecite.yaml mcp --http 127.0.0.1:8080 --token-file ~/.lorecite-token
 ```
 
 Keep this file outside every source and every Git checkout. The program indexes `.txt` files, so a file such as `token.txt` in a source would become a document.
@@ -21,7 +21,7 @@ The server writes the address to the standard error output when it listens. MCP 
 | `--token-file FILE` | The file with the token. White space at its end is ignored. |
 | `--allow-origin ORIGIN` | A web page that may call the server, see [browsers](#browsers). Repeat the flag for more than one. |
 
-Instead of the file, the environment variable `KNOWLEDGE_GUARD_TOKEN` can hold the token. There is no flag for the token itself, because other users of the computer can see the arguments of a process.
+Instead of the file, the environment variable `LORECITE_TOKEN` can hold the token. There is no flag for the token itself, because other users of the computer can see the arguments of a process.
 
 The server does not start without a token, with both a file and the variable, or with a token that has fewer than 32 characters. The token can hold only visible ASCII characters and no spaces. The server reads it only at its start, so start it again after a change.
 

@@ -10,7 +10,7 @@ Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md). Report vulnerab
 
 ### 1. Pick or ask
 
-Choose an [open issue](https://github.com/mikomiel/knowledge-guard/issues), for example one labelled [good first issue](https://github.com/mikomiel/knowledge-guard/labels/good%20first%20issue), and write a comment that you want to work on it. For a new idea, a bug or a question, [open an issue](https://github.com/mikomiel/knowledge-guard/issues/new/choose) first. A small fix, such as a typo, needs no issue.
+Choose an [open issue](https://github.com/mikomiel/lorecite/issues), for example one labelled [good first issue](https://github.com/mikomiel/lorecite/labels/good%20first%20issue), and write a comment that you want to work on it. For a new idea, a bug or a question, [open an issue](https://github.com/mikomiel/lorecite/issues/new/choose) first. A small fix, such as a typo, needs no issue.
 
 ### 2. Set up
 
@@ -19,8 +19,8 @@ You need Git, Go (`go.mod` names the version) and Python 3.12 or later. The step
 Fork the repository on GitHub, clone your fork and make a branch. Then make a Python environment outside the checkout, with the versions that [ci.yml](.github/workflows/ci.yml) installs:
 
 ```sh
-python3 -m venv /tmp/knowledge-guard-venv
-. /tmp/knowledge-guard-venv/bin/activate
+python3 -m venv /tmp/lorecite-venv
+. /tmp/lorecite-venv/bin/activate
 pip install pytest==9.2.0 ruff==0.17.4
 ```
 
@@ -34,8 +34,8 @@ go vet ./...
 go test -shuffle=on ./...
 ruff check .
 python3 -m pytest -q tests
-go build -o /tmp/knowledge-guard ./cmd/knowledge-guard
-/tmp/knowledge-guard --version
+go build -o /tmp/lorecite ./cmd/lorecite
+/tmp/lorecite --version
 ```
 
 On Linux, `go test ./...` also fails when search quality drops on the reference corpus. CI also runs `go test` with `-race` and builds the program for Linux, macOS and Windows. Its job `budgets` measures memory, latency and search quality of a release build and fails over a limit; [tests/bench](tests/bench/README.md) shows how to run it.

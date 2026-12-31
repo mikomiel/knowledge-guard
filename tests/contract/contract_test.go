@@ -37,7 +37,7 @@ import (
 
 const (
 	mcpCommand    = "mcp"
-	tokenVariable = "KNOWLEDGE_GUARD_TOKEN"
+	tokenVariable = "LORECITE_TOKEN"
 	searchTool    = "search_knowledge"
 	readTool      = "get_document"
 	listTool      = "list_collections"
@@ -280,7 +280,7 @@ func (p program) runCases(ctx context.Context, t *testing.T, client mcpClient, c
 type program struct {
 	path string
 	home string
-	dir  string // the working directory, with knowledge-guard.yaml and the index
+	dir  string // the working directory, with lorecite.yaml and the index
 }
 
 func programUnderTest(t *testing.T) program {
@@ -300,11 +300,11 @@ func programUnderTest(t *testing.T) program {
 	for _, path := range []string{"cmd", "internal", "go.mod", "go.sum"} {
 		readForCache(t, filepath.Join("..", "..", path))
 	}
-	p.path = filepath.Join(t.TempDir(), "knowledge-guard")
+	p.path = filepath.Join(t.TempDir(), "lorecite")
 	if runtime.GOOS == "windows" {
 		p.path += ".exe"
 	}
-	build := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-o", p.path, "../../cmd/knowledge-guard")
+	build := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-o", p.path, "../../cmd/lorecite")
 	build.WaitDelay = time.Second
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build the program: %v\n%s", err, output)
@@ -368,7 +368,7 @@ policy:
   sensitivity: {allow: [public]}
   source_class: {allow: [curated]}
 `, filepath.Join(corpus, "handbook"), filepath.Join(corpus, "vault"), pages)
-	if err := os.WriteFile(filepath.Join(p.dir, "knowledge-guard.yaml"), []byte(config), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(p.dir, "lorecite.yaml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if output, err := p.command(ctx, "index").CombinedOutput(); err != nil {
@@ -1245,7 +1245,7 @@ func TestFromRepositoryRoot(t *testing.T) {
 // The runner judges a program from the outside, so it must not share code with the product.
 func TestRunnerImportsNoProductCode(t *testing.T) {
 	t.Parallel()
-	const module = "github.com/mikomiel/knowledge-guard"
+	const module = "github.com/mikomiel/lorecite"
 	file, err := parser.ParseFile(token.NewFileSet(), "contract_test.go", nil, parser.ImportsOnly)
 	if err != nil {
 		t.Fatal(err)

@@ -515,7 +515,7 @@ func TestIndexPath(t *testing.T) {
 	for line, valid := range map[string]bool{
 		"index: index.db": true, "index: sub/index.db": false, "index: ..": false, "index: ../index.db": false, "index: /tmp/index.db": false, "sources: []": false,
 	} {
-		config := t.TempDir() + "/knowledge-guard.yaml"
+		config := t.TempDir() + "/lorecite.yaml"
 		if err := os.WriteFile(config, []byte(line+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}

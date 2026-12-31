@@ -1,6 +1,6 @@
 //go:build linux
 
-// Command measure compares a build of knowledge-guard with the limits of the
+// Command measure compares a build of LoreCite with the limits of the
 // design. README.md describes the method. Run it from the repository root:
 //
 //	go run ./tests/bench/measure -binary PATH -corpus DIR [-contract tests/contract] [-json FILE] [-annotate]
@@ -23,7 +23,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/stall"
+	"github.com/mikomiel/lorecite/internal/stall"
 )
 
 type options struct {
@@ -48,7 +48,7 @@ func main() {
 			rebuild: 15 * time.Minute,
 		},
 	}
-	flag.StringVar(&o.binary, "binary", "", "release build of knowledge-guard")
+	flag.StringVar(&o.binary, "binary", "", "release build of LoreCite")
 	flag.StringVar(&o.corpus, "corpus", "", "directory that tests/bench/generate wrote")
 	flag.StringVar(&o.contract, "contract", filepath.Join("tests", "contract"), "directory of the reference data")
 	flag.StringVar(&o.json, "json", "", "file for the raw numbers")
@@ -153,7 +153,7 @@ func prepare(ctx context.Context, o options) (*measurement, string, error) {
 	o.corpus = corpus
 	m := &measurement{
 		program:  program{path: o.binary, env: o.env, timeouts: o.timeouts},
-		config:   filepath.Join(o.corpus, "knowledge-guard.yaml"),
+		config:   filepath.Join(o.corpus, "lorecite.yaml"),
 		contract: o.contract,
 		seen:     hiddenValues{Documents: []string{}},
 		report:   &report{System: runtime.GOOS + "/" + runtime.GOARCH, CPU: cpuModel(), Cores: runtime.NumCPU()},

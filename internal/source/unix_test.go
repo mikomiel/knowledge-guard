@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/mikomiel/knowledge-guard/internal/config"
+	"github.com/mikomiel/lorecite/internal/config"
 )
 
 func TestSpecialFiles(t *testing.T) {

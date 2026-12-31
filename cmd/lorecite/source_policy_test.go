@@ -21,7 +21,7 @@ sources:
 policy:
   allow_audiences: [crew]
 `
-	files := map[string]string{"knowledge-guard.yaml": settings}
+	files := map[string]string{"lorecite.yaml": settings}
 	for _, source := range []string{"book", "office"} {
 		for _, audience := range []string{"crew", "office"} {
 			files[source+"/"+audience+".md"] = "---\naudience: " + audience + "\n---\n# Zebra\n\nzebra " + source + audience + "\n"
@@ -30,7 +30,7 @@ policy:
 	writeFiles(t, dir, files)
 	call := func(args ...string) (code int, stdout, stderr string) {
 		var out, err strings.Builder
-		code = run(t.Context(), append([]string{"--config", filepath.Join(dir, "knowledge-guard.yaml")}, args...), &out, &err)
+		code = run(t.Context(), append([]string{"--config", filepath.Join(dir, "lorecite.yaml")}, args...), &out, &err)
 		return code, out.String(), err.String()
 	}
 	if code, report, stderr := call("index"); code != 0 || !strings.HasPrefix(report, "source book: 1\nsource office: 1\ndocuments: 2\nsections: 2\nhidden (audience): 2\n") {
@@ -48,7 +48,7 @@ policy:
 	}
 
 	// A change of the policy of one source needs a new index.
-	writeFiles(t, dir, map[string]string{"knowledge-guard.yaml": strings.Replace(settings, "allow_audiences: [office]", "allow_audiences: []", 1)})
+	writeFiles(t, dir, map[string]string{"lorecite.yaml": strings.Replace(settings, "allow_audiences: [office]", "allow_audiences: []", 1)})
 	if code, answer, stderr := call("search", "--json", "zebra"); code != 1 || answer != "" || !strings.Contains(stderr, "The command index makes a new one") {
 		t.Errorf("search: exit code %d, stdout %q, stderr %q", code, answer, stderr)
 	}

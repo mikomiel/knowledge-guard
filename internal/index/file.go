@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/config"
-	"github.com/mikomiel/knowledge-guard/internal/words"
+	"github.com/mikomiel/lorecite/internal/config"
+	"github.com/mikomiel/lorecite/internal/words"
 	_ "modernc.org/sqlite" // the driver "sqlite"
 )
 
@@ -23,7 +23,7 @@ import (
 const layout = 7
 
 // ErrNotReady reports an index that is missing, damaged or made for another
-// configuration or program version. "knowledge-guard index" makes a new one.
+// configuration or program version. "lorecite index" makes a new one.
 var ErrNotReady = errors.New("the index is not ready")
 
 // ErrConfiguration reports an index with another fingerprint.
@@ -31,7 +31,7 @@ var ErrConfiguration = errors.New("the index was made with another configuration
 
 // SQLite writes application_id into the header of the file. It says that the
 // file is an index of this program, whatever its layout is.
-const applicationID = 0x4b474958 // "KGIX"
+const applicationID = 0x4c434958 // "LCIX"
 
 // The rowid of terms is sections.id. The table terms has no content, so it holds
 // the positions of the words but no second copy of the text. Its columns have

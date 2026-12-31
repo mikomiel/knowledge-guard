@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikomiel/knowledge-guard/internal/config"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/lorecite/internal/config"
+	"github.com/mikomiel/lorecite/internal/policy"
 )
 
 // write makes a directory with the sources "docs" and "notes", and a file "file".
@@ -20,12 +20,12 @@ func write(t *testing.T, text string) string {
 			t.Fatal(err)
 		}
 	}
-	for name, content := range map[string]string{"file": "", "knowledge-guard.yaml": text} {
+	for name, content := range map[string]string{"file": "", "lorecite.yaml": text} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return filepath.Join(dir, "knowledge-guard.yaml")
+	return filepath.Join(dir, "lorecite.yaml")
 }
 
 func TestLoad(t *testing.T) {
@@ -122,7 +122,7 @@ func TestLoadRefuses(t *testing.T) {
 		{"empty value", valid + "policy: {status: {allow: ['']}}\n", "policy.status.allow[0]: must not be empty"},
 		{"duplicate value", valid + "policy: {status: {allow: [a, a]}}\n", "policy.status.allow[1]: duplicate value"},
 		{"index is a document", "index: docs/index.md\nsources: [{name: a, path: docs}]\n", "index: the file would be a document of the source a"},
-		{"index is the configuration", "index: ./knowledge-guard.yaml\nsources: [{name: a, path: docs}]\n", "index: the file is this configuration"},
+		{"index is the configuration", "index: ./lorecite.yaml\nsources: [{name: a, path: docs}]\n", "index: the file is this configuration"},
 		{"index is a directory", "index: docs\nsources: [{name: a, path: docs}]\n", "index: not a regular file"},
 	}
 	for _, tc := range tests {
@@ -144,7 +144,7 @@ func TestMissingSourceDirectory(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "line 4: sources[1].path: ") || c == nil || filepath.Base(c.Index) != "a.db" {
 		t.Errorf("Load() = %+v, %v, want a configuration and an error", c, err)
 	}
-	for _, index := range []string{"docs", "knowledge-guard.yaml", "docs/a.md"} {
+	for _, index := range []string{"docs", "lorecite.yaml", "docs/a.md"} {
 		if c, err := config.Load(write(t, "index: "+index+sources)); c != nil || err == nil || !strings.Contains(err.Error(), "index: ") {
 			t.Errorf("index %s: Load() = %+v, %v, want only an error of the index", index, c, err)
 		}
@@ -312,7 +312,7 @@ func TestSourcePolicy(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	load := func(own string) (*config.Config, error) {
-		file := filepath.Join(dir, "knowledge-guard.yaml")
+		file := filepath.Join(dir, "lorecite.yaml")
 		text := "index: index.db\nsources:\n  - {name: notes, path: .}\n  - {name: own, path: ., policy: " + own + "}\n" +
 			"policy:\n  allow_audiences: [crew]\n  status: {allow: [active], required: true}\n  sensitivity: {allow: [public]}\n"
 		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {

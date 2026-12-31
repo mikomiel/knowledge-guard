@@ -9,8 +9,8 @@ import (
 	"runtime/debug"
 	"strings"
 
-	"github.com/mikomiel/knowledge-guard/internal/doc"
-	"github.com/mikomiel/knowledge-guard/internal/source"
+	"github.com/mikomiel/lorecite/internal/doc"
+	"github.com/mikomiel/lorecite/internal/source"
 )
 
 // parallel is the number of files that wait for the writer. Each can have 4 MiB,

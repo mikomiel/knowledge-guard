@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/lorecite/internal/policy"
 )
 
 type scanFunc func(context.Context, policy.Document) (policy.Verdict, error)

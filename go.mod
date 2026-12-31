@@ -1,4 +1,4 @@
-module github.com/mikomiel/knowledge-guard
+module github.com/mikomiel/lorecite
 
 go 1.27.5
 

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikomiel/knowledge-guard/internal/index"
-	"github.com/mikomiel/knowledge-guard/internal/policy"
-	"github.com/mikomiel/knowledge-guard/internal/source"
+	"github.com/mikomiel/lorecite/internal/index"
+	"github.com/mikomiel/lorecite/internal/policy"
+	"github.com/mikomiel/lorecite/internal/source"
 )
 
 func TestRecord(t *testing.T) {
@@ -109,7 +109,7 @@ func TestRecordThatIsCut(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "index.db")
 	report := index.Report{Build: mustBuild(t, path, newPolicy(t, nil)).Build, Hidden: map[policy.Reason]int{}}
-	for _, text := range []string{"", `{"format":"knowledge-guard build record"`, `{"format":"knowledge-guard build record"}]}`} {
+	for _, text := range []string{"", `{"format":"lorecite build record"`, `{"format":"lorecite build record"}]}`} {
 		if err := os.WriteFile(path+".build.json", []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -214,7 +214,7 @@ func TestBuildKeepsAFileThatCameDuringIt(t *testing.T) {
 func TestRecordReplacesOnlyARecord(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"mine", "{}", `{"index": "index.db"}`,
-		`{"format":"knowledge-guard build record"}` + strings.Repeat(" ", 8<<20) + "mine"} {
+		`{"format":"lorecite build record"}` + strings.Repeat(" ", 8<<20) + "mine"} {
 		path := filepath.Join(t.TempDir(), "index.db")
 		file := path + ".build.json"
 		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {

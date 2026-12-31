@@ -12,7 +12,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/mikomiel/knowledge-guard/internal/doc"
+	"github.com/mikomiel/lorecite/internal/doc"
 )
 
 const contract = "../../tests/contract"
