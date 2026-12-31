@@ -22,7 +22,8 @@ import (
 )
 
 // Source is one source to index. Commit is empty for a source without Git. An
-// error of Files ends the build.
+// error of Files ends the build. Build reads Files in a goroutine of its own,
+// ahead of the writer. That goroutine has ended when Build returns.
 type Source struct {
 	Name, Commit string
 	Files        iter.Seq2[source.File, error]

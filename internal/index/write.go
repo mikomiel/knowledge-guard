@@ -1,7 +1,6 @@
 package index
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"database/sql"
@@ -9,14 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
 
-	"github.com/mikomiel/knowledge-guard/internal/doc"
 	"github.com/mikomiel/knowledge-guard/internal/policy"
-	"github.com/mikomiel/knowledge-guard/internal/source"
 	"github.com/mikomiel/knowledge-guard/internal/words"
 )
 
@@ -51,6 +47,9 @@ func ValidCitation(s string) bool {
 	return ok
 }
 
+// The default of FTS5 is 1 MiB. A larger buffer means fewer small parts to merge.
+const hashSize = "INSERT INTO terms (terms, rank) VALUES ('hashsize', 8388608);"
+
 type writer struct {
 	rules  *policy.Policy
 	report Report
@@ -72,7 +71,7 @@ func write(ctx context.Context, file, fingerprint string, rules *policy.Policy, 
 		return Report{}, err
 	}
 	defer tx.Rollback() // It does nothing after the commit.
-	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d;", applicationID)+schema); err != nil {
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA application_id = %d;", applicationID)+schema+hashSize); err != nil {
 		return Report{}, err
 	}
 
@@ -91,19 +90,19 @@ func write(ctx context.Context, file, fingerprint string, rules *policy.Policy, 
 		}
 	}
 	for _, s := range sources {
-		for file, err := range s.Files {
+		for p, err := range prepareAll(s) {
 			if err == nil {
 				err = ctx.Err()
 			}
 			if err != nil {
 				return Report{}, fmt.Errorf("source %s: %w", s.Name, err)
 			}
-			problem, err := w.add(ctx, s, file)
+			problem, err := w.add(ctx, s, p)
 			if err != nil {
-				return Report{}, fmt.Errorf("source %s: %s: %w", s.Name, file.Path, err)
+				return Report{}, fmt.Errorf("source %s: %s: %w", s.Name, p.file.Path, err)
 			}
 			if problem != "" {
-				w.report.Skipped = append(w.report.Skipped, Skipped{s.Name, file.Path, problem})
+				w.report.Skipped = append(w.report.Skipped, Skipped{s.Name, p.file.Path, problem})
 			}
 		}
 	}
@@ -116,19 +115,11 @@ func write(ctx context.Context, file, fingerprint string, rules *policy.Policy, 
 
 // add stores one document when the policy allows it. The problem says why the
 // document cannot be read; an error ends the build.
-func (w *writer) add(ctx context.Context, s Source, file source.File) (problem string, err error) {
-	if file.Problem != "" {
-		return file.Problem, nil
+func (w *writer) add(ctx context.Context, s Source, p prepared) (problem string, err error) {
+	if p.problem != "" {
+		return p.problem, nil
 	}
-	parse := s.Fields.ParseMarkdown
-	switch strings.ToLower(path.Ext(file.Path)) {
-	case ".md", ".markdown", ".mdx":
-	case ".txt":
-		parse = s.Fields.ParseText
-	default:
-		return "unknown type of file", nil
-	}
-	d, parseErr := parse(file.Text)
+	file, d, parseErr := p.file, p.document, p.err
 	meta := policy.Metadata{Invalid: parseErr != nil}
 	if parseErr == nil {
 		meta = policy.Metadata{Audience: d.Audience, Status: d.Status, Sensitivity: d.Sensitivity, SourceClass: d.SourceClass}
@@ -171,23 +162,16 @@ func (w *writer) add(ctx context.Context, s Source, file source.File) (problem s
 	}
 	w.owners[docID] = cited
 	w.report.Documents++
-	return "", w.store(ctx, w.report.Documents, docID, s, file, d, meta, admission.Flagged)
+	return "", w.store(ctx, w.report.Documents, docID, s, p, meta, admission.Flagged)
 }
 
-func (w *writer) store(ctx context.Context, id int, docID string, s Source, file source.File, d *doc.Document, meta policy.Metadata, flagged bool) error {
+func (w *writer) store(ctx context.Context, id int, docID string, s Source, p prepared, meta policy.Metadata, flagged bool) error {
 	metadata, err := json.Marshal(meta)
 	if err != nil {
 		return err
 	}
-	preamble := file.Text[d.BodyStart:]
-	if len(d.Sections) > 0 {
-		preamble = file.Text[d.BodyStart:d.Sections[0].Start]
-	}
-	blank := ""
-	if len(bytes.TrimSpace(preamble)) == 0 {
-		blank, preamble = string(preamble), nil
-	}
-	if _, err := w.document.ExecContext(ctx, id, docID, d.Title, s.Name, s.Commit, file.Path, string(metadata), flagged, blank); err != nil {
+	d := p.document
+	if _, err := w.document.ExecContext(ctx, id, docID, d.Title, s.Name, s.Commit, p.file.Path, string(metadata), flagged, p.blank); err != nil {
 		return err
 	}
 	identifiers := []string{words.Identifier(d.ID)}
@@ -203,36 +187,20 @@ func (w *writer) store(ctx context.Context, id int, docID string, s Source, file
 			return err
 		}
 	}
-
-	if len(preamble) > 0 {
-		if err := w.addSection(ctx, id, d.Title, doc.Section{Hierarchy: []string{}}, "", string(preamble)); err != nil {
+	for _, r := range p.sections {
+		w.report.Sections++
+		list, err := json.Marshal(r.section.Hierarchy)
+		if err != nil {
 			return err
 		}
-	}
-	for _, section := range d.Sections {
-		source := string(file.Text[section.Start:section.OwnEnd])
-		end := headingEnd(source)
-		if err := w.addSection(ctx, id, d.Title, section, source[:end], source[end:]); err != nil {
+		if _, err := w.section.ExecContext(ctx, w.report.Sections, id, r.section.Level, string(list), r.section.Locator, r.heading, r.text); err != nil {
+			return err
+		}
+		if _, err := w.terms.ExecContext(ctx, w.report.Sections, r.terms[0], r.terms[1], r.terms[2], r.terms[3]); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func (w *writer) addSection(ctx context.Context, document int, title string, section doc.Section, heading, text string) error {
-	w.report.Sections++
-	id := w.report.Sections
-	list, err := json.Marshal(section.Hierarchy)
-	if err != nil {
-		return err
-	}
-	if _, err := w.section.ExecContext(ctx, id, document, section.Level, string(list), section.Locator, heading, text); err != nil {
-		return err
-	}
-	headWords, headStems := columns(Head(title, section.Hierarchy))
-	textWords, textStems := columns(text)
-	_, err = w.terms.ExecContext(ctx, id, headWords, headStems, textWords, textStems)
-	return err
 }
 
 // Head is the title of the document and the headings of a section, each once.
