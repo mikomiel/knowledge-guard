@@ -89,7 +89,7 @@ Each result has all of these fields and no others:
 |---|---|---|
 | `doc_id` | string, not empty | The `id` from the front matter, else `source/relative/path.md` |
 | `citation` | string | The citation, see below |
-| `hierarchy` | array of strings | The headings above the text, one string each, outermost first. Empty before the first heading, never null |
+| `hierarchy` | array of at most 6 strings | The headings above the text, one string each, outermost first. Each has [at most 1000 characters](#long-titles). Empty before the first heading, never null |
 | `display_text` | string, 1 to 400 characters | A snippet of the section |
 | `exact_id_match` | boolean | True only when the query holds an identifier that this document owns |
 | `confidence` | `high`, `medium` or `low` | A coarse class for the reader |
@@ -105,7 +105,7 @@ The pattern in the schema checks only a part of these rules. The runner also ref
 |---|---|---|
 | `doc_id` | string, not empty | As in a search answer |
 | `citation` | string | The citation. It has the part `#section` only in the mode `section` |
-| `title` | string | The title from the front matter, else the first heading of level 1. Without both it is empty, or the name of the file in a source with `syntax: obsidian` |
+| `title` | string | The title from the front matter, else the first heading of level 1. Without both it is empty, or the name of the file in a source with `syntax: obsidian`. It has [at most 1000 characters](#long-titles) |
 | `mode` | `outline`, `summary`, `section` or `full` | The mode of the answer, also when the caller gave none |
 | `index_incomplete` | boolean | As in a search answer |
 | `security_flags` | array | As in a search answer |
@@ -115,11 +115,17 @@ The pattern in the schema checks only a part of these rules. The runner also ref
 | `truncated` | boolean | True when more follows |
 | `next_offset` | integer, 1 or more | The `offset` of the next part. Only when more follows, never in the mode `summary` |
 
-Each heading has a `level` from 1 to 6, a `title`, a `locator` and `chars`, the number of characters of its section with all subsections. [Read a document](../../docs/reading.md) describes the modes, the limits and the errors.
+Each heading has a `level` from 1 to 6, a `title` of [at most 1000 characters](#long-titles), a `locator` and `chars`, the number of characters of its section with all subsections. [Read a document](../../docs/reading.md) describes the modes, the limits and the errors.
 
 A hidden document gives exactly the answer of a missing one, for its `doc_id`, its citation, its path and a wikilink to it.
 
 `DOCUMENT` can also be a [wikilink](../../docs/reading.md#wikilinks) such as `[[Rota#Night shift|the rota]]`. When it fits more than one visible document, the error is `the link fits more than one document` on the command line and `The link fits more than one document. Write the whole path, such as [[folder/name]] or [[/name]], or pass a doc_id or a citation` through MCP. A hidden document with the same name changes nothing.
+
+### Long titles
+
+A title or a heading in `title`, `hierarchy` and `outline` has at most 1000 characters before the sanitizer. A longer one has its first 997 characters and then `...`. The locator and the `text` have the whole heading.
+
+The [sanitizer](../../docs/visibility.md#html-sanitizer) works after the cut and writes `&lt;`, four characters, for the `<` of an active tag. A letter follows each such `<`, so 1000 characters have at most 500 of them, and the answer has at most 2500 characters. This is the `maxLength` in the schemas.
 
 ## A list of collections
 
