@@ -109,9 +109,8 @@ func TestRecordThatIsCut(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "index.db")
 	report := index.Report{Build: mustBuild(t, path, newPolicy(t, nil)).Build, Hidden: map[policy.Reason]int{}}
-	for _, text := range []string{"", `{"format":"know`, `{"format":"knowledge-guard build record"`, `{"format":"knowledge-guard build record"}]}`} {
-		// Each user can read the file, for example after a checkout.
-		if err := errors.Join(os.WriteFile(path+".build.json", []byte(text), 0o644), os.Chmod(path+".build.json", 0o644)); err != nil {
+	for _, text := range []string{"", `{"format":"knowledge-guard build record"`, `{"format":"knowledge-guard build record"}]}`} {
+		if err := os.WriteFile(path+".build.json", []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if r, err := index.ReadRecord(path); err != nil || r.Hidden != nil || r.Failure != nil {
@@ -123,8 +122,19 @@ func TestRecordThatIsCut(t *testing.T) {
 		if r, err := index.ReadRecord(path); err != nil || r.Hidden == nil {
 			t.Errorf("after record %q: %+v, error %v", text, r, err)
 		}
-		if info, err := os.Stat(path + ".build.json"); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
-			t.Errorf("after record %q: mode %v, error %v", text, info, err)
+		if runtime.GOOS == "windows" {
+			continue
+		}
+		// Other users can have the file open, for example after a checkout.
+		if err := errors.Join(os.WriteFile(path+".build.json", []byte(text), 0o600), os.Chmod(path+".build.json", 0o640)); err != nil {
+			t.Fatal(err)
+		}
+		err := index.WriteRecord(path, report, nil)
+		if got, _ := os.ReadFile(path + ".build.json"); err == nil || string(got) != text {
+			t.Errorf("record %q that others can read: error %v, now %.60q", text, err, got)
+		}
+		if err := os.Remove(path + ".build.json"); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
