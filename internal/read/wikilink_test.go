@@ -25,6 +25,7 @@ func TestWikilink(t *testing.T) {
 		".md", "", "Łódź.md", "l\n", "Z\u0301.md", "z\n", "old.md", "# A\r\rx ^cr \r\r# B\r", "literal.md", "---\nid: '[[Roster#None]]'\n---\n",
 		"people/Salary.md", hidden("salary"), "Root.MD", "r\n", "crew/Root.md", "c\n",
 		"Langs.md", "# C\n\n# C++\n\n# !!!\n\n# Section\n\n## D\n\n## D!\n\n# Tail ^h1\n",
+		"signs.md", "# 🌙\n\n## Night: shift\n\n# 🚀\n\n## Night: shift\n",
 	)
 	strict, err := policy.New(policy.Config{}, nil)
 	if err != nil {
@@ -51,6 +52,7 @@ func TestWikilink(t *testing.T) {
 		"[[Langs#Section]]":              "vault:Langs.md#section-2",
 		"[[Langs#!!!]]":                  "vault:Langs.md#section",
 		"[[Langs#Section?]]":             "vault:Langs.md#section-2",
+		"[[signs#🚀#Night shift]]":        "vault:signs.md#night-shift-2",
 		"[[Langs#Section # D!]]":         "vault:Langs.md#d-2",
 		"[[łódź]]":                       "vault:Łódź.md",
 		"[[Ź]]":                          "vault:Z\u0301.md",
