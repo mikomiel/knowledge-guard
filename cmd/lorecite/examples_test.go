@@ -15,7 +15,7 @@ func TestExamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The quickstart leaves an index in the directory. It must not count here.
-	for _, name := range []string{"index.db", "index.db.build.json"} {
+	for _, name := range []string{"index.db", "index.db.build.json", "index.db.lock"} {
 		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
 			t.Fatal(err)
 		}

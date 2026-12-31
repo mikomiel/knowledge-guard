@@ -109,7 +109,7 @@ func isMark(r rune) bool {
 }
 
 func fold(word string) string {
-	word = lower(word)
+	word = Lower(word)
 	folded := make([]byte, 0, len(word))
 	var parts [utf8.UTFMax * 4]byte
 	for _, r := range word {
@@ -127,8 +127,9 @@ func fold(word string) string {
 	return string(norm.NFC.Bytes(folded))
 }
 
-// lower normalises again at the end because some letters, such as "ΐ", have a
-// composed form only in lower case.
-func lower(s string) string {
+// Lower returns the text in lower case with composed letters. It normalises again
+// at the end because some letters, such as "ΐ", have a composed form only in
+// lower case.
+func Lower(s string) string {
 	return norm.NFC.String(strings.ToLower(norm.NFC.String(s)))
 }

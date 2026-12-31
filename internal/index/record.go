@@ -58,11 +58,21 @@ type Failure struct {
 // A checkout can change the path at any time. So this function writes to the open
 // file that it checked, and does not replace a file by its name.
 func WriteRecord(index string, report Report, failure *Failure) (err error) {
-	file, err := openRecord(index)
+	path := recordPath(index)
+	file, err := openChecked(path)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	// A checkout makes such a file. Another mode would not close it for a user who has it open.
+	// On Windows, the mode says nothing. The directory protects the record there, as the index.
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		return fmt.Errorf("other users have access to %s: look at it, then remove it", path)
+	}
 	record, err := readRecord(file, index)
 	if err != nil {
 		return err // Never change the file of somebody else.
@@ -89,12 +99,13 @@ func WriteRecord(index string, report Report, failure *Failure) (err error) {
 	return errors.Join(file.Truncate(int64(len(data))), file.Sync())
 }
 
-// openRecord opens the record to change it, and makes an empty one when it is missing.
+// openChecked opens the record or the lock, and makes an empty file when it is
+// missing. The error wraps fs.ErrExist when another program made it at the same time.
 //
 // It opens the directory first and then checks the path. So one change of the path
 // at any time cannot lead it to another directory.
-func openRecord(index string) (*os.File, error) {
-	dir, name := filepath.Split(recordPath(index))
+func openChecked(path string) (*os.File, error) {
+	dir, name := filepath.Split(path)
 	root, err := os.OpenRoot(filepath.Clean(dir))
 	if err != nil {
 		return nil, err
@@ -121,12 +132,7 @@ func openRecord(index string) (*os.File, error) {
 	}
 	opened, err = file.Stat()
 	if info, e := root.Lstat(name); err != nil || e != nil || !info.Mode().IsRegular() || !os.SameFile(info, opened) {
-		return nil, errors.Join(fmt.Errorf("%s is not a regular file", recordPath(index)), file.Close())
-	}
-	// A checkout makes such a file. Another mode would not close it for a user who has it open.
-	// On Windows, the mode says nothing. The directory protects the record there, as the index.
-	if runtime.GOOS != "windows" && opened.Mode().Perm()&0o077 != 0 {
-		return nil, errors.Join(fmt.Errorf("other users have access to %s: look at it, then remove it", recordPath(index)), file.Close())
+		return nil, errors.Join(fmt.Errorf("%s is not a regular file", path), file.Close())
 	}
 	return file, nil
 }
@@ -134,10 +140,9 @@ func openRecord(index string) (*os.File, error) {
 // ReadRecord returns the record next to the index, without the parts that belong
 // to another index. The error wraps fs.ErrNotExist when there is no record.
 //
-// Runs at the same time take no lock. The last record can then belong to a build
-// whose index was replaced, or to a failed run that did not see the values of the
-// new index. The values are not known then until the next good build, but the
-// record never gives the values of another index.
+// A run that is killed after the change of the index leaves the record of the build
+// before. The values are not known then until the next good build, but the record
+// never gives the values of another index.
 func ReadRecord(index string) (Record, error) {
 	path, err := config.IndexFile(recordPath(index)) // the same rules as for the index
 	if err != nil {

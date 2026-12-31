@@ -20,45 +20,55 @@ import (
 )
 
 func readGit(ctx context.Context, s config.Source) (string, iter.Seq2[File, error], error) {
-	dir, err := config.RealPath(s.Path)
+	dir, commit, tree, err := findTree(ctx, s, "HEAD")
 	if err != nil {
 		return "", nil, err
-	}
-	place, err := gitLine(ctx, dir, "rev-parse", "--is-inside-work-tree", "--show-prefix")
-	if errors.Is(err, exec.ErrNotFound) {
-		return "", nil, errors.New("the program git is missing: a source with git: true needs it")
-	}
-	if err != nil {
-		return "", nil, fmt.Errorf("open the Git repository: %w", err)
-	}
-	// The prefix is empty at the top of the work tree, else it ends with a
-	// slash. Outside a work tree it is empty too, which would mean every file.
-	prefix, inside := strings.CutPrefix(place, "true\n")
-	if !inside {
-		return "", nil, errors.New("the directory is not in a Git work tree")
-	}
-	commit, err := gitLine(ctx, dir, "rev-parse", "--verify", "HEAD^{commit}")
-	if err != nil {
-		return "", nil, fmt.Errorf("the Git repository has no commit: %w", err)
-	}
-	if len(commit) != 40 {
-		return "", nil, errors.New("the Git repository uses SHA-256 object names, which a citation cannot hold")
-	}
-	tree, err := gitLine(ctx, dir, "rev-parse", "--verify", commit+":"+strings.TrimSuffix(prefix, "/"))
-	if err != nil {
-		return "", nil, fmt.Errorf("the directory is not in the commit %s: %w", commit, err)
-	}
-	// For a submodule, the name stands for a commit of another repository.
-	if kind, err := gitLine(ctx, dir, "cat-file", "-t", tree); err != nil {
-		return "", nil, fmt.Errorf("read the directory in the commit %s: %w", commit, err)
-	} else if kind != "tree" {
-		return "", nil, fmt.Errorf("the path is no directory in the commit %s, but a %s", commit, kind)
 	}
 	return commit, func(yield func(File, error) bool) {
 		if err := readTree(ctx, s, dir, tree, yield); err != nil {
 			yield(File{}, err)
 		}
 	}, nil
+}
+
+// findTree returns the real path of the source, the commit that revision names,
+// and the object of the tree that the source has in this commit.
+func findTree(ctx context.Context, s config.Source, revision string) (dir, commit, tree string, err error) {
+	dir, err = config.RealPath(s.Path)
+	if err != nil {
+		return "", "", "", err
+	}
+	place, err := gitLine(ctx, dir, "rev-parse", "--is-inside-work-tree", "--show-prefix")
+	if errors.Is(err, exec.ErrNotFound) {
+		return "", "", "", errors.New("the program git is missing: a source with git: true needs it")
+	}
+	if err != nil {
+		return "", "", "", fmt.Errorf("open the Git repository: %w", err)
+	}
+	// The prefix is empty at the top of the work tree, else it ends with a
+	// slash. Outside a work tree it is empty too, which would mean every file.
+	prefix, inside := strings.CutPrefix(place, "true\n")
+	if !inside {
+		return "", "", "", errors.New("the directory is not in a Git work tree")
+	}
+	commit, err = gitLine(ctx, dir, "rev-parse", "--verify", revision+"^{commit}")
+	if err != nil {
+		return "", "", "", fmt.Errorf("the Git repository has no commit %s: %w", revision, err)
+	}
+	if len(commit) != 40 {
+		return "", "", "", errors.New("the Git repository uses SHA-256 object names, which a citation cannot hold")
+	}
+	tree, err = gitLine(ctx, dir, "rev-parse", "--verify", commit+":"+strings.TrimSuffix(prefix, "/"))
+	if err != nil {
+		return "", "", "", fmt.Errorf("the directory is not in the commit %s: %w", commit, err)
+	}
+	// For a submodule, the name stands for a commit of another repository.
+	if kind, err := gitLine(ctx, dir, "cat-file", "-t", tree); err != nil {
+		return "", "", "", fmt.Errorf("read the directory in the commit %s: %w", commit, err)
+	} else if kind != "tree" {
+		return "", "", "", fmt.Errorf("the path is no directory in the commit %s, but a %s", commit, kind)
+	}
+	return dir, commit, tree, nil
 }
 
 // Uncommitted counts the documents of a Git source that "git status" reports as

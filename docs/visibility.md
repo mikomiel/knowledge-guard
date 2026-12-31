@@ -63,6 +63,8 @@ When you hide, move or delete a document, the change counts after the next `inde
 
 **A failed build keeps the old index in use, with every document in it.** For example, one source that cannot be read stops the whole build, and a document of another source that you have just hidden can still be read. Correct the error and run `index` again, or delete the index file to stop all answers at once. The build after a deletion has no old numbers, so it does not check for a [large change](configuration.md#large-changes).
 
+**A run that is refused does not hide the document.** Only one `index` can work on an index file at a time, and a slow one may have read the document before you hid it. A second run then [ends with an error](configuration.md#runs-at-the-same-time). Run `index` again when the first one has ended, also when cron or a Git hook starts your runs. A run at work also makes a deleted index file again, so end that run before you delete the file.
+
 ## What the policy does not protect
 
 The policy decides what the answers of this program show. It is no access control for the files.
