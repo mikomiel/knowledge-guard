@@ -143,7 +143,7 @@ func TestDoctor(t *testing.T) {
 	d.must(err)
 	d.write(map[string]string{"index.db": string(good[:len(good)/2])})
 	d.doctor("damaged", 1, broken("failure index : the file .* cannot be used: .*not an index, or not readable .*\\| Run "+command+`\. When it refuses the file, `)...)
-	d.write(map[string]string{"index.db": string(good), "my notes.yaml": notesOnly + "policy: {allow_audiences: [crew]}\n"})
+	d.write(map[string]string{"index.db": string(good), "my notes.yaml": notesOnly + "policy: {audience: {allow: [crew]}}\n"})
 	d.doctor("other configuration", 1, broken("failure index : the index was made with another configuration: .*index.db \\| Run .*MCP server again")...)
 	d.write(map[string]string{"my notes.yaml": notesOnly})
 

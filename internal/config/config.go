@@ -207,10 +207,16 @@ func mappingReader(readers map[string]reader) reader {
 
 func policyReader(p *policy.Config) reader {
 	return mappingReader(map[string]reader{
-		"allow_audiences": listReader(&p.AllowAudiences),
-		"status":          filterReader(&p.Status),
-		"sensitivity":     filterReader(&p.Sensitivity),
-		"source_class":    filterReader(&p.SourceClass),
+		"audience": mappingReader(map[string]reader{
+			"allow": listReader(&p.AllowAudiences),
+			// The filters have this key, so a writer can expect it here too.
+			"required": func(n *yaml.Node, key string) error {
+				return problem(n, key, "no such setting: a document without an audience is not limited")
+			},
+		}),
+		"status":       filterReader(&p.Status),
+		"sensitivity":  filterReader(&p.Sensitivity),
+		"source_class": filterReader(&p.SourceClass),
 	})
 }
 
