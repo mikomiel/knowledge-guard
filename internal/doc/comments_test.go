@@ -36,6 +36,8 @@ func TestWithoutComments(t *testing.T) {
 		{"other syntax in another paragraph", "<b a=\">\">f</b> $$b$$ \\$6 [a](<b> \"c\")\n\na %%x%%\n", "<b a=\">\">f</b> $$b$$ \\$6 [a](<b> \"c\")\n\na \n"},
 		{"in a cell, with links inside", "| a %%x [[b]]%% | d |\n\n%%see [[e|f]]%% g\n", "| a  | d |\n\n g\n"},
 		{"between wikilinks", "[[A]] %%x%% [[B]]\n- ![[A]] %%y%%\n- [[B|c]] `%%`\n", "[[A]]  [[B]]\n- ![[A]] \n- [[B|c]] `%%`\n"},
+		{"block and fence after closed tags", "<div a=\"b\">c</div> <https://h> a -> b\n\n~~~\n%%\n~~~\n%%\nx\n%%\n> b %%y%%\n",
+			"<div a=\"b\">c</div> <https://h> a -> b\n\n~~~\n%%\n~~~\n\n> b \n"},
 		{"block after closed math", "$$\na\n$$\n\n%%\nx\n%%\nb\n", "$$\na\n$$\n\n\nb\n"},
 	} {
 		got, err := doc.Fields(nil).WithoutComments([]byte(tc.text))
@@ -114,6 +116,17 @@ func TestAmbiguousComments(t *testing.T) {
 		{"link in a table", "| %%[[b|c]] %%SECRET%% %% | d |\n", enclosed},
 		{"code over cells", "| ` | %%SECRET%% | ` |\n", enclosed},
 		{"code that starts in a wikilink", "[[`]] %%SECRET%% [[`]]\n", enclosed},
+		{"math that ends in brackets", "$a %% b [x$y$] %%SECRET%% d %% e\n", enclosed},
+		{"fence that starts in math", "$$\n~~~\nx\n$$\n\n%%SECRET%%\n", "line 6: " + enclosed},
+		{"fence that starts in inline math", "$a\n~~~\n$ %%SECRET%%\n~~~\n", "line 3: " + enclosed},
+		{"fence that starts in an HTML comment", "b <!--\n\n~~~\n-->\n\n%%SECRET%%\n", "line 6: " + enclosed},
+		{"attribute with a blank line", "<b title=\"a\n\nb%%c\"> %%SECRET%% d %% e\n", "line 3: " + enclosed},
+		{"attribute that starts in code", "$`$<b title=\"`\n\nb%%c\"> %%SECRET%% d %% e\n", "line 3: " + enclosed},
+		{"after an open <pre>", "a <pre>\n\n%%\n\n</pre>\n\n%%\nSECRET\n%%\n", "line 3: " + enclosed},
+		{"fence that starts in a tag", "<a>\n~~~\n\n~~~\n%%SECRET%%\n~~~\n", "line 5: " + enclosed},
+		{"fence that starts in code", "a ``b\n```\n``c\n```\n\n```\n%%SECRET%%\n```\n", "line 7: " + enclosed},
+		{"block after a fence that starts in a tag", "<a>\n~~~\n\n%%\nx\n%%\n", "line 4: " + enclosed},
+		{"URL in brackets", "[https://h]%%b %%SECRET%% c %%\n", enclosed},
 		{"title", "---\ntitle: a %%x%%\n---\n", "%% in the id, the title or an alias"},
 		{"alias", "---\naliases: [a, \"%%x%%\"]\n---\n", "%% in the id, the title or an alias"},
 	} {
@@ -170,7 +183,7 @@ func cutOnly(raw, clean string) bool {
 
 func FuzzWithoutComments(f *testing.F) {
 	for _, text := range []string{
-		"a %%x%%\n%%\ny\n%%\r\n`%%` \\%% <b>\n$$\n", "---\nid: a\n---\n> ```\r> %%\n", "%%\n<!--\n%%\n-->$$",
+		"a %%x%%\n%%\ny\n%%\r\n`%%` \\%% <b>\n$$\n", "---\nid: a\n---\n> ```\r> %%\n", "%%\n<!--\n%%\n-->$$", ">```\n>```%%",
 	} {
 		f.Add([]byte(text))
 	}
