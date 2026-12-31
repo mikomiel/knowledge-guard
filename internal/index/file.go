@@ -17,7 +17,7 @@ import (
 // layout is the version of the tables below and of the text and the metadata in
 // them. Raise it with every change of these, also when internal/doc reads a file
 // in another way: Open refuses an index with another layout.
-const layout = 4
+const layout = 5
 
 // ErrNotReady reports an index that is missing, damaged or made for another
 // configuration or program version. "knowledge-guard index" makes a new one.
@@ -54,7 +54,16 @@ CREATE INDEX sections_document ON sections (document);
 CREATE VIRTUAL TABLE terms USING fts5 (
 	head_words, head_stems, text_words, text_stems,
 	content = '', tokenize = 'unicode61 remove_diacritics 0'
-);`
+);
+-- The terms that many sections have in any column of terms.
+CREATE TABLE frequent (term TEXT PRIMARY KEY, sections INTEGER) WITHOUT ROWID;`
+
+// frequentQuery fills the table frequent at the end of a build. A term with
+// fewer sections costs a search too little to be counted.
+const frequentQuery = `
+CREATE VIRTUAL TABLE temp.vocabulary USING fts5vocab(main, terms, 'row');
+INSERT INTO frequent SELECT term, doc FROM temp.vocabulary WHERE doc >= 500;
+DROP TABLE temp.vocabulary;`
 
 // Reader is one open index file. Its queries read the tables in schema.
 type Reader struct {
