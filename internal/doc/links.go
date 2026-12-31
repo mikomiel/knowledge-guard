@@ -51,17 +51,19 @@ func (f File) Links(obsidian bool) Links {
 	body, offset := withoutCR(f.Text[f.BodyStart:])
 	context := parser.NewContext()
 	root := withFootnotes.Parse(body, parser.WithContext(context))
-	found := finder{anchors: map[string]bool{}, targets: map[int]string{}}
-	// It is not certain what GitHub does with several spaces and with the text of an
-	// image, so all readings count.
-	numbers := [4]locatorSet{{}, {}, {}, {}}
+	found := finder{anchors: map[string]bool{}, targets: map[int]string{}, numbers: [4]locatorSet{{}, {}, {}, {}}}
 	for n := root.FirstChild(); n != nil; n = following(n, root) {
 		switch n := n.(type) {
 		case *ast.Heading:
-			all, bare := headingText(n, body, true), headingText(n, body, false)
-			for i, title := range []string{all, joinSpaces(all), bare, joinSpaces(bare)} {
-				found.anchors[numbers[i].add(anchor(title), 0)] = true
+			found.open = false
+			found.heading(headingText(n, body, true), headingText(n, body, false))
+		case *ast.Text:
+			found.text(n.Value.Value(body))
+			if n.SoftLineBreak() || n.HardLineBreak() {
+				found.text(" ")
 			}
+		case *ast.CodeSpan:
+			found.text(n.Value.Value(body))
 		case *ast.Link:
 			found.add(Markdown, found.target(n.Destination, body), n.Pos())
 		case *ast.Image:
@@ -143,7 +145,29 @@ type finder struct {
 	links   []placed
 	anchors map[string]bool
 	targets map[int]string // by the place of the destination
+	numbers [4]locatorSet  // one for each reading of a heading
+	open    bool           // The text is in a heading of HTML, such as <h2 align="center">.
+	title   strings.Builder
 }
+
+// heading adds the anchors of a heading, from its text with and without its images. It
+// is not certain what GitHub does with several spaces and with the text of an image, so
+// all readings count.
+func (f *finder) heading(all, bare string) {
+	for i, title := range []string{all, joinSpaces(all), bare, joinSpaces(bare)} {
+		f.anchors[f.numbers[i].add(anchor(title), 0)] = true
+	}
+}
+
+// text keeps the text of an open heading of HTML.
+func (f *finder) text(s string) {
+	if f.open {
+		f.title.WriteString(s)
+	}
+}
+
+// GitHub gives an anchor to a heading of HTML too.
+var htmlHeading = regexp.MustCompile(`(?i)</?h[1-6][\s/>]`)
 
 func (f *finder) add(form LinkForm, target string, at int) {
 	f.links = append(f.links, placed{Link{Form: form, Target: target}, at})
@@ -164,7 +188,7 @@ func (f *finder) target(destination text.SingleLineValue, body []byte) string {
 // tags reads the tags of the text. place changes an offset in it to a place in the
 // body, and it gets rising offsets.
 func (f *finder) tags(text []byte, place func(int) int) {
-	if bytes.IndexByte(text, '=') < 0 {
+	if bytes.IndexByte(text, '=') < 0 && !f.open && !htmlHeading.Match(text) {
 		return // No attribute has a value, and a tokenizer needs 4 KiB for each tag.
 	}
 	z := html.NewTokenizer(bytes.NewReader(text))
@@ -174,6 +198,10 @@ func (f *finder) tags(text []byte, place func(int) int) {
 			return
 		case html.StartTagToken, html.SelfClosingTagToken:
 			tag := z.Token()
+			if isHeading(tag.Data) {
+				f.open = true
+				f.title.Reset()
+			}
 			for _, a := range tag.Attr {
 				switch {
 				case tag.Data == "a" && a.Key == "href", tag.Data == "img" && a.Key == "src":
@@ -182,8 +210,21 @@ func (f *finder) tags(text []byte, place func(int) int) {
 					f.anchors[strings.ToLower(a.Val)] = true
 				}
 			}
+		case html.TextToken:
+			if f.open {
+				f.text(z.Token().Data)
+			}
+		case html.EndTagToken:
+			if f.open && isHeading(z.Token().Data) {
+				f.open = false
+				f.heading(f.title.String(), f.title.String())
+			}
 		}
 	}
+}
+
+func isHeading(tag string) bool {
+	return len(tag) == 2 && tag[0] == 'h' && '1' <= tag[1] && tag[1] <= '6'
 }
 
 // withWikilinks returns the links together with the wikilinks of the body. For the

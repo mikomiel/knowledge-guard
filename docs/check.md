@@ -159,6 +159,7 @@ sources:
 - A wikilink follows the [rules of `get`](reading.md#wikilinks), and can also start at the folder of the note. `[[../Rota]]` and `[[./Rota]]` always start there. They lead only to the file with this path, and never to an `id` or an alias. `[[crew/Rota]]` starts there when nothing fits it from the root. For a name with a folder, the source of the note comes before the other sources, and before an `id` or an alias. A `../` that leaves the source leads to nothing.
 - In a source with `syntax: obsidian`, a Markdown link or image whose path does not exist follows the rules of a wikilink: the case of letters does not count, and `[text](../Rota)` opens `Rota.md`. So the check does not find each link that works in Obsidian and is broken on GitHub.
 - A link to a hidden document, or to one that `exclude` leaves out, gives the same finding as a link to a missing one. When the link is right, use `ignore_links`.
+- A document that no source has gives this finding too, for example `.github/CONTRIBUTING.md`: names that start with `.` are [left out](configuration.md#which-files-are-documents). Add a source with `path: .github` to check it and the links to it.
 - A link to another file or to a directory is right when it exists. A directory that has only hidden or excluded documents counts as missing.
 - A link out of all sources, through a symbolic link or into a submodule gives no finding, because nobody can know its target. `unchecked links` counts them.
 
@@ -166,7 +167,7 @@ The source of the target decides about the part after `#`:
 
 | Source of the target | The part after `#` is |
 |---|---|
-| Without `syntax` | An anchor as GitHub makes it from a heading, with `-1`, `-2` and so on for a repeated one, or an `id` or `<a name>` in the document. The case of letters does not count. |
+| Without `syntax` | An anchor as GitHub makes it from a heading, also from one in HTML such as `<h2>`, with `-1`, `-2` and so on for a repeated one, or an `id` or `<a name>` in the document. The case of letters does not count. |
 | `syntax: obsidian` | The same, or a heading or a block as in [`get`](reading.md). |
 
 These are always right: `#`, `#top`, line numbers such as `#L10`, text fragments after `:~:`, and every part after `#` for a file that is not Markdown. The locators of LoreCite are no anchors, because a repeated heading has another number on GitHub.
@@ -213,7 +214,7 @@ sources:
 | 2 | The command line is wrong. |
 | 3 | There is no verdict: a document or a source could not be read, there is no visible document, the configuration or the baseline has an error, the output or the baseline could not be written, or a signal ended the check. |
 
-With an unreadable document, the report still has the findings of the others, and its last line is `status: incomplete`. `index` names the documents that it cannot read. A note with too much text in one block for the parser makes the check incomplete too, but `index` does not name it.
+With an unreadable document, the report still has the findings of the others, and its last line is `status: incomplete`. `index` names the documents that it cannot read. A note with too much text in one block for the parser makes the check incomplete too. `index` does not name it, but `check` does, on the standard error output.
 
 ## In CI
 

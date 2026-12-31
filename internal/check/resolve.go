@@ -39,6 +39,8 @@ type Target struct {
 var (
 	// One letter before the colon is a drive of Windows and no scheme.
 	external = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.-]+:|//|\{)|\{\{|\{%|\$\{`)
+	// In a wikilink, one colon can be a part of a name.
+	externalName = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.-]+://|\{)|\{\{|\{%|\$\{`)
 	// GitHub gives these to the lines of a file.
 	lineAnchor = regexp.MustCompile(`^L[0-9]+(C[0-9]+)?(-L?[0-9]+(C[0-9]+)?)?$`)
 )
@@ -134,6 +136,9 @@ func (c *Corpus) resolveWikilink(from *Document, target string) Target {
 	t := Target{Document: from, Path: from.Path}
 	if l.Name != "" {
 		t = c.find(from, l.Name)
+		if t.State == Missing && externalName.MatchString(l.Name) {
+			return Target{State: External}
+		}
 	}
 	if d := t.Document; d != nil {
 		t.NoAnchor = d.anchors != nil && (l.Block != "" || len(l.Headings) > 0) && d.sections.Find(l) < 0

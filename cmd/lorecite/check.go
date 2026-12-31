@@ -75,6 +75,9 @@ func findProblems(ctx context.Context, file, baseline string, stderr io.Writer) 
 	if err != nil {
 		return checker.Report{}, err
 	}
+	if err := noteCut(corpus, rules, stderr); err != nil {
+		return checker.Report{}, err
+	}
 	report, err := checker.Run(corpus, c, rules)
 	if err != nil {
 		return checker.Report{}, err
