@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -52,7 +53,7 @@ func parseLink(s string) (l link, ok bool) {
 // find returns the one visible document that the link names. The name of a file
 // comes before an id and an alias.
 func (l link) find(ctx context.Context, file *index.Reader, rules policy.Rules) (document, error) {
-	d, err := onlyDocument(ctx, file, rules, l.fits, "true")
+	d, err := onlyDocument(ctx, file, rules, l.fits(), "true")
 	if errors.Is(err, policy.ErrNotFound) {
 		d, err = onlyDocument(ctx, file, rules, func(document) bool { return true },
 			"id IN (SELECT document FROM identifiers WHERE identifier = ?)", words.Identifier(l.name))
@@ -90,26 +91,36 @@ func onlyDocument(ctx context.Context, file *index.Reader, rules policy.Rules, f
 	return document{}, ErrLink
 }
 
-// fits compares the name with the file. A name with a folder starts at the root
-// of the source, and a / before it changes nothing.
-func (l link) fits(d document) bool {
-	name, file := strings.TrimPrefix(l.name, "/"), norm.NFC.String(d.path)
-	if !strings.Contains(l.name, "/") {
-		file = path.Base(file)
+// fits returns the comparison of the name with a file. A name with a folder starts
+// at the root of the source, and a / before it changes nothing.
+func (l link) fits() func(document) bool {
+	name, hasFolder := strings.TrimPrefix(l.name, "/"), strings.Contains(l.name, "/")
+	return func(d document) bool {
+		file := norm.NFC.String(d.path)
+		if !hasFolder {
+			file = path.Base(file)
+		}
+		stem := file
+		if ending := path.Ext(file); strings.EqualFold(ending, ".md") {
+			stem = strings.TrimSuffix(file, ending)
+		}
+		return strings.EqualFold(name, file) || strings.EqualFold(name, stem)
 	}
-	stem := file
-	if ending := path.Ext(file); strings.EqualFold(ending, ".md") {
-		stem = strings.TrimSuffix(file, ending)
-	}
-	return strings.EqualFold(name, file) || strings.EqualFold(name, stem)
 }
 
 // section returns the place of the section that the link names, or -1. Equal
 // headings come before equal locators, which drop the punctuation: C++ is not C.
 func (l link) section(sections []part) int {
 	if l.block != "" {
-		line := regexp.MustCompile(`(?m)(^|[ \t\r])` + regexp.QuoteMeta(l.block) + `[ \t]*(\r|$)`)
-		return slices.IndexFunc(sections, func(s part) bool { return line.MatchString(s.heading + s.text) })
+		return slices.IndexFunc(sections, func(s part) bool {
+			for line := range strings.FieldsFuncSeq(s.heading+s.text, func(r rune) bool { return r == '\n' || r == '\r' }) {
+				before, found := strings.CutSuffix(strings.TrimRight(line, " \t"), l.block)
+				if found && (before == "" || strings.ContainsAny(before[len(before)-1:], " \t")) {
+					return true
+				}
+			}
+			return false
+		})
 	}
 	find := func(headings []string, equal func(heading, wanted string) bool) int {
 		return slices.IndexFunc(sections, func(s part) bool {
@@ -122,7 +133,14 @@ func (l link) section(sections []part) int {
 	}
 	locators := make([]string, len(l.headings)) // One time, because a link can be long.
 	for i, heading := range l.headings {
+		if !strings.ContainsFunc(heading, isWord) {
+			return -1 // Its locator is the same for all headings of this kind.
+		}
 		locators[i] = doc.Locator(heading)
 	}
-	return find(locators, func(heading, locator string) bool { return doc.Locator(heading) == locator })
+	return find(locators, func(heading, locator string) bool {
+		return strings.ContainsFunc(heading, isWord) && doc.Locator(heading) == locator
+	})
 }
+
+func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }

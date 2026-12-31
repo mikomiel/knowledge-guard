@@ -49,6 +49,8 @@ func TestWikilink(t *testing.T) {
 		"[[Night rota# ^b-1 ]]":          "vault:ops/Night rota.md#berth-one",
 		"[[Langs#c++]]":                  "vault:Langs.md#c-2", // The equal heading comes before the equal locator.
 		"[[Langs#Section]]":              "vault:Langs.md#section-2",
+		"[[Langs#!!!]]":                  "vault:Langs.md#section",
+		"[[Langs#Section?]]":             "vault:Langs.md#section-2",
 		"[[Langs#Section # D!]]":         "vault:Langs.md#d-2",
 		"[[łódź]]":                       "vault:Łódź.md",
 		"[[Ź]]":                          "vault:Z\u0301.md",
@@ -66,8 +68,8 @@ func TestWikilink(t *testing.T) {
 	}
 	for link, want := range map[string]error{
 		"[[Same]]": read.ErrLink, "[[Root]]": read.ErrLink, "[[/Same]]": policy.ErrNotFound, "[[Both]]": read.ErrLink, "[[Night rota#None]]": read.ErrSection, "[[Night rota#^b]]": read.ErrSection,
-		"[[Night rota#^9]]": read.ErrSection,
-		"[[Salary]]":        policy.ErrNotFound, "[[Pay list]]": policy.ErrNotFound, "[[Salary#Pay]]": policy.ErrNotFound,
+		"[[Night rota#^9]]": read.ErrSection, "[[Langs#🚀]]": read.ErrSection, "[[Langs#Section#🚀]]": read.ErrSection,
+		"[[Salary]]": policy.ErrNotFound, "[[Pay list]]": policy.ErrNotFound, "[[Salary#Pay]]": policy.ErrNotFound,
 		"[[Salary#None]]": policy.ErrNotFound, "[[Salary#^p1]]": policy.ErrNotFound, "[[people/Salary]]": policy.ErrNotFound,
 		"[[None]]": policy.ErrNotFound, "[[rota]]": policy.ErrNotFound, "[[#Plan]]": policy.ErrNotFound,
 		"[[]]": policy.ErrNotFound, "[[Night rota|a]] [[b]]": policy.ErrNotFound, "Night rota": policy.ErrNotFound,
