@@ -33,7 +33,7 @@ func (f scanFunc) Scan(ctx context.Context, d policy.Document) (policy.Verdict, 
 }
 
 // The reference configuration of tests/contract. A text with "flagme" is flagged.
-func newPolicy(t *testing.T) *policy.Policy {
+func newPolicy(t *testing.T) policy.Rules {
 	t.Helper()
 	p, err := policy.New(policy.Config{
 		Status:      policy.Filter{Allow: []string{"active"}},
@@ -48,7 +48,7 @@ func newPolicy(t *testing.T) *policy.Policy {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return p
+	return policy.Rules{"vault": p}
 }
 
 // build makes the index of the source vault from pairs of a path and a text.
@@ -436,7 +436,7 @@ func TestErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, request := range []read.Request{{Document: "vault/a.md"}, {Document: "vault/a.md", Mode: "section"}, {Document: "vault:a.md#two"}, {Document: "vault/a.md", Mode: "full", Offset: 99}} {
-		if _, err := read.New(path, fingerprint, closed).Read(t.Context(), request); err != policy.ErrNotFound {
+		if _, err := read.New(path, fingerprint, policy.Rules{"vault": closed}).Read(t.Context(), request); err != policy.ErrNotFound {
 			t.Errorf("%+v with a stricter policy: error %v, want ErrNotFound", request, err)
 		}
 	}
