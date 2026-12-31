@@ -1,0 +1,10 @@
+{
+  "name": "mcp-read-next-part",
+  "mcp": { "tool": "get_document", "arguments": {"document": "pages/trip-log.md", "section": "season", "offset": 7967} },
+  "schema": "document",
+  "equals": {
+    "/mode": "section",
+    "/text": "- Trip 235 left the pier on time.\n- Trip 236 left the pier on time.\n- Trip 237 left the pier on time.\n- Trip 238 left the pier on time.\n- Trip 239 left the pier on time.\n- Trip 240 left the pier on time.\n\n",
+    "/truncated": false
+  }
+}

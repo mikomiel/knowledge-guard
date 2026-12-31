@@ -1,0 +1,9 @@
+{
+  "name": "cli-read-section",
+  "cli": { "args": ["get", "--json", "--section", "volunteers", "note.storm-lessons"], "exit_code": 0, "json": true },
+  "schema": "document",
+  "equals": {
+    "/doc_id": "note.storm-lessons",
+    "/mode": "section"
+  }
+}

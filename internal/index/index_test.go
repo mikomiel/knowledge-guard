@@ -157,29 +157,29 @@ func TestSections(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	rows, err := r.QueryContext(t.Context(), "SELECT hierarchy, locator, text FROM sections ORDER BY id")
+	rows, err := r.QueryContext(t.Context(), "SELECT hierarchy, locator, text, level, heading FROM sections ORDER BY id")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	var got [][3]string
+	var got [][5]string
 	for rows.Next() {
-		var row [3]string
-		if err := rows.Scan(&row[0], &row[1], &row[2]); err != nil {
+		var row [5]string
+		if err := rows.Scan(&row[0], &row[1], &row[2], &row[3], &row[4]); err != nil {
 			t.Fatal(err)
 		}
 		got = append(got, row)
 	}
-	want := [][3]string{
-		{`[]`, "", "Intro\x00.\n\n"},
-		{`["One"]`, "one", "text 1\n\n"},
-		{`["Two lines"]`, "two-lines", "text 2\n"},
-		{`["Two lines","Three"]`, "three", "\n"},
-		{`["Two lines","Four"]`, "four", ""},
-		{`[""]`, "section", "===\nafter\n"},
-		{`["Only"]`, "only", ""},
-		{`[]`, "", "One\nTwo\n\n"},
-		{`["Old"]`, "old", "Mac\n"},
+	want := [][5]string{
+		{`[]`, "", "Intro\x00.\r\n\r\n", "0", ""},
+		{`["One"]`, "one", "text 1\r\n\r\n", "1", "# One #\r\n"},
+		{`["Two lines"]`, "two-lines", "text 2\r\n", "1", "   Two\r\nlines\r\n  ===  \r\n"},
+		{`["Two lines","Three"]`, "three", "\r\n", "2", "## Three\r\n"},
+		{`["Two lines","Four"]`, "four", "", "2", "Four\r\n---"},
+		{`[""]`, "section", "===\nafter\n", "1", "#\n"},
+		{`["Only"]`, "only", "", "1", "# Only"},
+		{`[]`, "", "One\rTwo\r\r", "0", ""},
+		{`["Old"]`, "old", "Mac\r", "1", "# Old\r"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("sections\n%q, want\n%q", got, want)
@@ -371,6 +371,7 @@ func TestOpenRefusesAnotherIndex(t *testing.T) {
 		{"older layout", change("UPDATE meta SET layout = 1"), "layout 1"},
 		// It could show a document whose front matter has a look-alike of a policy field.
 		{"layout before the full comparison of names", change("UPDATE meta SET layout = 2"), "layout 2"},
+		{"layout without the headings", change("UPDATE meta SET layout = 3"), "layout 3"},
 		{"other layout", change("DROP TABLE meta; CREATE TABLE meta (layout); INSERT INTO meta VALUES (99)"), "layout 99"},
 		{"empty file", write(""), "no such table"},
 		{"no database", write(strings.Repeat("text ", 1000)), "not a database"},

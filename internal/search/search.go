@@ -12,13 +12,8 @@ import (
 	"github.com/mikomiel/knowledge-guard/internal/policy"
 )
 
-var (
-	// ErrQuery reports a question that cannot be answered, for example a too long one.
-	ErrQuery = errors.New("invalid query")
-	// ErrIndex reports an index that is missing, damaged or made for another
-	// configuration or program version. "knowledge-guard index" makes a new one.
-	ErrIndex = errors.New("the index is not ready")
-)
+// ErrQuery reports a question that cannot be answered, for example a too long one.
+var ErrQuery = errors.New("invalid query")
 
 // Answer is what the command line and MCP return. tests/contract describes it.
 type Answer struct {
@@ -59,7 +54,7 @@ const (
 )
 
 // Search returns the best sections for the query. An error wraps ErrQuery or
-// ErrIndex, or it is the error of ctx. Its text is for the operator only.
+// index.ErrNotReady, or it is the error of ctx. Its text is for the operator only.
 func (s *Searcher) Search(ctx context.Context, query string) (Answer, error) {
 	switch {
 	case strings.TrimSpace(query) == "":
@@ -74,7 +69,7 @@ func (s *Searcher) Search(ctx context.Context, query string) (Answer, error) {
 		if ctx.Err() != nil {
 			return Answer{}, ctx.Err()
 		}
-		return Answer{}, fmt.Errorf("%w: %w", ErrIndex, err)
+		return Answer{}, fmt.Errorf("%w: %w", index.ErrNotReady, err)
 	}
 	return answer, nil
 }

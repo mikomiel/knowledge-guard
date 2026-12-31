@@ -1,0 +1,5 @@
+{
+  "name": "cli-read-missing-document",
+  "cli": { "args": ["get", "--json", "board.no-such-page"], "exit_code": 1, "json": false, "stderr": "knowledge-guard: document not found\n" },
+  "absent": ["Fare review", "Proposal", "Only the board reads it"]
+}

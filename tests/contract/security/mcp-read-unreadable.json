@@ -1,0 +1,5 @@
+{
+  "name": "mcp-read-unreadable",
+  "mcp": { "tool": "get_document", "arguments": {"document": "handbook/runbooks/lost-property.md", "mode": "full"}, "error": "document not found" },
+  "absent": ["lost-property"]
+}

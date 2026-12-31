@@ -1,0 +1,9 @@
+{
+  "name": "mcp-read-repeated-section",
+  "mcp": { "tool": "get_document", "arguments": {"document": "handbook/guides/getting-started.md", "section": "what-to-bring-2"} },
+  "schema": "document",
+  "equals": {
+    "/mode": "section",
+    "/text": "### What to bring\n\nBring a notebook. There is no reception for mobile phones on the water.\n\n"
+  }
+}

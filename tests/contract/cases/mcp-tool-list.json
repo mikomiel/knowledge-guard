@@ -3,6 +3,8 @@
   "mcp": { "list_tools": true },
   "equals": {
     "/search_knowledge/name": "search_knowledge",
-    "/search_knowledge/annotations/readOnlyHint": true
+    "/search_knowledge/annotations/readOnlyHint": true,
+    "/get_document/name": "get_document",
+    "/get_document/annotations/readOnlyHint": true
   }
 }

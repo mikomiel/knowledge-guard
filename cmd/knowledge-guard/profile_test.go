@@ -108,7 +108,7 @@ policy:
 		output.Reset()
 		stderr.Reset()
 		code := run(t.Context(), []string{"--config", file, "search", "--json", "zebra"}, &output, &stderr)
-		if code != 1 || output.Len() > 0 || !strings.Contains(stderr.String(), "Run: knowledge-guard") {
+		if code != 1 || output.Len() > 0 || !strings.Contains(stderr.String(), "The command index makes a new one") {
 			t.Errorf("%q: exit code %d, stdout %q, stderr %q", change[1], code, &output, &stderr)
 		}
 	}

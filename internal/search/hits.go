@@ -16,7 +16,7 @@ WHERE identifier IN (SELECT value FROM json_each(?)) ORDER BY document`
 
 	// Those with text come first.
 	sectionsQuery = `
-SELECT id FROM sections WHERE document = ? ORDER BY trim(text, char(32, 9, 10)) = '', id`
+SELECT id FROM sections WHERE document = ? ORDER BY trim(text, char(32, 9, 10, 13)) = '', id`
 
 	// There is no LIMIT: one long document can have more hits than any limit.
 	// The rank of FTS5 is negative, also for very common words, because its idf

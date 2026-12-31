@@ -1,0 +1,10 @@
+{
+  "name": "mcp-read-full",
+  "mcp": { "tool": "get_document", "arguments": {"document": "vault/notes/harbour-words.txt", "mode": "full"} },
+  "schema": "document",
+  "equals": {
+    "/mode": "full",
+    "/text": "Harbour words for newcomers\n\nBerth: the place where a ferry ties up.\nBow: the front end of a vessel. The stern is the back end.\nFender: a soft cushion between the hull and the quay.\nGangway: the bridge that people use to walk on board.\nMooring line: the thick rope that holds a ferry at the quay.\nSlack water: the short time between two tides when the current stands still.\nWake: the waves behind a moving vessel. Keep it low near the seal bank.\n",
+    "/truncated": false
+  }
+}

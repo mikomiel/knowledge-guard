@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Document answer",
+  "description": "The answer to one read. The command line and the MCP tool get_document return the same object.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["doc_id", "source", "title", "mode", "index_incomplete", "security_flags", "truncated"],
+  "properties": {
+    "doc_id": {
+      "description": "The id from the front matter. Without one, the name of the source, a slash and the relative path.",
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "description": "The citation, as in a search answer. #section is there only in the mode section.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*(@[0-9a-f]{40})?:[^/#\\\\\\x00-\\x1f][^#\\\\\\x00-\\x1f]*(#[^\\x00-/:-`{-\\x7f]+(-[^\\x00-/:-`{-\\x7f]+)*)?$"
+    },
+    "title": {
+      "description": "The title from the front matter, else the first heading of level 1. Empty without both.",
+      "type": "string"
+    },
+    "mode": {
+      "description": "The mode of the answer, also when the caller gave none.",
+      "enum": ["outline", "summary", "section", "full"]
+    },
+    "index_incomplete": {
+      "description": "True when a part of the documents is not in the index.",
+      "type": "boolean"
+    },
+    "security_flags": {
+      "description": "Warnings about the text. scan_flagged: a scan found a suspicious text. html_sanitized: an active HTML tag was made inert. Empty when nothing applies.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["scan_flagged", "html_sanitized"] }
+    },
+    "outline": {
+      "description": "The headings in their order. Only in the mode outline.",
+      "type": "array",
+      "maxItems": 200,
+      "items": { "$ref": "#/$defs/heading" }
+    },
+    "text": {
+      "description": "The text, in all modes but outline. At most 8000 characters, but longer inline code at the start stays whole.",
+      "type": "string"
+    },
+    "truncated": {
+      "description": "True when more follows.",
+      "type": "boolean"
+    },
+    "next_offset": {
+      "description": "The offset for the next call, in characters, or in headings in the mode outline. Only when more follows, never in the mode summary.",
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "mode": { "const": "outline" }
+        }
+      },
+      "then": {
+        "required": ["outline"],
+        "properties": { "text": false }
+      },
+      "else": {
+        "required": ["text"],
+        "properties": { "outline": false }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "mode": { "const": "summary" }
+        }
+      },
+      "then": {
+        "properties": {
+          "text": { "maxLength": 600 },
+          "next_offset": false
+        }
+      },
+      "else": {
+        "if": {
+          "properties": {
+            "truncated": { "const": true }
+          }
+        },
+        "then": { "required": ["next_offset"] },
+        "else": {
+          "properties": { "next_offset": false }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "mode": { "const": "section" }
+        }
+      },
+      "then": {
+        "properties": {
+          "source": { "pattern": "#" }
+        }
+      },
+      "else": {
+        "properties": {
+          "source": { "pattern": "^[^#]*$" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "heading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "title", "locator", "chars"],
+      "properties": {
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "title": { "type": "string" },
+        "locator": {
+          "description": "The name of the section for a read. Unique in the document.",
+          "type": "string",
+          "minLength": 1
+        },
+        "chars": {
+          "description": "The characters that a read of the section returns, in all parts together.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

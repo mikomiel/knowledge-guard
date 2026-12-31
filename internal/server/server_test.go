@@ -12,18 +12,24 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mikomiel/knowledge-guard/internal/index"
+	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/knowledge-guard/internal/read"
 	"github.com/mikomiel/knowledge-guard/internal/search"
 	"github.com/mikomiel/knowledge-guard/internal/server"
 )
 
-type finder = func(context.Context, string) (search.Answer, error)
+type (
+	finder = func(context.Context, string) (search.Answer, error)
+	getter = func(context.Context, read.Request) (read.Answer, error)
+)
 
 // connect returns a client and the log of the server. Read the log only after a reply.
-func connect(t *testing.T, find finder) (*mcp.ClientSession, *strings.Builder) {
+func connect(t *testing.T, find finder, get getter) (*mcp.ClientSession, *strings.Builder) {
 	t.Helper()
 	var log strings.Builder
 	serverSide, clientSide := mcp.NewInMemoryTransports()
-	serverSession, err := server.New(find, slog.New(slog.NewTextHandler(&log, nil))).Connect(t.Context(), serverSide, nil)
+	serverSession, err := server.New(find, get, slog.New(slog.NewTextHandler(&log, nil))).Connect(t.Context(), serverSide, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,9 +44,9 @@ func connect(t *testing.T, find finder) (*mcp.ClientSession, *strings.Builder) {
 	return client, &log
 }
 
-func call(t *testing.T, client *mcp.ClientSession, arguments any) (*mcp.CallToolResult, string) {
+func call(t *testing.T, client *mcp.ClientSession, tool string, arguments any) (*mcp.CallToolResult, string) {
 	t.Helper()
-	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "search_knowledge", Arguments: arguments})
+	result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: arguments})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,27 +62,29 @@ func call(t *testing.T, client *mcp.ClientSession, arguments any) (*mcp.CallTool
 
 func TestToolList(t *testing.T) {
 	t.Parallel()
-	client, _ := connect(t, nil)
+	client, _ := connect(t, nil, nil)
 	list, err := client.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Tools) != 1 || list.Tools[0].Name != "search_knowledge" {
-		t.Fatalf("tools = %+v, want only search_knowledge", list.Tools)
+	limits := map[string]int{"search_knowledge": 700, "get_document": 1000} // bytes
+	if len(list.Tools) != len(limits) {
+		t.Fatalf("%d tools, want %d", len(list.Tools), len(limits))
 	}
-	tool := list.Tools[0]
-	if a := tool.Annotations; a == nil || !a.ReadOnlyHint || !a.IdempotentHint || a.OpenWorldHint == nil || *a.OpenWorldHint {
-		t.Errorf("annotations = %+v", tool.Annotations)
-	}
-	if tool.OutputSchema != nil {
-		t.Error("the tool has an output schema")
-	}
-	text, err := json.Marshal(tool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(text) > 700 {
-		t.Errorf("the tool has %d bytes, want at most 700", len(text))
+	for _, tool := range list.Tools {
+		if a := tool.Annotations; a == nil || !a.ReadOnlyHint || !a.IdempotentHint || a.OpenWorldHint == nil || *a.OpenWorldHint {
+			t.Errorf("%s: annotations = %+v", tool.Name, tool.Annotations)
+		}
+		if tool.OutputSchema != nil {
+			t.Errorf("%s has an output schema", tool.Name)
+		}
+		text, err := json.Marshal(tool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(text) > limits[tool.Name] {
+			t.Errorf("%s has %d bytes, want at most %d", tool.Name, len(text), limits[tool.Name])
+		}
 	}
 	if c := client.InitializeResult().Capabilities; c.Logging != nil || c.Tools == nil || c.Tools.ListChanged {
 		t.Errorf("capabilities = %+v, want only tools", c)
@@ -93,8 +101,8 @@ func TestAnswer(t *testing.T) {
 		answer := want
 		answer.Query = query
 		return answer, nil
-	})
-	result, text := call(t, client, map[string]any{"query": want.Query})
+	}, nil)
+	result, text := call(t, client, "search_knowledge", map[string]any{"query": want.Query})
 	structured, err := json.Marshal(result.StructuredContent)
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +121,63 @@ func TestAnswer(t *testing.T) {
 	}
 }
 
+func TestDocument(t *testing.T) {
+	t.Parallel()
+	var got read.Request
+	client, log := connect(t, nil, func(_ context.Context, request read.Request) (read.Answer, error) {
+		got = request
+		return read.Answer{DocID: request.Document, Mode: "full", SecurityFlags: []string{}, Text: new("a < b"), Truncated: true, NextOffset: 7}, nil
+	})
+	const want = `{"doc_id":"a","source":"","title":"","mode":"full","index_incomplete":false,"security_flags":[],"text":"a < b","truncated":true,"next_offset":7}`
+	result, text := call(t, client, "get_document", map[string]any{"document": "a", "mode": "full", "section": "s", "offset": 3})
+	if result.IsError || text != want || result.StructuredContent == nil {
+		t.Errorf("answer %s, want %s", text, want)
+	}
+	if want := (read.Request{Document: "a", Mode: "full", Section: "s", Offset: 3}); got != want {
+		t.Errorf("request %+v, want %+v", got, want)
+	}
+	call(t, client, "get_document", map[string]any{"document": "a"})
+	if want := (read.Request{Document: "a"}); got != want {
+		t.Errorf("request %+v, want %+v", got, want)
+	}
+	if log.Len() > 0 {
+		t.Errorf("log = %q, want none", log)
+	}
+}
+
+func TestDocumentErrors(t *testing.T) {
+	t.Parallel()
+	const detail = "/data/index.db"
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"missing or hidden", policy.ErrNotFound, "document not found"},
+		{"section", fmt.Errorf("%w: %s", read.ErrSection, detail), "Section not found"},
+		{"request", fmt.Errorf("%w: %s", read.ErrRequest, detail), "The request is not valid"},
+		{"index", fmt.Errorf("%w: %s", index.ErrNotReady, detail), "The index is not ready"},
+		{"other", errors.New(detail + ` "ferry.md" "pier"`), "The read failed"},
+		{"panic", nil, "The read failed"},
+	} {
+		client, log := connect(t, nil, func(context.Context, read.Request) (read.Answer, error) {
+			if tc.err == nil {
+				panic(detail + "ferry.md")
+			}
+			return read.Answer{}, tc.err
+		})
+		for _, arguments := range []map[string]any{{"document": "ferry.md"}, {"document": "ferry.md", "section": "pier"}, {"document": "ferry", "section": "ferry.md"}} {
+			result, text := call(t, client, "get_document", arguments)
+			if !result.IsError || result.StructuredContent != nil || !strings.HasPrefix(text, tc.want) || strings.Contains(text, detail) {
+				t.Errorf("%s: %+v with %q, want the error %q", tc.name, result, text, tc.want)
+			}
+		}
+		if log.Len() == 0 || strings.Contains(log.String(), "ferry") || strings.Contains(log.String(), "].md") {
+			t.Errorf("%s: log = %q, want the details without the document", tc.name, log)
+		}
+	}
+}
+
 func TestErrors(t *testing.T) {
 	t.Parallel()
 	const query, detail = `secret "ferry"`, "/data/index.db"
@@ -124,16 +189,16 @@ func TestErrors(t *testing.T) {
 		find finder
 		want string
 	}{
-		{"index", broken(fmt.Errorf("%w: %s", search.ErrIndex, detail)), "The index is not ready. Run knowledge-guard index with the same --config as this server."},
+		{"index", broken(fmt.Errorf("%w: %s", index.ErrNotReady, detail)), "The index is not ready. Run knowledge-guard index with the same --config as this server."},
 		{"query", broken(fmt.Errorf("%w: %s: %q and %s", search.ErrQuery, detail, query, query)), "The query is not valid"},
 		{"other", broken(errors.New(detail)), "The search failed"},
 		{"panic", func(context.Context, string) (search.Answer, error) { panic(detail + query) }, "The search failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			client, log := connect(t, tc.find)
+			client, log := connect(t, tc.find, nil)
 			for range 2 { // The server must live on after an error.
-				result, text := call(t, client, map[string]any{"query": query})
+				result, text := call(t, client, "search_knowledge", map[string]any{"query": query})
 				if !result.IsError || result.StructuredContent != nil || !strings.HasPrefix(text, tc.want) {
 					t.Errorf("result = %+v with %q, want the error %q", result, text, tc.want)
 				}
@@ -153,12 +218,24 @@ func TestWrongArguments(t *testing.T) {
 	client, _ := connect(t, func(context.Context, string) (search.Answer, error) {
 		t.Error("the search ran")
 		return search.Answer{}, nil
+	}, func(context.Context, read.Request) (read.Answer, error) {
+		t.Error("the read ran")
+		return read.Answer{}, nil
 	})
 	for _, arguments := range []any{
 		nil, map[string]any{}, map[string]any{"query": " \n"}, map[string]any{"query": 7}, map[string]any{"query": nil},
 		map[string]any{"query": "a", "ferry": 1}, []string{"ferry"},
 	} {
-		result, text := call(t, client, arguments)
+		result, text := call(t, client, "search_knowledge", arguments)
+		if !result.IsError || !strings.HasPrefix(text, "The arguments are not valid") || strings.Contains(text, "ferry") {
+			t.Errorf("arguments %v: %q, error %t", arguments, text, result.IsError)
+		}
+	}
+	for _, arguments := range []any{
+		nil, map[string]any{}, map[string]any{"document": " "}, map[string]any{"document": 7}, map[string]any{"document": "ferry", "query": "a"},
+		map[string]any{"document": "ferry", "offset": 1.5}, map[string]any{"document": "ferry", "offset": "1"}, map[string]any{"document": "ferry", "mode": 1},
+	} {
+		result, text := call(t, client, "get_document", arguments)
 		if !result.IsError || !strings.HasPrefix(text, "The arguments are not valid") || strings.Contains(text, "ferry") {
 			t.Errorf("arguments %v: %q, error %t", arguments, text, result.IsError)
 		}
