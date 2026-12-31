@@ -6,7 +6,7 @@
 knowledge-guard get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
 ```
 
-`DOCUMENT` is a `doc_id` or a `source` from a search. The commit in a `source` is ignored: the answer comes from the current index, and its own `source` names the commit of the text.
+`DOCUMENT` is a `doc_id` or a `source` from a search, or a [wikilink](#wikilinks) from a text. The commit in a `source` is ignored: the answer comes from the current index, and its own `source` names the commit of the text.
 
 A read takes the text from the index and never opens a source file. A file that has changed, or that a link has replaced, has no effect before the next `index`.
 
@@ -22,6 +22,21 @@ A read takes the text from the index and never opens a source file. A file that 
 The section is the `locator` of a heading in the outline, or the part after `#` in a `source`. When both are there, `--section` counts. The other modes ignore the section of a `source` and refuse `--section`.
 
 So an agent can pass the `source` of a search result to read that section. A `source` without `#` names text before the first heading: the outline does not hold it, but the modes `summary` and `full` do. For a long document, it reads the outline first and then the sections that it needs.
+
+## Wikilinks
+
+A text can hold a link such as `[[Rota#Night shift|the rota]]`, as Obsidian writes it. An agent passes it unchanged as `document`. On the command line, put it in single quotes: `knowledge-guard get --json '[[Rota]]'`. A link is tried only when no visible document has this text as its `doc_id` or `source`.
+
+| Link | Opens |
+|---|---|
+| `[[Rota]]`, `![[Rota]]`, `[[Rota.md]]` | The document with this file name, in any folder of any source |
+| `[[crew/Rota]]`, `[[/Rota]]` | The file with this whole path from the root of a source. A file in the root needs the `/` when another folder has the same file name |
+| `[[Rota#Night shift]]`, `[[Rota#Week 2#Night shift]]` | The first section with this heading, directly below the headings before it. When no heading is equal, punctuation does not count |
+| `[[Rota#^id]]` | The whole section with the first line that ends with ` ^id`, also in a code block. For a block before the first heading, the whole document |
+
+The ending `.md` is optional, any other ending is not. Upper and lower case do not count in names and headings. When no file has the name, the `id` or an alias of a document counts. A link that fits several visible documents is an error. A [hidden](visibility.md#hidden-and-missing-documents) document never counts, so it changes neither the answer nor the error.
+
+`--section` wins over the part after `#`, and the modes `outline`, `summary` and `full` ignore that part. A link without a name, such as `[[#Night shift]]`, and a path relative to a folder are not supported.
 
 ## Limits and offsets
 
@@ -39,7 +54,8 @@ After a change of the document and a new `index`, an old offset can point to ano
 | Error | Meaning |
 |---|---|
 | `document not found` | There is no such document, or it is [hidden](visibility.md#hidden-and-missing-documents) |
-| `section not found` | The document has no section with this locator |
+| `the link fits more than one document` | More than one visible document has this name. Write the whole path in the link, such as `[[crew/Rota]]` or `[[/Rota]]`, or use a `doc_id` or a `source` |
+| `section not found` | The document has no section with this locator, or not the heading or block of the wikilink |
 | `invalid request` | For example an unknown mode, or an offset after the end |
 
 On the command line, the message is on stderr, stdout is empty and the exit code is 1. The MCP tool gives a fixed text for each error.

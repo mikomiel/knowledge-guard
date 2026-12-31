@@ -64,6 +64,10 @@ type profileRef struct {
 	node      *yaml.Node
 }
 
+// UnknownProfile is an error whose text repeats a value of the file that means
+// nothing to the program. It can be anything, also a secret in the wrong place.
+type UnknownProfile struct{ error }
+
 var sourceName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 // Load reads the file. A relative path in it starts at the directory of the file.
@@ -315,7 +319,7 @@ func (c *Config) useProfiles(profiles []profile, references []profileRef) error 
 		}
 		at := slices.IndexFunc(profiles, func(p profile) bool { return p.name == r.name })
 		if at < 0 {
-			return problem(r.node, r.key, fmt.Sprintf("no profile has the name %s", r.name))
+			return UnknownProfile{problem(r.node, r.key, fmt.Sprintf("no profile has the name %s", r.name))}
 		}
 		profiles[at].used = true
 		c.Sources[i].Fields = profiles[at].fields

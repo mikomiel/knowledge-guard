@@ -199,6 +199,7 @@ func TestDocumentErrors(t *testing.T) {
 		want string
 	}{
 		{"missing or hidden", policy.ErrNotFound, "document not found"},
+		{"link", fmt.Errorf("%w: %s", read.ErrLink, detail), "The link fits more than one document"},
 		{"section", fmt.Errorf("%w: %s", read.ErrSection, detail), "Section not found"},
 		{"request", fmt.Errorf("%w: %s", read.ErrRequest, detail), "The request is not valid"},
 		{"index", fmt.Errorf("%w: %s", index.ErrNotReady, detail), "The index is not ready"},

@@ -44,6 +44,7 @@ commands:
                         print a document or a part of it as JSON
   collections --json    print the sources with their number of documents as JSON
   status --json         print the time and the state of the index as JSON
+  doctor [--json]       check the configuration, git, the index and its last build
   mcp                   serve MCP on standard input and output
   mcp --http ADDRESS [--token-file FILE] [--allow-origin ORIGIN]...
                         serve MCP over HTTP, with the token in
@@ -51,7 +52,8 @@ commands:
 
 The default FILE is knowledge-guard.yaml in the current directory.
 A MODE is outline, summary, section or full. A DOCUMENT is a doc_id or a source
-from a search. Write -- before a QUERY or a DOCUMENT that starts with -.`
+from a search, or a link such as '[[NAME]]'. Write -- before a QUERY or a DOCUMENT
+that starts with -.`
 
 var errUsage = errors.New(usage)
 
@@ -68,9 +70,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if errors.Is(err, flag.ErrHelp) {
 		_, err = fmt.Fprintln(stdout, usage)
 	}
+	code, reported := errors.AsType[exitCode](err)
 	switch {
 	case err == nil:
 		return 0
+	case reported:
+		return int(code)
 	case errors.Is(err, errUsage):
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -103,7 +108,7 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	asJSON := false
 	var request read.Request
 	switch name {
-	case "search", "collections", "status":
+	case "search", "collections", "status", "doctor":
 		flags.BoolVar(&asJSON, "json", false, "")
 	case "get":
 		flags.BoolVar(&asJSON, "json", false, "")
@@ -133,6 +138,8 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	switch {
 	case name == "index" && flags.NArg() == 0:
 		return buildIndex(ctx, *file, accepted, stdout, stderr)
+	case name == "doctor" && flags.NArg() == 0:
+		return doctor(ctx, *file, asJSON, stdout)
 	case name == "mcp" && flags.NArg() == 0 && (web.Address != "" || web.TokenFile == "" && web.Origins == nil):
 		return serve(ctx, *file, web, stderr)
 	case asJSON && name == "collections" && flags.NArg() == 0:
@@ -263,13 +270,19 @@ func blocked(changes []index.Change, file string) error {
 	}
 	var text, accept strings.Builder
 	for _, c := range changes {
-		fmt.Fprintf(&text, "source %s: %d documents before, %d now, %d in the index\n", c.Source, c.Before, c.Now, c.Indexed)
+		fmt.Fprintf(&text, "source %s: %s\n", c.Source, changeNumbers(c))
 		// One command for all would accept a wrong change together with a right one.
-		fmt.Fprintf(&accept, "\nknowledge-guard --config %q index --accept-change %s", file, c.Source)
+		fmt.Fprintf(&accept, "\n%s --accept-change %s", indexCommand(file), c.Source)
 	}
 	return fmt.Errorf("the number of documents changed too much. The new index is in use, but it is incomplete:\n%s"+
 		"Check each source. Accept its change only when it is right:%s", &text, &accept)
 }
+
+func changeNumbers(c index.Change) string {
+	return fmt.Sprintf("%d documents before, %d now, %d in the index", c.Before, c.Now, c.Indexed)
+}
+
+func indexCommand(file string) string { return fmt.Sprintf("knowledge-guard --config %q index", file) }
 
 // oneLine replaces the control characters of a text from a document or from Git.
 func oneLine(text string) string {
@@ -281,10 +294,15 @@ func oneLine(text string) string {
 	}, text)
 }
 
+// skippedLine names one document. Its path and the reason can have control characters,
+// and in a record that another program changed also the source.
+func skippedLine(s index.Skipped) string {
+	return oneLine(fmt.Sprintf("skipped %s %q: %s", s.Source, s.Path, s.Reason)) + "\n"
+}
+
 func printReport(report index.Report, took time.Duration, stdout, stderr io.Writer) error {
 	for _, s := range report.Skipped {
-		// A document can put terminal control characters into both texts.
-		fmt.Fprintf(stderr, "skipped %s %q: %s\n", s.Source, s.Path, oneLine(s.Reason))
+		io.WriteString(stderr, skippedLine(s))
 	}
 	var text strings.Builder
 	for _, s := range report.Sources {

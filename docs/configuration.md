@@ -219,5 +219,6 @@ The file is for the operator only, because it can name documents that a reader m
 | Code | Meaning |
 |---|---|
 | 0 | Success. `index` also ends with 0 when it skipped files, and `mcp` when a signal ends it. |
-| 1 | Failure. The standard error output has the reason. `index` also ends with 1 when it blocks a [large change](#large-changes). The new index is then in use. |
+| 1 | Failure. The standard error output has the reason. `index` also ends with 1 when it blocks a [large change](#large-changes). The new index is then in use. `doctor` ends with 1 when a check fails, and its report is on the standard output. |
 | 2 | The command line is wrong. |
+| 3 | Only for [`doctor`](doctor.md#exit-codes): no failure, but a warning or a check that is not verified. |

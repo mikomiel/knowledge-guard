@@ -26,6 +26,9 @@ const layout = 7
 // configuration or program version. "knowledge-guard index" makes a new one.
 var ErrNotReady = errors.New("the index is not ready")
 
+// ErrConfiguration reports an index with another fingerprint.
+var ErrConfiguration = errors.New("the index was made with another configuration")
+
 // SQLite writes application_id into the header of the file. It says that the
 // file is an index of this program, whatever its layout is.
 const applicationID = 0x4b474958 // "KGIX"
@@ -144,7 +147,7 @@ func (r *Reader) check(ctx context.Context, fingerprint string) error {
 	case gotWords != words.Version:
 		return fmt.Errorf("the index has word rules %s, this program needs %s", gotWords, words.Version)
 	case gotFingerprint != fingerprint:
-		return errors.New("the index was made with another configuration")
+		return ErrConfiguration
 	}
 	r.Built = time.Unix(built, 0).UTC()
 	return nil
