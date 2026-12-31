@@ -157,7 +157,7 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	case name == "index" && flags.NArg() == 0:
 		return buildIndex(ctx, *file, accepted, stdout, stderr)
 	case name == "doctor" && flags.NArg() == 0:
-		return doctor(ctx, *file, asJSON, stdout)
+		return doctor(ctx, *file, asJSON, stdout, stderr)
 	case name == "mcp" && flags.NArg() == 0 && (web.Address != "" || web.TokenFile == "" && web.Origins == nil):
 		return serve(ctx, *file, web, stderr)
 	case name == "collections" && flags.NArg() == 0:

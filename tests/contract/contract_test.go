@@ -31,6 +31,7 @@ import (
 	"testing"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -64,6 +65,9 @@ type cliCall struct {
 	ExitCode int      `json:"exit_code"`
 	JSON     bool     `json:"json"`
 	Stderr   string   `json:"stderr"`
+	// Text says that stdout is text for people, which holds all of Contains.
+	Text     bool     `json:"text"`
+	Contains []string `json:"contains"`
 }
 
 type mcpCall struct {
@@ -240,6 +244,9 @@ func (p program) runCases(ctx context.Context, t *testing.T, client mcpClient, c
 				if err := tc.check(got); err != nil {
 					t.Error(err)
 				}
+				if slices.Contains(tc.CLI.Args, "--json") {
+					p.checkAsText(ctx, t, *tc.CLI, tc.Absent)
+				}
 				return
 			}
 			fromMCP, err := client.call(ctx, *tc.MCP)
@@ -263,6 +270,7 @@ func (p program) runCases(ctx context.Context, t *testing.T, client mcpClient, c
 			if err := tc.checkBoth(fromMCP, fromCLI); err != nil {
 				t.Error(err)
 			}
+			p.checkAsText(ctx, t, same, tc.Absent)
 			compared[tc.MCP.Tool]++
 		})
 	}
@@ -278,6 +286,18 @@ func (p program) runCases(ctx context.Context, t *testing.T, client mcpClient, c
 	last := mcpCall{Tool: searchTool, Arguments: map[string]any{"query": "end of the session"}}
 	if err := client.finish(ctx, last, absent); err != nil {
 		t.Errorf("end of the MCP session: %v", err)
+	}
+}
+
+// checkAsText runs a call again without --json, because the text for people can show what the JSON does not.
+func (p program) checkAsText(ctx context.Context, t *testing.T, call cliCall, absent []string) {
+	t.Helper()
+	got, err := p.callCLI(ctx, call.asText())
+	if err == nil {
+		err = contractCase{Absent: absent}.check(got)
+	}
+	if err != nil {
+		t.Errorf("text for people: %v", err)
 	}
 }
 
@@ -416,6 +436,16 @@ func (p program) callCLI(ctx context.Context, call cliCall) (answer, error) {
 	return call.answer(cmd.ProcessState.ExitCode(), stdout.Bytes(), stderr.Bytes())
 }
 
+// asText returns the same call without --json. A call that must fail stays one without output on stdout.
+func (call cliCall) asText() cliCall {
+	// Only the first one is the flag: a later one can be a query.
+	if i := slices.Index(call.Args, "--json"); i >= 0 {
+		call.Args = slices.Delete(slices.Clone(call.Args), i, i+1)
+	}
+	call.JSON, call.Text = false, call.JSON
+	return call
+}
+
 // onCommandLine returns the call on the command line that must give the same answer.
 func (call mcpCall) onCommandLine() (cliCall, error) {
 	if command := map[string]string{listTool: "collections", statusTool: "status"}[call.Tool]; command != "" {
@@ -459,6 +489,8 @@ func (call cliCall) answer(exitCode int, stdout, stderr []byte) (answer, error) 
 		return got, fmt.Errorf("exit code %d without a message on stderr", exitCode)
 	case call.Stderr != "" && string(stderr) != call.Stderr:
 		return got, fmt.Errorf("stderr is %q, want %q", stderr, call.Stderr)
+	case call.Text:
+		return got, call.checkText(stdout)
 	case !call.JSON && len(stdout) != 0:
 		return got, fmt.Errorf("stdout is not empty: %s", stdout)
 	case call.JSON && !jsontext.Value(stdout).IsValid():
@@ -467,6 +499,27 @@ func (call cliCall) answer(exitCode int, stdout, stderr []byte) (answer, error) 
 		got.document = stdout
 	}
 	return got, nil
+}
+
+// checkText checks text for people. Its layout is no promise, so a case names only parts of it.
+func (call cliCall) checkText(stdout []byte) error {
+	if !utf8.Valid(stdout) || !bytes.HasSuffix(stdout, []byte("\n")) {
+		return fmt.Errorf("stdout is not UTF-8 text with a line end at its end: %q", stdout)
+	}
+	if jsontext.Value(stdout).IsValid() {
+		return fmt.Errorf("stdout is JSON and not text: %s", stdout)
+	}
+	if i := bytes.IndexFunc(stdout, func(r rune) bool {
+		return r != '\n' && r != '\t' && unicode.In(r, unicode.Cc, unicode.Bidi_Control, unicode.Zl, unicode.Zp)
+	}); i >= 0 {
+		return fmt.Errorf("stdout has a control character at byte %d: %q", i, stdout)
+	}
+	for _, text := range call.Contains {
+		if !bytes.Contains(stdout, []byte(text)) {
+			return fmt.Errorf("stdout does not hold %q: %s", text, stdout)
+		}
+	}
+	return nil
 }
 
 type mcpClient struct {
@@ -652,6 +705,15 @@ func parseCase(data []byte, security bool) (contractCase, error) {
 	}
 	if tc.MCP != nil && tc.MCP.Error != "" && (tc.MCP.ListTools || tc.Schema != "" || len(tc.Equals) != 0) {
 		return tc, errors.New(`want "error" only with "tool", and without "schema" and "equals"`)
+	}
+	if tc.CLI != nil && tc.CLI.JSON && tc.CLI.Text {
+		return tc, errors.New(`want either "json" or "text" in "cli"`)
+	}
+	if tc.CLI != nil && !tc.CLI.Text && len(tc.CLI.Contains) != 0 {
+		return tc, errors.New(`want "contains" only with "text"`)
+	}
+	if tc.CLI != nil && tc.CLI.Text && (tc.Schema != "" || len(tc.Equals) != 0) {
+		return tc, errors.New(`want "text" without "schema" and "equals"`)
 	}
 	if security && len(tc.Absent) == 0 {
 		return tc, errors.New(`want "absent" in a security case`)
@@ -984,6 +1046,84 @@ func TestOnCommandLine(t *testing.T) {
 	})
 }
 
+func TestAsText(t *testing.T) {
+	t.Parallel()
+	args := []string{"search", "--json", "--", "--json"}
+	for _, tt := range []struct{ call, want cliCall }{
+		{cliCall{Args: args, JSON: true}, cliCall{Args: []string{"search", "--", "--json"}, Text: true}},
+		{cliCall{Args: args, ExitCode: 1}, cliCall{Args: []string{"search", "--", "--json"}, ExitCode: 1}},
+	} {
+		if got := tt.call.asText(); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("asText() = %+v, want %+v", got, tt.want)
+		}
+	}
+	if args[1] != "--json" {
+		t.Errorf("asText() changed the arguments of the call: %q", args)
+	}
+}
+
+func TestCheckText(t *testing.T) {
+	t.Parallel()
+	call := cliCall{Text: true, Contains: []string{"results: "}}
+	if _, err := call.answer(0, []byte("\tPier\nresults: 1\n"), nil); err != nil {
+		t.Errorf("answer() = %v, want nil", err)
+	}
+	for name, stdout := range map[string]string{
+		"escape sequence":     "results: 1\x1b[2J\n",
+		"bidirectional mark":  "results: 1\u202e\n",
+		"line separator":      "results: 1\u2028\n",
+		"not UTF-8":           "results: 1\xff\n",
+		"JSON":                `{"a": "results: "}` + "\n",
+		"empty":               "",
+		"no line end at last": "results: 1",
+		"missing text":        "result: 1\n",
+	} {
+		refused(t, name, func() error {
+			_, err := call.answer(0, []byte(stdout), nil)
+			return err
+		})
+	}
+}
+
+// The report of doctor and of index names hidden documents for the operator, and
+// every case refuses those names. So these two commands cannot be cases.
+func TestOperatorCommands(t *testing.T) {
+	program := programUnderTest(t)
+	program.indexCorpus(t)
+	check := func(call cliCall) answer {
+		t.Helper()
+		got, err := program.callCLI(t.Context(), call)
+		if err != nil {
+			t.Errorf("%q: %v", call.Args, err)
+		}
+		return got
+	}
+
+	// 12 documents of handbook, 5 of vault and 1 of pages are visible. The 2 unreadable ones are skipped.
+	check(cliCall{Args: []string{"index"}, Text: true, Contains: []string{"\ndocuments: 18\n", "\nskipped: 2\n"}})
+	check(cliCall{Args: []string{"index", "extra"}, ExitCode: 2})
+	check(cliCall{Args: []string{"doctor", "extra"}, ExitCode: 2})
+	doctor := func(status string, exitCode int) {
+		t.Helper()
+		message := "lorecite: the status of doctor is " + status + "\n"
+		got := check(cliCall{Args: []string{"doctor", "--json"}, ExitCode: exitCode, JSON: true, Stderr: message})
+		if err := (contractCase{Schema: "doctor", Equals: map[jsontext.Pointer]any{"/status": status}}).check(got); err != nil {
+			t.Error(err)
+		}
+		check(cliCall{Args: []string{"doctor"}, ExitCode: exitCode, Text: true, Stderr: message, Contains: []string{"\nstatus: " + status + "\n"}})
+	}
+	doctor("warning", 3) // for the skipped documents
+
+	if err := os.Remove(filepath.Join(program.dir, "index.db")); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"search", "ADR-0007"}, {"get", "decision.signal-relay"}, {"collections"}, {"status"}} {
+		check(cliCall{Args: args, ExitCode: 1})
+		check(cliCall{Args: slices.Insert(args, 1, "--json"), ExitCode: 1})
+	}
+	doctor("failure", 1)
+}
+
 func TestCheckRefusesChangedLists(t *testing.T) {
 	const list = `{"index_incomplete": true, "collections": [{"name": "vault", "documents": 1}]}`
 	const status = `{"index_incomplete": true, "built_at": "2026-01-02T03:04:05Z"}`
@@ -1212,6 +1352,10 @@ func TestParseCaseRefuses(t *testing.T) {
 		{"tool and list", `{"name": "a", "mcp": {"tool": "t", "list_tools": true}, "absent": ["x"]}`},
 		{"error and equals", `{"name": "a", "mcp": {"tool": "t", "error": "e"}, "equals": {"/a": 1}, "absent": ["x"]}`},
 		{"no pointer", `{"name": "a", "mcp": {"tool": "t"}, "equals": {"results": 1}, "absent": ["x"]}`},
+		{"JSON and text", `{"name": "a", "cli": {"args": [], "json": true, "text": true}, "absent": ["x"]}`},
+		{"contains without text", `{"name": "a", "cli": {"args": [], "contains": ["a"]}, "absent": ["x"]}`},
+		{"text and schema", `{"name": "a", "cli": {"args": [], "text": true}, "schema": "search", "absent": ["x"]}`},
+		{"text and equals", `{"name": "a", "cli": {"args": [], "text": true}, "equals": {"/a": 1}, "absent": ["x"]}`},
 	}
 	for _, tt := range tests {
 		refused(t, tt.name, func() error {

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Doctor report",
+  "description": "The report of the command doctor. It can name hidden documents, so it is for the operator only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "checks"],
+  "properties": {
+    "status": {
+      "description": "failure when a check fails, else warning when a check has a warning or is not verified, else pass.",
+      "enum": ["pass", "warning", "failure"]
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["check", "status", "message"],
+        "properties": {
+          "check": {
+            "description": "The name of the check. A later version can add a check.",
+            "type": "string"
+          },
+          "source": { "type": "string" },
+          "status": { "enum": ["pass", "warning", "failure", "not_verified"] },
+          "message": { "type": "string" },
+          "next": { "type": "string" },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["source", "path", "reason"],
+              "properties": {
+                "source": { "type": "string" },
+                "path": { "type": "string" },
+                "reason": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
