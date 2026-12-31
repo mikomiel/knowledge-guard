@@ -155,7 +155,7 @@ Each answer then has `index_incomplete: true`, and says no more about the change
 knowledge-guard: the number of documents changed too much. The new index is in use, but it is incomplete:
 source notes: 60 documents before, 112 now, 60 in the index
 Check each source. Accept its change only when it is right:
-knowledge-guard --config "knowledge-guard.yaml" index --accept-change notes
+knowledge-guard --config 'knowledge-guard.yaml' index --accept-change notes
 ```
 
 - `--accept-change` accepts every change of the named source in this one build. Repeat the flag for more sources. An unknown name is an error.
