@@ -1,0 +1,124 @@
+package read_test
+
+import (
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mikomiel/knowledge-guard/internal/index"
+	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/knowledge-guard/internal/read"
+)
+
+func TestWikilink(t *testing.T) {
+	t.Parallel()
+	// The index holds these documents, and only the policy of the reader hides them.
+	hidden := func(id string) string {
+		return "---\nid: '" + id + "'\nstatus: active\naliases: [Pay list, Twin]\n---\n# Pay\n\nx ^p1\n"
+	}
+	_, path := build(t, "",
+		"hr/Night rota.md", hidden("[[Night rota]]"),
+		"ops/Night rota.md", "---\nid: rota.night\naliases: [Roster, Twin, Same]\n---\nFirst ^top\n\n# Plan\n\n## Berth: one\n\nPara ^b-1\n\n# Other\n\n## Berth: one\n\nEnd 2^9\n\n^t2\n",
+		"a/Same.md", "a\n", "b/Same.md", "b\n", "c/one.md", "---\naliases: [Both]\n---\n", "c/two.md", "---\naliases: [Both]\n---\n",
+		".md", "", "Łódź.md", "l\n", "Z\u0301.md", "z\n", "old.md", "# A\r\rx ^cr \r\r# B\r", "literal.md", "---\nid: '[[Roster#None]]'\n---\n",
+		"people/Salary.md", hidden("salary"), "Root.MD", "r\n", "crew/Root.md", "c\n",
+		"Langs.md", "# C\n\n# C++\n\n# !!!\n\n# Section\n\n## D\n\n## D!\n\n# Tail ^h1\n",
+	)
+	strict, err := policy.New(policy.Config{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := read.New(path, fingerprint, policy.Rules{"vault": strict})
+	for link, want := range map[string]string{
+		"[[Night rota]]":                 "vault:ops/Night rota.md",
+		"![[night rota.md|300]]":         "vault:ops/Night rota.md",
+		"[[ops/Night rota]]":             "vault:ops/Night rota.md",
+		"[[rota.night]]":                 "vault:ops/Night rota.md",
+		"[[Roster]]":                     "vault:ops/Night rota.md",
+		"[[Twin]]":                       "vault:ops/Night rota.md",
+		"[[Night rota\\|text]]":          "vault:ops/Night rota.md",
+		"[[Night rota#]]":                "vault:ops/Night rota.md",
+		"[[Night rota#Berth: one|x]]":    "vault:ops/Night rota.md#berth-one",
+		"[[Night rota#Other#Berth one]]": "vault:ops/Night rota.md#berth-one-2",
+		"[[Night rota#^b-1]]":            "vault:ops/Night rota.md#berth-one",
+		"[[Night rota#^t2]]":             "vault:ops/Night rota.md#berth-one-2",
+		"[[old#^cr]]":                    "vault:old.md#a",
+		" [[ Night rota # Plan ]] ":      "vault:ops/Night rota.md#plan",
+		"[[Night rota# ^b-1 ]]":          "vault:ops/Night rota.md#berth-one",
+		"[[Langs#c++]]":                  "vault:Langs.md#c-2", // The equal heading comes before the equal locator.
+		"[[Langs#Section]]":              "vault:Langs.md#section-2",
+		"[[Langs#Section # D!]]":         "vault:Langs.md#d-2",
+		"[[łódź]]":                       "vault:Łódź.md",
+		"[[Ź]]":                          "vault:Z\u0301.md",
+		"[[Langs#C?]]":                   "vault:Langs.md#c",
+		"[[Langs#^h1]]":                  "vault:Langs.md#tail-h1",
+		"[[/Root]]":                      "vault:Root.MD",
+		"[[/crew/Root.md]]":              "vault:crew/Root.md",
+		"[[a/Same]]":                     "vault:a/Same.md",
+		"[[Ło\u0301dź]]":                 "vault:Łódź.md",
+		"[[Roster#None]]":                "vault:literal.md", // A doc_id comes first.
+	} {
+		if got, err := r.Read(t.Context(), read.Request{Document: link}); err != nil || got.Source != want {
+			t.Errorf("%s: source %q, error %v, want %q", link, got.Source, err, want)
+		}
+	}
+	for link, want := range map[string]error{
+		"[[Same]]": read.ErrLink, "[[Root]]": read.ErrLink, "[[/Same]]": policy.ErrNotFound, "[[Both]]": read.ErrLink, "[[Night rota#None]]": read.ErrSection, "[[Night rota#^b]]": read.ErrSection,
+		"[[Night rota#^9]]": read.ErrSection,
+		"[[Salary]]":        policy.ErrNotFound, "[[Pay list]]": policy.ErrNotFound, "[[Salary#Pay]]": policy.ErrNotFound,
+		"[[Salary#None]]": policy.ErrNotFound, "[[Salary#^p1]]": policy.ErrNotFound, "[[people/Salary]]": policy.ErrNotFound,
+		"[[None]]": policy.ErrNotFound, "[[rota]]": policy.ErrNotFound, "[[#Plan]]": policy.ErrNotFound,
+		"[[]]": policy.ErrNotFound, "[[Night rota|a]] [[b]]": policy.ErrNotFound, "Night rota": policy.ErrNotFound,
+	} {
+		if _, err := r.Read(t.Context(), read.Request{Document: link}); err != want {
+			t.Errorf("%s: error %v, want %v", link, err, want)
+		}
+	}
+	for request, want := range map[read.Request][2]string{
+		{Document: "[[Night rota#^top]]"}:                   {"full", ""},
+		{Document: "[[Night rota#^b-1]]", Section: "other"}: {"section", "#other"},
+		{Document: "[[Night rota#Other]]", Mode: "section"}: {"section", "#other"},
+		{Document: "[[Night rota#None]]", Mode: "summary"}:  {"summary", ""},
+	} {
+		if got := mustRead(t, r, request); got.Mode != want[0] || got.Source != "vault:ops/Night rota.md"+want[1] {
+			t.Errorf("%+v: mode %s of %s, want %q", request, got.Mode, got.Source, want)
+		}
+	}
+	if _, err := r.Read(t.Context(), read.Request{Document: "[[Night rota#^top]]", Mode: "section"}); !errors.Is(err, read.ErrRequest) {
+		t.Errorf("a block before the first heading in the mode section: error %v, want %v", err, read.ErrRequest)
+	}
+}
+
+// The reader is stricter than the build, for one source only.
+func TestWikilinkUsesThePolicyOfTheSource(t *testing.T) {
+	t.Parallel()
+	const crew = "---\naudience: crew\n---\na\n"
+	path := filepath.Join(t.TempDir(), "index.db")
+	none, onlyCrew := audiences(t), audiences(t, "crew")
+	if _, err := index.Build(t.Context(), path, fingerprint, time.Now(), policy.Rules{"vault": onlyCrew, "book": onlyCrew},
+		[]index.Source{texts("vault", crew), texts("book", crew)}); err != nil {
+		t.Fatal(err)
+	}
+	r := read.New(path, fingerprint, policy.Rules{"vault": onlyCrew, "book": none})
+	if got := mustRead(t, r, read.Request{Document: "[[0]]"}); got.Source != "vault:0.md" {
+		t.Errorf("source %q, want the visible document", got.Source)
+	}
+	if _, err := r.Read(t.Context(), read.Request{Document: "[[0#None]]"}); err != read.ErrSection {
+		t.Errorf("error %v, want %v", err, read.ErrSection)
+	}
+}
+
+// The work for a link must not be its length times the number of sections.
+func TestLongWikilink(t *testing.T) {
+	t.Parallel()
+	r, _ := build(t, "", "big.md", strings.Repeat("# a\n\n", 2000))
+	start := time.Now()
+	if _, err := r.Read(t.Context(), read.Request{Document: "[[big#" + strings.Repeat("a-", 150_000) + "]]"}); err != read.ErrSection {
+		t.Errorf("error %v, want %v", err, read.ErrSection)
+	}
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("a long link took %v", took)
+	}
+}
