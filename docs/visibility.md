@@ -2,7 +2,7 @@
 
 **Status:** the program can index, search and read documents. It has no scanner yet. The parts of this page about it describe what `internal/policy` does for a later version. [Configuration](configuration.md) describes the keys of the policy.
 
-One policy decides which documents a reader can see. It fails closed: a document is hidden when the policy does not know a value or cannot read the metadata.
+The policy of its source decides whether a reader can see a document. This is the policy of the configuration file, unless the source has [its own](configuration.md#a-policy-for-one-source). It fails closed: a document is hidden when the policy does not know a value or cannot read the metadata.
 
 ## What is hidden by default
 

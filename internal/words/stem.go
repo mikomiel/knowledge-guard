@@ -11,10 +11,10 @@ const minStem = 3
 // needs no entry, because cutEnding also drops that "i".
 var (
 	// Cases of Polish nouns and adjectives. The single vowels also cover the
-	// silent "e" and the "y" of English words.
+	// silent "e" and the "y" of English words, and "oe" the plural "tomatoes".
 	nounEndings = []string{
 		"owi", "ami", "ymi", "ego", "emu", "ach", "ich", "ych",
-		"om", "em", "ym", "ow", "ej", "a", "e", "o", "u", "y",
+		"om", "em", "ym", "ow", "ej", "oe", "a", "e", "o", "u", "y",
 	}
 	// These also end the base of many words. Cutting them once more gives
 	// "system, systemy", "rozmowa, rozmowie" and "window, windows" one stem.

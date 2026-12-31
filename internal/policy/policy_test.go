@@ -255,3 +255,24 @@ func ExampleErrNotFound() {
 	//  document not found
 	//  document not found
 }
+
+func TestRulesHideAnUnknownSource(t *testing.T) {
+	t.Parallel()
+	p, err := policy.New(policy.Config{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := policy.Rules{"notes": p}
+	if !rules["notes"].Visible(policy.Metadata{}) {
+		t.Error("the known source is hidden")
+	}
+	if rules["other"].Visible(policy.Metadata{}) {
+		t.Error("Visible() shows a document of an unknown source")
+	}
+	if admission, err := rules["other"].Admit(t.Context(), policy.Metadata{}, policy.Document{}); err != nil || admission.Allowed {
+		t.Errorf("Admit() = %+v, %v", admission, err)
+	}
+	if _, err := rules["other"].Release(policy.Metadata{}, false, "text"); !errors.Is(err, policy.ErrNotFound) {
+		t.Errorf("Release() error = %v", err)
+	}
+}

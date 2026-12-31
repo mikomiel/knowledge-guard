@@ -84,6 +84,15 @@ setting settings
 warning warnings
 window windows
 system systems
+tomato tomatoes
+potato potatoes
+hero heroes
+echo echoes echoed echoing
+veto vetoes vetoed
+canoe canoes
+shoe shoes
+horseshoe horseshoes
+toe toes
 claim claims claimed claiming
 follow follows followed following
 approach approaches approached approaching
@@ -118,6 +127,7 @@ func TestOtherWordsKeepOtherStems(t *testing.T) {
 		{"port", "porter"}, {"passenger", "passage"}, {"string", "strong"}, {"thing", "thin"},
 		{"glass", "glad"}, {"status", "station"}, {"repeat", "repair"}, {"relay", "relax"},
 		{"command", "comment"}, {"universe", "unit"}, {"need", "new"}, {"top", "topic"}, {"process", "product"},
+		{"do", "does"}, {"go", "goes"}, {"shoe", "show"},
 	} {
 		if a, b := only(t, pair[0]).Stem, only(t, pair[1]).Stem; a == b {
 			t.Errorf("%s and %s share the stem %q", pair[0], pair[1], a)

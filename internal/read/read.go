@@ -72,11 +72,11 @@ type Heading struct {
 // Reader reads from one index file. It is safe for concurrent use.
 type Reader struct {
 	path, fingerprint string
-	rules             *policy.Policy
+	rules             policy.Rules
 }
 
 // New does not open the file. Each read uses the file that is there then.
-func New(path, fingerprint string, rules *policy.Policy) *Reader {
+func New(path, fingerprint string, rules policy.Rules) *Reader {
 	return &Reader{path: path, fingerprint: fingerprint, rules: rules}
 }
 
@@ -121,7 +121,8 @@ func (r *Reader) read(ctx context.Context, request Request) (Answer, error) {
 		return Answer{}, err
 	}
 	// Nothing about the document may be in an error before this decision.
-	if !r.rules.Visible(d.meta) {
+	rules := r.rules[d.source]
+	if !rules.Visible(d.meta) {
 		return Answer{}, policy.ErrNotFound
 	}
 	section := cmp.Or(request.Section, cited)
@@ -149,7 +150,7 @@ func (r *Reader) read(ctx context.Context, request Request) (Answer, error) {
 		return Answer{}, ErrSection
 	}
 
-	a := &answerer{rules: r.rules, document: d}
+	a := &answerer{rules: rules, document: d}
 	citation := index.Citation(d.source, d.commit, d.path, section)
 	a.answer = Answer{
 		DocID:           a.show(d.docID),

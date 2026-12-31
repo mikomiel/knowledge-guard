@@ -52,7 +52,7 @@ func ValidCitation(s string) bool {
 }
 
 type writer struct {
-	rules  *policy.Policy
+	rules  policy.Rules
 	report Report
 	// owners holds the citation of the document for each doc_id.
 	owners                               map[string]string
@@ -60,7 +60,7 @@ type writer struct {
 	document, identifier, section, terms *sql.Stmt
 }
 
-func write(ctx context.Context, file, fingerprint string, rules *policy.Policy, sources []Source) (_ Report, err error) {
+func write(ctx context.Context, file, fingerprint string, rules policy.Rules, sources []Source) (_ Report, err error) {
 	// The file is thrown away after an error, so it needs no journal.
 	db, err := open(file, "mode=rw&_pragma=journal_mode(OFF)&_pragma=synchronous(OFF)")
 	if err != nil {
@@ -123,6 +123,7 @@ func (w *writer) add(ctx context.Context, s Source, file source.File) (problem s
 	if file.Problem != "" {
 		return file.Problem, nil
 	}
+	rules := w.rules[s.Name]
 	parse := s.Fields.ParseMarkdown
 	switch strings.ToLower(path.Ext(file.Path)) {
 	case ".md", ".markdown", ".mdx":
@@ -136,7 +137,7 @@ func (w *writer) add(ctx context.Context, s Source, file source.File) (problem s
 	if parseErr == nil {
 		meta = policy.Metadata{Audience: d.Audience, Status: d.Status, Sensitivity: d.Sensitivity, SourceClass: d.SourceClass}
 	}
-	admission, scanErr := w.rules.Admit(ctx, meta, policy.Document{Source: s.Name, Path: file.Path, Text: string(file.Text)})
+	admission, scanErr := rules.Admit(ctx, meta, policy.Document{Source: s.Name, Path: file.Path, Text: string(file.Text)})
 	if err := ctx.Err(); err != nil {
 		return "", err // A canceled scan is not a problem of the document.
 	}
@@ -150,7 +151,7 @@ func (w *writer) add(ctx context.Context, s Source, file source.File) (problem s
 
 	cited := Citation(s.Name, s.Commit, file.Path, "")
 	// The sanitizer can change a path, and then the citation names another file.
-	released, err := w.rules.Release(meta, admission.Flagged, cited)
+	released, err := rules.Release(meta, admission.Flagged, cited)
 	if err != nil {
 		return "", err
 	}
@@ -163,7 +164,7 @@ func (w *writer) add(ctx context.Context, s Source, file source.File) (problem s
 		return "the id has the form of a citation of the source " + name, nil
 	}
 	// An answer must name the id that the document has, and not a changed one.
-	if released, err = w.rules.Release(meta, admission.Flagged, docID); err != nil {
+	if released, err = rules.Release(meta, admission.Flagged, docID); err != nil {
 		return "", err
 	}
 	if released.Text() != docID {

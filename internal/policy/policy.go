@@ -120,6 +120,10 @@ type Policy struct {
 	ready   bool
 }
 
+// Rules holds the policy of each source by its name. A source that is not in it
+// has no policy, and a nil [Policy] hides every document.
+type Rules map[string]*Policy
+
 // New checks the configuration. A nil scanner means that no scan is configured.
 func New(config Config, scanner Scanner) (*Policy, error) {
 	for _, list := range []struct {

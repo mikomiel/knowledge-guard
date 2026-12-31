@@ -48,16 +48,17 @@ policy:
 	if err != nil {
 		t.Fatal(err)
 	}
+	rules := policy.Config{
+		Status:      policy.Filter{Allow: []string{"active", "2"}, Required: true},
+		Sensitivity: policy.Filter{Allow: []string{"public"}},
+	}
 	want := &config.Config{
 		Index: filepath.Join(real, "index.db"),
 		Sources: []config.Source{
-			{Name: "handbook", Path: filepath.Join(dir, "docs"), Git: true},
-			{Name: "vault", Path: filepath.Join(dir, "notes")},
+			{Name: "handbook", Path: filepath.Join(dir, "docs"), Git: true, Policy: rules},
+			{Name: "vault", Path: filepath.Join(dir, "notes"), Policy: rules},
 		},
-		Policy: policy.Config{
-			Status:      policy.Filter{Allow: []string{"active", "2"}, Required: true},
-			Sensitivity: policy.Filter{Allow: []string{"public"}},
-		},
+		Policy: rules,
 	}
 	got, err := config.Load(file)
 	if err != nil {
@@ -213,13 +214,19 @@ func TestIsDocument(t *testing.T) {
 }
 
 func example() *config.Config {
-	return &config.Config{
-		Index:   "/data/index.db",
-		Sources: []config.Source{{Name: "handbook", Path: "/data/handbook", Git: true}, {Name: "vault", Path: "/data/vault"}},
-		Policy: policy.Config{
+	rules := func() policy.Config {
+		return policy.Config{
 			AllowAudiences: []string{"crew", "office"},
 			Status:         policy.Filter{Allow: []string{"active", "draft"}},
+		}
+	}
+	return &config.Config{
+		Index: "/data/index.db",
+		Sources: []config.Source{
+			{Name: "handbook", Path: "/data/handbook", Git: true, Policy: rules()},
+			{Name: "vault", Path: "/data/vault", Policy: rules()},
 		},
+		Policy: rules(),
 	}
 }
 
@@ -232,19 +239,22 @@ func TestFingerprint(t *testing.T) {
 	}
 
 	same := map[string]func(*config.Config){
-		"index":          func(c *config.Config) { c.Index = "/other.db" },
-		"order of allow": func(c *config.Config) { c.Policy.Status.Allow = []string{"draft", "active"} },
-		"empty list":     func(c *config.Config) { c.Policy.Sensitivity.Allow = []string{} },
+		"index":             func(c *config.Config) { c.Index = "/other.db" },
+		"order of allow":    func(c *config.Config) { c.Policy.Status.Allow = []string{"draft", "active"} },
+		"order in a source": func(c *config.Config) { c.Sources[0].Policy.Status.Allow = []string{"draft", "active"} },
+		"empty list":        func(c *config.Config) { c.Policy.Sensitivity.Allow = []string{} },
 	}
 	other := map[string]func(*config.Config){
-		"name":              func(c *config.Config) { c.Sources[0].Name = "book" },
-		"path":              func(c *config.Config) { c.Sources[0].Path = "/data/book" },
-		"git":               func(c *config.Config) { c.Sources[0].Git = false },
-		"fewer sources":     func(c *config.Config) { c.Sources = c.Sources[:1] },
-		"audience":          func(c *config.Config) { c.Policy.AllowAudiences = []string{"crew"} },
-		"joined audiences":  func(c *config.Config) { c.Policy.AllowAudiences = []string{"crewoffice"} },
-		"required":          func(c *config.Config) { c.Policy.Status.Required = true },
-		"value in a filter": func(c *config.Config) { c.Policy.Status.Allow = []string{"active"} },
+		"name":                       func(c *config.Config) { c.Sources[0].Name = "book" },
+		"path":                       func(c *config.Config) { c.Sources[0].Path = "/data/book" },
+		"git":                        func(c *config.Config) { c.Sources[0].Git = false },
+		"fewer sources":              func(c *config.Config) { c.Sources = c.Sources[:1] },
+		"audience":                   func(c *config.Config) { c.Policy.AllowAudiences = []string{"crew"} },
+		"joined audiences":           func(c *config.Config) { c.Policy.AllowAudiences = []string{"crewoffice"} },
+		"required":                   func(c *config.Config) { c.Policy.Status.Required = true },
+		"value in a filter":          func(c *config.Config) { c.Policy.Status.Allow = []string{"active"} },
+		"policy of the first source": func(c *config.Config) { c.Sources[0].Policy.AllowAudiences = nil },
+		"policy of the last source":  func(c *config.Config) { c.Sources[1].Policy.AllowAudiences = nil },
 		"another filter": func(c *config.Config) {
 			c.Policy.Status, c.Policy.Sensitivity = c.Policy.Sensitivity, c.Policy.Status
 		},
@@ -268,5 +278,50 @@ func TestFingerprint(t *testing.T) {
 	c.Fingerprint()
 	if c.Policy.Status.Allow[0] != "draft" {
 		t.Error("Fingerprint() changed the configuration")
+	}
+}
+
+// What the policy of a source leaves out must never show more.
+func TestSourcePolicy(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	load := func(own string) (*config.Config, error) {
+		file := filepath.Join(dir, "knowledge-guard.yaml")
+		text := "index: index.db\nsources:\n  - {name: notes, path: .}\n  - {name: own, path: ., policy: " + own + "}\n" +
+			"policy:\n  allow_audiences: [crew]\n  status: {allow: [active], required: true}\n  sensitivity: {allow: [public]}\n"
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return config.Load(file)
+	}
+	required := policy.Filter{Required: true}
+	for own, want := range map[string]policy.Config{
+		"{}":                            {Status: required},
+		"{allow_audiences: [office]}":   {AllowAudiences: []string{"office"}, Status: required},
+		"{status: {allow: [draft]}}":    {Status: policy.Filter{Allow: []string{"draft"}, Required: true}},
+		"{status: {required: false}}":   {},
+		"{sensitivity: {allow: [low]}}": {Status: required, Sensitivity: policy.Filter{Allow: []string{"low"}}},
+	} {
+		c, err := load(own)
+		if err != nil {
+			t.Errorf("%s: Load() error = %v", own, err)
+			continue
+		}
+		if !reflect.DeepEqual(c.Sources[1].Policy, want) {
+			t.Errorf("%s: policy = %+v, want %+v", own, c.Sources[1].Policy, want)
+		}
+		if !reflect.DeepEqual(c.Sources[0].Policy, c.Policy) {
+			t.Errorf("%s: the other source has the policy %+v", own, c.Sources[0].Policy)
+		}
+	}
+	for own, want := range map[string]string{
+		"null":                        "sources[1].policy: must be a mapping",
+		"{audience: [crew]}":          "sources[1].policy.audience: unknown key",
+		"{status: {allow: active}}":   "sources[1].policy.status.allow: must be a list",
+		"{status: {required: maybe}}": "sources[1].policy.status.required: must be true or false",
+	} {
+		if _, err := load(own); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: Load() error = %v, want %q", own, err, want)
+		}
 	}
 }

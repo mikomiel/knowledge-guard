@@ -91,36 +91,36 @@ func TestSanitize(t *testing.T) {
 	}
 }
 
-// Four times the input takes about 4 times as long, and 16 times with a
-// quadratic algorithm. A comparison needs no limit that depends on the machine.
+// One text takes about as long as 16 texts of a 16th of its size, and 16 times as
+// long with a quadratic algorithm. Both runs are equally long, so other load on
+// the machine slows them equally.
 func TestSanitizeIsLinear(t *testing.T) {
-	const size = 1 << 20
-	small, large := hostile(size/4), hostile(size)
+	const size, parts = 1 << 20, 16
+	small, large := hostile(size/parts), hostile(size)
 	for name := range large {
 		t.Run(name, func(t *testing.T) {
-			// Other load on the machine can only add time: keep the best of a few runs.
-			short, long := time.Hour, time.Hour
+			many, one := time.Hour, time.Hour
 			for range 6 {
-				short = min(short, sanitizeTime(t, small[name]))
-				long = min(long, sanitizeTime(t, large[name]))
-				if long < 8*short {
+				many = min(many, sanitizeTime(t, small[name], parts))
+				one = min(one, sanitizeTime(t, large[name], 1))
+				if one < 4*many {
 					return
 				}
 			}
-			t.Errorf("%v for %d bytes, but %v for %d bytes", short, len(small[name]), long, len(large[name]))
+			t.Errorf("%v for %d times %d bytes, but %v for %d bytes", many, parts, len(small[name]), one, len(large[name]))
 		})
 	}
 }
 
-func sanitizeTime(t *testing.T, text string) time.Duration {
+func sanitizeTime(t *testing.T, text string, times int) time.Duration {
 	t.Helper()
 	begin := time.Now()
-	got := sanitizeHTML(text)
-	spent := time.Since(begin)
-	if got == text {
-		t.Error("the active tag at the end is still there")
+	for range times {
+		if sanitizeHTML(text) == text {
+			t.Error("the active tag at the end is still there")
+		}
 	}
-	return spent
+	return time.Since(begin)
 }
 
 // hostile returns inputs of about size bytes.
