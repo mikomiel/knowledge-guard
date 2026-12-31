@@ -122,24 +122,30 @@ func (l link) section(sections []part) int {
 			return false
 		})
 	}
-	find := func(headings []string, equal func(heading, wanted string) bool) int {
+	// The locator of each heading without letters and digits is the same, so it says nothing.
+	locator := func(heading string) string {
+		if !strings.ContainsFunc(heading, isWord) {
+			return ""
+		}
+		return doc.Locator(heading)
+	}
+	type wanted struct{ heading, locator string }
+	headings := make([]wanted, len(l.headings)) // One time, because a link can be long.
+	for i, heading := range l.headings {
+		headings[i] = wanted{heading, locator(heading)}
+	}
+	find := func(equal func(string, wanted) bool) int {
 		return slices.IndexFunc(sections, func(s part) bool {
 			first := len(s.hierarchy) - len(headings)
 			return first >= 0 && slices.EqualFunc(s.hierarchy[first:], headings, equal)
 		})
 	}
-	if at := find(l.headings, strings.EqualFold); at >= 0 {
+	same := func(heading string, w wanted) bool { return strings.EqualFold(heading, w.heading) }
+	if at := find(same); at >= 0 {
 		return at
 	}
-	locators := make([]string, len(l.headings)) // One time, because a link can be long.
-	for i, heading := range l.headings {
-		if !strings.ContainsFunc(heading, isWord) {
-			return -1 // Its locator is the same for all headings of this kind.
-		}
-		locators[i] = doc.Locator(heading)
-	}
-	return find(locators, func(heading, locator string) bool {
-		return strings.ContainsFunc(heading, isWord) && doc.Locator(heading) == locator
+	return find(func(heading string, w wanted) bool {
+		return same(heading, w) || w.locator != "" && locator(heading) == w.locator
 	})
 }
 
