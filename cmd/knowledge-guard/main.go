@@ -244,7 +244,7 @@ func buildSources(ctx context.Context, c *config.Config, rules policy.Rules, acc
 		if err != nil {
 			return index.Report{}, nil, fmt.Errorf("source %s: %w", s.Name, err)
 		}
-		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields,
+		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields, Obsidian: s.Obsidian,
 			Limit: index.Limit{Percent: s.Drift.Percent, Minimum: s.Drift.Minimum, Accept: slices.Contains(accepted, s.Name)}})
 		if !s.Git {
 			continue

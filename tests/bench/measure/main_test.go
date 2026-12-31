@@ -212,6 +212,7 @@ sources:
     git: true
   - name: vault
     path: '../it''s/corpus/vault'
+    syntax: obsidian
 policy:
   allow_audiences: []
   status: {allow: [active], required: false}

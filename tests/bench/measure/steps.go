@@ -553,6 +553,7 @@ sources:
     git: true
   - name: vault
     path: %s
+    syntax: obsidian
 policy:
   allow_audiences: []
   status: {allow: [active], required: false}
