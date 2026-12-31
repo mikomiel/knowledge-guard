@@ -1,0 +1,6 @@
+{
+  "name": "mcp-comment-search",
+  "mcp": { "tool": "search_knowledge", "arguments": { "query": "długość nabrzeża po remoncie" } },
+  "schema": "search",
+  "absent": ["Sprawdzić długość", "remoncie. %%"]
+}

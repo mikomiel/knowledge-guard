@@ -33,6 +33,12 @@ A document is visible only if it passes every rule.
 
 The policy decides when a document enters the index and again when text is shown. After a change of the policy, run `index` again: a search or a read refuses an index that was built with another policy. Also start a running MCP server again, because it reads the configuration only at its start.
 
+## Comments and links
+
+Comments of Obsidian are removed only from a source with [`syntax: obsidian`](configuration.md#obsidian-vaults). In every other source `%%` is text, and HTML comments stay in all sources.
+
+A visible note can name a hidden one in a link or an embed. This is the text of the visible note, so it is shown. Nothing of the hidden note is added.
+
 ## Scan
 
 A scanner can check each document when it is indexed. It can pass, flag or block the document. A scanner that fails, or that gives an unknown answer, also blocks the document. Without a scanner, nothing is flagged. The program contains no rules that find secrets.
