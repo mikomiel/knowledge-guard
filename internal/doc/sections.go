@@ -22,32 +22,36 @@ const (
 // markdown is the CommonMark parser of goldmark with limits against input
 // that takes goldmark v2.2.1 a time that grows with the square of its size.
 // Each call of Parse has its own state, so all goroutines can share it.
-var markdown = parser.New(
-	parser.WithDefaultParsers(false),
-	parser.WithBlockParsers(
-		util.Prioritized(parser.NewSetextHeadingParser(), 100),
-		util.Prioritized(parser.NewThematicBreakParser(), 200),
-		util.Prioritized[parser.BlockParser](depthLimit{parser.NewListParser()}, 300),
-		util.Prioritized(parser.NewListItemParser(), 400),
-		util.Prioritized(parser.NewCodeBlockParser(), 500),
-		util.Prioritized[parser.BlockParser](headingLimit{parser.NewATXHeadingParser()}, 600),
-		util.Prioritized(parser.NewFencedCodeBlockParser(), 700),
-		util.Prioritized[parser.BlockParser](depthLimit{parser.NewBlockquoteParser()}, 800),
-		util.Prioritized(parser.NewHTMLBlockParser(), 900),
-		util.Prioritized(parser.NewParagraphParser(), 1000),
-	),
-	parser.WithInlineParsers(
-		util.Prioritized(parser.NewCodeSpanParser(), 100),
-		util.Prioritized(parser.NewLinkParser(), 200),
-		util.Prioritized(parser.NewAutoLinkParser(), 300),
-		util.Prioritized(parser.NewRawHTMLParser(), 400),
-		util.Prioritized(parser.NewEmphasisParser(), 500),
-	),
-	parser.WithParagraphTransformers(
-		util.Prioritized[parser.ParagraphTransformer](paragraphLimit{}, 0),
-		util.Prioritized(parser.LinkReferenceParagraphTransformer, 100),
-	),
-)
+var markdown = newParser(parser.LinkReferenceParagraphTransformer)
+
+func newParser(definitions parser.ParagraphTransformer) parser.Parser {
+	return parser.New(
+		parser.WithDefaultParsers(false),
+		parser.WithBlockParsers(
+			util.Prioritized(parser.NewSetextHeadingParser(), 100),
+			util.Prioritized(parser.NewThematicBreakParser(), 200),
+			util.Prioritized[parser.BlockParser](depthLimit{parser.NewListParser()}, 300),
+			util.Prioritized(parser.NewListItemParser(), 400),
+			util.Prioritized(parser.NewCodeBlockParser(), 500),
+			util.Prioritized[parser.BlockParser](headingLimit{parser.NewATXHeadingParser()}, 600),
+			util.Prioritized(parser.NewFencedCodeBlockParser(), 700),
+			util.Prioritized[parser.BlockParser](depthLimit{parser.NewBlockquoteParser()}, 800),
+			util.Prioritized(parser.NewHTMLBlockParser(), 900),
+			util.Prioritized(parser.NewParagraphParser(), 1000),
+		),
+		parser.WithInlineParsers(
+			util.Prioritized(parser.NewCodeSpanParser(), 100),
+			util.Prioritized(parser.NewLinkParser(), 200),
+			util.Prioritized(parser.NewAutoLinkParser(), 300),
+			util.Prioritized(parser.NewRawHTMLParser(), 400),
+			util.Prioritized(parser.NewEmphasisParser(), 500),
+		),
+		parser.WithParagraphTransformers(
+			util.Prioritized[parser.ParagraphTransformer](paragraphLimit{}, 0),
+			util.Prioritized(definitions, 100),
+		),
+	)
+}
 
 // depthLimit reads a list or a quote below maxDepth other blocks as plain text.
 // A blank line continues every open list, so deep lists make each line slow.
@@ -76,7 +80,7 @@ type headingLimit struct{ parser.BlockParser }
 func (p headingLimit) Open(parent ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
 	node, state := p.BlockParser.Open(parent, reader, pc)
 	if heading, ok := node.(*ast.Heading); ok {
-		limitText(heading, reader.Source())
+		limitText(heading, reader.Source(), pc)
 	}
 	return node, state
 }
@@ -84,11 +88,14 @@ func (p headingLimit) Open(parent ast.Node, reader text.Reader, pc parser.Contex
 // The underlined text of a Setext heading is a paragraph first.
 type paragraphLimit struct{}
 
-func (paragraphLimit) Transform(p *ast.Paragraph, reader text.Reader, _ parser.Context) {
-	limitText(p, reader.Source())
+func (paragraphLimit) Transform(p *ast.Paragraph, reader text.Reader, pc parser.Context) {
+	limitText(p, reader.Source(), pc)
 }
 
-func limitText(block ast.BlockNode, source []byte) {
+// truncated has a value in the context of a Parse that dropped text.
+var truncated = parser.NewContextKey()
+
+func limitText(block ast.BlockNode, source []byte, pc parser.Context) {
 	room := maxText
 	lines := block.Source()
 	for i, line := range lines {
@@ -105,6 +112,7 @@ func limitText(block ast.BlockNode, source []byte) {
 			i++
 		}
 		block.SetSource(lines[:i])
+		pc.Set(truncated, true)
 		return
 	}
 }
@@ -129,7 +137,7 @@ func sections(raw []byte, bodyStart int) []Section {
 			start += bytes.IndexByte(raw[start:], '\n') + 1
 		}
 		bodyLine = line
-		title := visibleText(heading, body)
+		title := joinSpaces(headingText(heading, body, true))
 		if len(list) > 0 {
 			list[len(list)-1].OwnEnd = start
 		}
@@ -146,7 +154,7 @@ func sections(raw []byte, bodyStart int) []Section {
 			Level:     heading.Level,
 			Title:     title,
 			Hierarchy: append(hierarchy, title),
-			Locator:   locators.add(title),
+			Locator:   locators.add(Locator(title), 1),
 			Start:     start,
 			OwnEnd:    len(raw),
 			End:       len(raw),
@@ -155,11 +163,18 @@ func sections(raw []byte, bodyStart int) []Section {
 	return list
 }
 
-// visibleText returns the text of a heading that a reader sees. It does not
-// call itself, because the nesting of the markup has no limit.
-func visibleText(heading ast.Node, body []byte) string {
+// headingText returns the text of a heading without its markup, with or without the
+// text of its images. It does not call itself, because the nesting of the markup has
+// no limit.
+func headingText(heading ast.Node, body []byte, images bool) string {
 	var b strings.Builder
 	for n := heading.FirstChild(); n != nil; n = following(n, heading) {
+		if _, image := n.(*ast.Image); image && !images {
+			for n.LastChild() != nil {
+				n = n.LastChild()
+			}
+			continue
+		}
 		switch n := n.(type) {
 		case *ast.Text:
 			b.WriteString(n.Value.Value(body))
@@ -177,8 +192,11 @@ func visibleText(heading ast.Node, body []byte) string {
 			}
 		}
 	}
-	return strings.Join(strings.Fields(b.String()), " ")
+	return b.String()
 }
+
+// joinSpaces returns the text as a reader sees it.
+func joinSpaces(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 // following returns the node after n below root in the order of the text.
 func following(n, root ast.Node) ast.Node {
@@ -194,18 +212,18 @@ func following(n, root ast.Node) ast.Node {
 	return nil
 }
 
-// locatorSet holds the locators of one document with the last number that was
-// tried for each.
+// locatorSet holds the locators or the anchors of one document with the last number
+// that was tried for each.
 type locatorSet map[string]int
 
-func (used locatorSet) add(title string) string {
-	base := Locator(title)
+// add returns base, or base with the next free number after first.
+func (used locatorSet) add(base string, first int) string {
 	locator := base
-	for used[locator] > 0 {
+	for _, found := used[locator]; found; _, found = used[locator] {
 		used[base]++
 		locator = base + "-" + strconv.Itoa(used[base])
 	}
-	used[locator] = 1
+	used[locator] = first
 	return locator
 }
 
