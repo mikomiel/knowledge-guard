@@ -95,6 +95,25 @@ func TestNamesOfLinks(t *testing.T) {
 	}
 }
 
+// A wikilink has only the base name of a file, or the path from the root of the source.
+func TestNamesInWikilinks(t *testing.T) {
+	t.Parallel()
+	dir, _ := repository(t, map[string]string{"sub/img.png": "x", "sub/a.md": "x", "top.png": "x"})
+	for name, target := range map[string]string{"sub/Link.md": "a.md", "sub/Pic.png": "img.png", "sub/far": t.TempDir(), "sub/.md": "a.md"} {
+		if err := os.Symlink(target, filepath.Join(dir, filepath.FromSlash(name))); err != nil {
+			t.Skip(err)
+		}
+	}
+	commit := commitAll(t, dir)
+	for _, isGit := range []bool{false, true} {
+		n := readNames(t, config.Source{Path: dir, Git: isGit}, commit)
+		answers(t, "OpaqueName", n.OpaqueName, true, "link", "LINK.md", "pic.PNG", "far", "sub/link", "/Sub/Pic.png", "sub/FAR/gone.png")
+		answers(t, "OpaqueName", n.OpaqueName, false, "", "pic", "/pic.png", "far/gone.png", "gone.png", "img.png", "a", "sub", "sub/a.md", "sub/gone", "/gone")
+		answers(t, "Attachment", n.Attachment, true, "/top.png", "/sub/img.png")
+		answers(t, "Attachment", n.Attachment, false, "/img.png", "pic.png")
+	}
+}
+
 func TestNamesOfSubmodules(t *testing.T) {
 	t.Parallel()
 	dir, object := repository(t, nil)
