@@ -26,6 +26,9 @@ const (
 	notVerified = "not_verified"
 )
 
+// docs is a full address: an installed program comes without these files.
+const docs = "https://github.com/mikomiel/lorecite/blob/main/docs/"
+
 // diagnosis is the report of doctor. It names hidden documents, so it is for the
 // operator only: no server may use it.
 type diagnosis struct {
@@ -118,7 +121,7 @@ func diagnose(ctx context.Context, file string) diagnosis {
 		if _, unknown := errors.AsType[config.UnknownProfile](wrong); unknown {
 			message = "a source uses a profile that the file does not have. The command index names it"
 		}
-		d.add("configuration", failure, message, "Correct the configuration, see docs/configuration.md")
+		d.add("configuration", failure, message, "Correct the configuration, see "+docs+"configuration.md")
 	}
 	if c == nil {
 		for _, name := range []string{"git", "source", "index", "build", "changes", "documents", "skipped"} {
@@ -151,7 +154,7 @@ func diagnose(ctx context.Context, file string) diagnosis {
 			d.add("source", failure, "it cannot be read: "+err.Error(), "Check the path and the permissions of this source").Source = s.Name
 			continue
 		case count == 0:
-			d.add("source", warning, "it has no document", "Check path, include and exclude of this source, see docs/configuration.md").Source = s.Name
+			d.add("source", warning, "it has no document", "Check path, include and exclude of this source, see "+docs+"configuration.md").Source = s.Name
 		default:
 			d.add("source", pass, fmt.Sprintf("documents: %d", count), "").Source = s.Name
 		}
@@ -246,7 +249,7 @@ func diagnose(ctx context.Context, file string) diagnosis {
 		return d
 	case len(empty) > 0:
 		d.add("documents", warning, message, "Check path, include, exclude and policy of this source. "+
-			"Without a policy, a document with an audience, a status, a sensitivity or a source class is hidden, see docs/visibility.md. Then run "+indexCommand(file))
+			"Without a policy, a document with an audience, a status, a sensitivity or a source class is hidden, see "+docs+"visibility.md for more. Then run "+indexCommand(file))
 	default:
 		d.add("documents", pass, message, "")
 	}
