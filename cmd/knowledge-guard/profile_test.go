@@ -28,7 +28,7 @@ func TestProfilesAndPatterns(t *testing.T) {
 	const settings = `index: index.db
 profiles:
   - name: vault
-    fields: {id: uid, audience: visibility, status: state}
+    fields: {id: uid, title: name, audience: visibility, status: state}
 sources:
   - name: notes
     path: notes
@@ -47,7 +47,7 @@ policy:
 		"book/day/plan.md":  "zebra in the book\n",
 
 		// The default names of the mapped fields mean nothing here.
-		"notes/open.md":        "---\nuid: note.open\nstate: active\nstatus: retired\naudience: board\n---\nzebra open\n",
+		"notes/open.md":        "---\nuid: note.open\nname: Night ferry\nstate: active\nstatus: retired\naudience: board\n---\nzebra open\n",
 		"notes/hidden.md":      "---\nvisibility: board\n---\nzebra hiddenaudience\n",
 		"notes/old.md":         "---\nstate: retired\n---\nzebra hiddenstatus\n",
 		"notes/broken.md":      "---\nvisibility: \"board\n---\nzebra hiddenbroken\n",
@@ -98,6 +98,33 @@ policy:
 		t.Errorf("found %q, want %q", found, wantFound)
 	}
 
+	get := func(name string) (code int, answer, message string) {
+		var out, errs strings.Builder
+		code = run(t.Context(), []string{"--config", file, "get", "--json", name}, &out, &errs)
+		return code, out.String(), errs.String()
+	}
+	for _, name := range []string{"note.open", "notes:open.md"} {
+		code, got, message := get(name)
+		var document struct {
+			ID     string `json:"doc_id"`
+			Source string `json:"source"`
+			Title  string `json:"title"`
+		}
+		if err := json.Unmarshal([]byte(got), &document); code != 0 || err != nil {
+			t.Fatalf("get %s: exit code %d, stderr %q, error %v", name, code, message, err)
+		}
+		if document.ID != "note.open" || document.Source != "notes:open.md" || document.Title != "Night ferry" {
+			t.Errorf("get %s = %+v", name, document)
+		}
+	}
+	// A hidden or excluded document is as absent as one that does not exist.
+	_, _, missing := get("notes/none.md")
+	for _, name := range []string{"notes/hidden.md", "notes:old.md", "notes/templates/a.md", "notes:list.txt"} {
+		if code, got, message := get(name); code != 1 || got != "" || message != missing {
+			t.Errorf("get %s: exit code %d, stdout %q, stderr %q", name, code, got, message)
+		}
+	}
+
 	// Each change of a profile or a pattern needs a new index.
 	for _, change := range [][2]string{
 		{"audience: visibility", "audience: access"},
@@ -110,6 +137,9 @@ policy:
 		code := run(t.Context(), []string{"--config", file, "search", "--json", "zebra"}, &output, &stderr)
 		if code != 1 || output.Len() > 0 || !strings.Contains(stderr.String(), "The command index makes a new one") {
 			t.Errorf("%q: exit code %d, stdout %q, stderr %q", change[1], code, &output, &stderr)
+		}
+		if code, got, message := get("note.open"); code != 1 || got != "" || !strings.Contains(message, "The command index makes a new one") {
+			t.Errorf("%q: get: exit code %d, stdout %q, stderr %q", change[1], code, got, message)
 		}
 	}
 }

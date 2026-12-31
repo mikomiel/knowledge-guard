@@ -22,7 +22,8 @@ import (
 type Config struct {
 	Index   string
 	Sources []Source
-	Policy  policy.Config
+	// Policy is the policy of the file. Each source has its own one in Source.Policy.
+	Policy policy.Config
 }
 
 type Source struct {
@@ -33,6 +34,14 @@ type Source struct {
 	Fields doc.Fields
 	// Include and Exclude are patterns, see [Source.Selects].
 	Include, Exclude []string
+	// Policy is the own policy of the source, or else that of the file.
+	Policy policy.Config
+}
+
+// A policyRef is the policy key of one source. Its node is nil without one.
+type policyRef struct {
+	key  string
+	node *yaml.Node
 }
 
 type profile struct {
@@ -101,16 +110,12 @@ func parse(text []byte, dir string) (*Config, error) {
 	c := &Config{}
 	var profiles []profile
 	var references []profileRef // one for each source
+	var policies []policyRef    // the same
 	err := readMapping(root, "", map[string]reader{
 		"index":    pathReader(&c.Index, dir),
 		"profiles": profilesReader(&profiles),
-		"sources":  c.sourcesReader(dir, &references),
-		"policy": mappingReader(map[string]reader{
-			"allow_audiences": listReader(&c.Policy.AllowAudiences),
-			"status":          filterReader(&c.Policy.Status),
-			"sensitivity":     filterReader(&c.Policy.Sensitivity),
-			"source_class":    filterReader(&c.Policy.SourceClass),
-		}),
+		"sources":  c.sourcesReader(dir, &references, &policies),
+		"policy":   policyReader(&c.Policy),
 	})
 	if err != nil {
 		return nil, err
@@ -122,6 +127,9 @@ func parse(text []byte, dir string) (*Config, error) {
 		return nil, errors.New("sources: the key is missing")
 	}
 	if err := c.useProfiles(profiles, references); err != nil {
+		return nil, err
+	}
+	if err := c.usePolicies(policies); err != nil {
 		return nil, err
 	}
 	index, err := realIndex(c.Index)
@@ -171,6 +179,37 @@ func readMapping(n *yaml.Node, key string, readers map[string]reader) error {
 
 func mappingReader(readers map[string]reader) reader {
 	return func(n *yaml.Node, key string) error { return readMapping(n, key, readers) }
+}
+
+func policyReader(p *policy.Config) reader {
+	return mappingReader(map[string]reader{
+		"allow_audiences": listReader(&p.AllowAudiences),
+		"status":          filterReader(&p.Status),
+		"sensitivity":     filterReader(&p.Sensitivity),
+		"source_class":    filterReader(&p.SourceClass),
+	})
+}
+
+// usePolicies gives each source its policy. An own policy replaces that of the
+// file. What it leaves out must not show more documents: it allows no value, and
+// a value that the file requires stays required.
+func (c *Config) usePolicies(policies []policyRef) error {
+	for i, r := range policies {
+		if r.node == nil {
+			c.Sources[i].Policy = c.Policy
+			continue
+		}
+		own := policy.Config{
+			Status:      policy.Filter{Required: c.Policy.Status.Required},
+			Sensitivity: policy.Filter{Required: c.Policy.Sensitivity.Required},
+			SourceClass: policy.Filter{Required: c.Policy.SourceClass.Required},
+		}
+		if err := policyReader(&own)(r.node, r.key); err != nil {
+			return err
+		}
+		c.Sources[i].Policy = own
+	}
+	return nil
 }
 
 func filterReader(f *policy.Filter) reader {
@@ -287,7 +326,7 @@ func patternsReader(to *[]string) reader {
 	}
 }
 
-func (c *Config) sourcesReader(dir string, references *[]profileRef) reader {
+func (c *Config) sourcesReader(dir string, references *[]profileRef, policies *[]policyRef) reader {
 	return func(n *yaml.Node, key string) error {
 		n = target(n)
 		if n.Kind != yaml.SequenceNode || len(n.Content) == 0 {
@@ -297,6 +336,7 @@ func (c *Config) sourcesReader(dir string, references *[]profileRef) reader {
 			key := fmt.Sprintf("%s[%d]", key, i)
 			var s Source
 			var r profileRef
+			var p policyRef
 			err := readMapping(item, key, map[string]reader{
 				"name": stringReader(&s.Name),
 				"path": pathReader(&s.Path, dir),
@@ -305,6 +345,10 @@ func (c *Config) sourcesReader(dir string, references *[]profileRef) reader {
 					r.node, r.key = n, key
 					r.name, err = text(n, key)
 					return err
+				},
+				"policy": func(n *yaml.Node, key string) error {
+					p = policyRef{key, n}
+					return nil
 				},
 				"include": patternsReader(&s.Include),
 				"exclude": patternsReader(&s.Exclude),
@@ -328,6 +372,7 @@ func (c *Config) sourcesReader(dir string, references *[]profileRef) reader {
 			}
 			c.Sources = append(c.Sources, s)
 			*references = append(*references, r)
+			*policies = append(*policies, p)
 		}
 		return nil
 	}
@@ -437,6 +482,7 @@ func (c *Config) Fingerprint() string {
 			fmt.Fprintf(hash, "%d:%s", len(value), value)
 		}
 	}
+	shared := policyValues(c.Policy)
 	for _, s := range c.Sources {
 		add(s.Name, s.Path, fmt.Sprint(s.Git))
 		var names []string
@@ -450,12 +496,25 @@ func (c *Config) Fingerprint() string {
 			add(slices.Sorted(slices.Values(s.Include))...)
 			add(slices.Sorted(slices.Values(s.Exclude))...)
 		}
+		if own := policyValues(s.Policy); !slices.EqualFunc(own, shared, slices.Equal) {
+			add("policy of the source") // No other group with this text stands here.
+			for _, values := range own {
+				add(values...)
+			}
+		}
 	}
 	add("policy")
-	add(slices.Sorted(slices.Values(c.Policy.AllowAudiences))...)
-	for _, f := range []policy.Filter{c.Policy.Status, c.Policy.Sensitivity, c.Policy.SourceClass} {
-		add(slices.Sorted(slices.Values(f.Allow))...)
-		add(fmt.Sprint(f.Required))
+	for _, values := range shared {
+		add(values...)
 	}
 	return hex.EncodeToString(hash.Sum(nil))
+}
+
+// policyValues returns the same values for two policies that decide the same.
+func policyValues(p policy.Config) [][]string {
+	list := [][]string{slices.Sorted(slices.Values(p.AllowAudiences))}
+	for _, f := range []policy.Filter{p.Status, p.Sensitivity, p.SourceClass} {
+		list = append(list, slices.Sorted(slices.Values(f.Allow)), []string{fmt.Sprint(f.Required)})
+	}
+	return list
 }

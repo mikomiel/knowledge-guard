@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 func TestSelects(t *testing.T) {
@@ -94,7 +96,10 @@ func FuzzMatch(f *testing.F) {
 	f.Add("**/*.md", "a.md")
 	f.Add("**/a/?/[b-c]*", "a/a/a/x/bd")
 	f.Add("*??[^a-c]*", "\u65e5\u672c.md")
+	f.Add("[z-e\u0301]", "x") // a range only in the composed form
 	f.Fuzz(func(t *testing.T, pattern, file string) {
+		// The program compares both in this form, see Selects.
+		pattern, file = norm.NFC.String(pattern), norm.NFC.String(file)
 		p, s := strings.Split(pattern, "/"), strings.Split(file, "/")
 		if len(p) > 8 || len(s) > 8 || checkPattern(pattern) != nil {
 			return
