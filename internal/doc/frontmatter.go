@@ -82,7 +82,7 @@ func (d *Document) readFields(text []byte, fields Fields) error {
 	// document. Load alone refuses it.
 	var documents []yaml.Node
 	if err := yaml.Load(text, &documents, yaml.WithAllDocuments()); err != nil {
-		return err
+		return YAMLError(err)
 	}
 	if len(documents) == 0 {
 		return nil
@@ -115,6 +115,14 @@ func (d *Document) readFields(text []byte, fields Fields) error {
 		}
 	}
 	return nil
+}
+
+// YAMLError replaces the only error of yaml.Load that repeats a value of the text.
+func YAMLError(err error) error {
+	if e, ok := errors.AsType[*yaml.LoadError](err); ok && strings.HasPrefix(e.Message, "unknown anchor ") {
+		return fmt.Errorf("line %d: write a value that starts with * in quotes", e.Mark.Line)
+	}
+	return err
 }
 
 func (d *Document) setField(fields Fields, key string, value *yaml.Node) (err error) {
@@ -188,7 +196,17 @@ func label(n *yaml.Node) (string, error) {
 			return strings.TrimSpace(n.Value), nil
 		}
 	}
-	return "", fmt.Errorf("a value of type %s is not allowed", n.ShortTag())
+	return "", wrongType(n, "allowed")
+}
+
+// wrongType names only a type that YAML knows. Another tag is text of the document:
+// !text without quotes is a tag and not a string.
+func wrongType(n *yaml.Node, want string) error {
+	switch tag := n.ShortTag(); tag {
+	case "!!null", "!!bool", "!!int", "!!float", "!!str", "!!timestamp", "!!binary", "!!merge", "!!seq", "!!map":
+		return fmt.Errorf("a value of type %s is not %s", tag, want)
+	}
+	return errors.New("write a value that starts with ! in quotes")
 }
 
 // policyValue refuses an empty value, because the policy could not tell it from
@@ -196,7 +214,7 @@ func label(n *yaml.Node) (string, error) {
 func policyValue(n *yaml.Node) (string, error) {
 	n = target(n)
 	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" {
-		return "", fmt.Errorf("a value of type %s is not a string", n.ShortTag())
+		return "", wrongType(n, "a string")
 	}
 	text := strings.TrimSpace(n.Value)
 	if text == "" {

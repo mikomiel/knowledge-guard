@@ -198,6 +198,23 @@ func TestFrontMatterErrors(t *testing.T) {
 	}
 }
 
+// The error goes to the record of the build, so it must not repeat a value.
+func TestFrontMatterErrorsWithoutValues(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"title: *hunter2":     "line 1: write a value that starts with * in quotes",
+		"title: !hunter2 a":   "write a value that starts with ! in quotes",
+		"status: !!hunter2 a": "write a value that starts with ! in quotes",
+		"status: 7":           "a value of type !!int is not a string",
+		"title: {a: hunter2}": "a value of type !!map is not allowed",
+	} {
+		_, err := defaults.ParseMarkdown([]byte("---\n" + text + "\n---\n"))
+		if err == nil || !strings.HasSuffix(err.Error(), want) || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%s: error %v, want %q", text, err, want)
+		}
+	}
+}
+
 func TestEncoding(t *testing.T) {
 	for _, raw := range []string{"\xff", "---\nid: \xf3\n---\n", "# a\n\ntext \xc5"} {
 		if _, err := defaults.ParseMarkdown([]byte(raw)); !errors.Is(err, doc.ErrEncoding) {
