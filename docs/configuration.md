@@ -49,7 +49,7 @@ policy:
 | `policy.allow_audiences` | The allowed audiences. The default is none. |
 | `policy.status`, `policy.sensitivity`, `policy.source_class` | `allow` is the list of allowed values. With `required: true`, a document without a value is hidden. The defaults are no value and `false`. |
 
-A relative path starts at the directory of the configuration file. A link in the path of the index or of a source is refused when it lies in a Git checkout, because a commit could lead it to other files. Each search and each read checks the path of the index again. Other links are followed. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a value that looks like a number, a date or a boolean in quotes.
+A relative path starts at the directory of the configuration file. A link in the path of the index or of a source is refused when it lies in a Git checkout, because a commit could lead it to other files. Each search and each read checks the path of the index again. Other links are followed. An unknown or repeated key is an error. A list must be written as a list, also with one value. Write a text that looks like a number, a date or a boolean in quotes, for example a status `"2026"`. The numbers of `drift` and the values `true` and `false` of a setting have no quotes.
 
 After a change of `sources`, `policy`, `sources[].policy` or the profile of a source, run `index` again: a search or a read refuses an index that was built with other values. Then start a running MCP server again, because it reads the configuration only at its start. A change of `drift` needs no new index.
 
@@ -139,7 +139,7 @@ A wrong pattern, a directory that is not mounted or a wrong branch can take many
 - The change is larger than `drift.percent` **and** larger than `drift.minimum`, up or down.
 - The source had documents and now has none. No value of `drift` allows this.
 
-Without an accepted number above 0 there is no check: in the first build, for a new or renamed source, and after an index that is damaged or has another layout. A change of the configuration does not switch the check off. Both values of `drift` are whole numbers from 0 to 1000000.
+Without an accepted number above 0 there is no check: in the first build, for a new or renamed source, and after an index that is damaged, deleted or has another layout. A change of the configuration does not switch the check off. Both values of `drift` are whole numbers from 0 to 1000000.
 
 The new index replaces the old one also when a source is blocked. All other sources are built as usual. The index holds a document of a blocked source only when the document is visible now **and** its path was in the old index, always with the text of now:
 
@@ -154,7 +154,8 @@ Each answer then has `index_incomplete: true`, and says no more about the change
 ```text
 knowledge-guard: the number of documents changed too much. The new index is in use, but it is incomplete:
 source notes: 60 documents before, 112 now, 60 in the index
-Check these sources. When a change is right, run: knowledge-guard --config "knowledge-guard.yaml" index --accept-change notes
+Check each source. Accept its change only when it is right:
+knowledge-guard --config "knowledge-guard.yaml" index --accept-change notes
 ```
 
 - `--accept-change` accepts every change of the named source in this one build. Repeat the flag for more sources. An unknown name is an error.

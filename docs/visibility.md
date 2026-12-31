@@ -45,7 +45,7 @@ A hidden document and a missing document give the same answer: `document not fou
 
 When you hide, move or delete a document, the change counts after the next `index` that replaces the index file. This is also so when `index` blocks a [large change](configuration.md#large-changes): a blocked source never keeps a document that is hidden or gone now.
 
-**A failed build keeps the old index in use, with every document in it.** For example, one source that cannot be read stops the whole build, and a document of another source that you have just hidden can still be read. Correct the error and run `index` again, or delete the index file to stop all answers at once.
+**A failed build keeps the old index in use, with every document in it.** For example, one source that cannot be read stops the whole build, and a document of another source that you have just hidden can still be read. Correct the error and run `index` again, or delete the index file to stop all answers at once. The build after a deletion has no old numbers, so it does not check for a [large change](configuration.md#large-changes).
 
 ## Security flags
 

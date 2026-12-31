@@ -48,7 +48,10 @@ sources:
 		tooMuch = "knowledge-guard: the number of documents changed too much. The new index is in use, but it is incomplete:\n"
 		numbers = ": 1 documents before, 3 now, 1 in the index\n"
 	)
-	advice := fmt.Sprintf("Check these sources. When a change is right, run: knowledge-guard --config %q index", config)
+	const advice = "Check each source. Accept its change only when it is right:\n"
+	accept := func(source string) string {
+		return fmt.Sprintf("knowledge-guard --config %q index --accept-change %s\n", config, source)
+	}
 	for _, step := range []struct {
 		args       []string
 		code       int
@@ -56,8 +59,8 @@ sources:
 		incomplete bool // in the answers after it
 	}{
 		{[]string{"index"}, 1, report(1, 1) + tooMuch + "source notes" + numbers + "source extra" + numbers +
-			advice + " --accept-change notes --accept-change extra\n", true},
-		{[]string{"index", "--accept-change", "notes"}, 1, report(3, 1) + tooMuch + "source extra" + numbers + advice + " --accept-change extra\n", true},
+			advice + accept("notes") + accept("extra"), true},
+		{[]string{"index", "--accept-change", "notes"}, 1, report(3, 1) + tooMuch + "source extra" + numbers + advice + accept("extra"), true},
 		{[]string{"get", "--json", "extra/b.md"}, 1, "knowledge-guard: document not found\n", true},
 		{[]string{"index", "--accept-change", "notes", "--accept-change", "extra"}, 0, report(3, 3), false},
 		{[]string{"index"}, 0, report(3, 3), false},

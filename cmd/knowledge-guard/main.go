@@ -231,10 +231,11 @@ func blocked(changes []index.Change, file string) error {
 	var text, accept strings.Builder
 	for _, c := range changes {
 		fmt.Fprintf(&text, "source %s: %d documents before, %d now, %d in the index\n", c.Source, c.Before, c.Now, c.Indexed)
-		accept.WriteString(" --accept-change " + c.Source)
+		// One command for all would accept a wrong change together with a right one.
+		fmt.Fprintf(&accept, "\nknowledge-guard --config %q index --accept-change %s", file, c.Source)
 	}
 	return fmt.Errorf("the number of documents changed too much. The new index is in use, but it is incomplete:\n%s"+
-		"Check these sources. When a change is right, run: knowledge-guard --config %q index%s", &text, file, &accept)
+		"Check each source. Accept its change only when it is right:%s", &text, &accept)
 }
 
 // oneLine replaces the control characters of a text from a document or from Git.
