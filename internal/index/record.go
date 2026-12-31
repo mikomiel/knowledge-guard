@@ -109,7 +109,7 @@ func ReadRecord(index string) (Record, error) {
 	}
 	var record Record
 	if err := json.Unmarshal(data, &record); err != nil || record.Format != recordFormat {
-		return Record{}, fmt.Errorf("%s is not a record of a build: remove the file", path)
+		return Record{}, fmt.Errorf("%s is not a record of a build: look at it, then move it or choose another path for the index", path)
 	}
 	built, err := os.Stat(index)
 	switch {

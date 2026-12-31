@@ -95,6 +95,7 @@ func TestLoadRefuses(t *testing.T) {
 		{"merge key", valid + "policy: {<<: {status: {required: true}}}\n", "unknown key"},
 		{"duplicate key", valid + "index: b.db\n", "line 3: index: duplicate key"},
 		{"duplicate key in the policy", valid + "policy:\n  status: {}\n  status: {}\n", "line 5: policy.status: duplicate key"},
+		{"anchor that is not there", "index: *hunter2\n", "line 1: write a value that starts with * in quotes"},
 		{"no index", "sources: [{name: a, path: docs}]\n", "index: the key is missing"},
 		{"empty index", "index: ''\n", "line 1: index: must not be empty"},
 		{"no sources", "index: a.db\n", "sources: the key is missing"},
