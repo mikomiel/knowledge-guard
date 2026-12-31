@@ -96,8 +96,8 @@ func TestToolList(t *testing.T) {
 func TestAnswer(t *testing.T) {
 	t.Parallel()
 	want := search.Answer{Query: `<rozkład> & "x"`, Results: []search.Result{{
-		DocID: "timetable", Source: "vault:a.md#b", DisplayText: "a < b", Score: 1.5, LexicalScore: new(1.5),
-		MatchType: "lexical", Confidence: "low", SecurityFlags: []string{},
+		DocID: "timetable", Source: "vault:a.md#b", DisplayText: "a < b",
+		Confidence: "low", SecurityFlags: []string{},
 	}}}
 	client, log := connect(t, func(_ context.Context, query string) (search.Answer, error) {
 		answer := want

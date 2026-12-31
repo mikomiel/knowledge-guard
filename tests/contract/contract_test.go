@@ -793,10 +793,6 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 			"source": "handbook@0123456789abcdef0123456789abcdef01234567:runbooks/rozklad-awaryjny.md#kiedy-zmieniamy-rozkład",
 			"hierarchy": "Rozkład awaryjny > Kiedy zmieniamy rozkład",
 			"display_text": "Decyzję podejmuje dyspozytor dyżurny.",
-			"score": 1.62,
-			"dense_score": 0.81,
-			"lexical_score": 7.4,
-			"match_type": "hybrid",
 			"exact_id_match": false,
 			"confidence": "high",
 			"security_flags": []
@@ -818,10 +814,7 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 		name   string
 		change func(top, result map[string]any)
 	}{
-		{"recorded hybrid", func(_, _ map[string]any) {}},
-		{"lexical", func(_, r map[string]any) { r["match_type"], r["dense_score"] = "lexical", nil }},
-		{"dense", func(_, r map[string]any) { r["match_type"], r["lexical_score"] = "dense", nil }},
-		{"limits", func(_, r map[string]any) { r["dense_score"], r["lexical_score"], r["score"] = 1, 0, 0 }},
+		{"recorded", func(_, _ map[string]any) {}},
 		{"longest text", func(_, r map[string]any) { r["display_text"] = strings.Repeat("ż", 400) }},
 		{"all flags", func(_, r map[string]any) { r["security_flags"] = []any{"scan_flagged", "html_sanitized"} }},
 		{"medium confidence", func(_, r map[string]any) { r["confidence"] = "medium" }},
@@ -837,8 +830,8 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 	}
 
 	top, result := decodeSearch(t, []byte(recorded))
-	if len(top) != 3 || len(result) != 11 {
-		t.Fatalf("the recorded answer has %d and %d fields, want 3 and 11", len(top), len(result))
+	if len(top) != 3 || len(result) != 7 {
+		t.Fatalf("the recorded answer has %d and %d fields, want 3 and 7", len(top), len(result))
 	}
 	for level, fields := range [][]string{slices.Sorted(maps.Keys(top)), slices.Sorted(maps.Keys(result))} {
 		for _, field := range fields {
@@ -873,10 +866,7 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 		{"source", "vault:."}, {"source", "vault:.#pier"}, {"source", "vault:../a.md"}, {"source", "vault:a/../b.md"},
 		{"hierarchy", nil},
 		{"display_text", 7}, {"display_text", ""}, {"display_text", strings.Repeat("ż", 401)},
-		{"score", -0.1}, {"score", nil},
-		{"dense_score", -0.1}, {"dense_score", 1.1}, {"dense_score", nil},
-		{"lexical_score", -0.1}, {"lexical_score", nil},
-		{"match_type", "exact"}, {"match_type", "lexical"}, {"match_type", "dense"},
+		{"score", 1.5},
 		{"exact_id_match", "yes"},
 		{"confidence", "certain"},
 		{"security_flags", nil}, {"security_flags", []any{"unknown"}},
@@ -892,16 +882,6 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 				}
 			})
 		})
-	}
-	// The hybrid answer above breaks both scores at once for these two types.
-	for _, matchType := range []string{"lexical", "dense"} {
-		for _, scores := range [][2]any{{0.5, 0.5}, {nil, nil}} {
-			refused(t, fmt.Sprintf("%s with the scores %v", matchType, scores), func() error {
-				return validate(t, func(_, r map[string]any) {
-					r["match_type"], r["dense_score"], r["lexical_score"] = matchType, scores[0], scores[1]
-				})
-			})
-		}
 	}
 }
 
@@ -983,7 +963,7 @@ func TestCheckRefusesUnexpectedAnswers(t *testing.T) {
 		tc   contractCase
 	}{
 		{"other value", contractCase{Equals: map[jsontext.Pointer]any{"/results/0/doc_id": "b"}}},
-		{"no such field", contractCase{Equals: map[jsontext.Pointer]any{"/results/0/score": nil}}},
+		{"no such field", contractCase{Equals: map[jsontext.Pointer]any{"/results/0/title": nil}}},
 		{"no such element", contractCase{Equals: map[jsontext.Pointer]any{"/results/1": nil}}},
 		{"not empty", contractCase{Equals: map[jsontext.Pointer]any{"/results": []any{}}}},
 		{"text in another case", contractCase{Absent: []string{"DOC_ID"}}},

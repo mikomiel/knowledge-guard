@@ -26,16 +26,14 @@ SELECT term, sections FROM frequent WHERE term IN (SELECT value FROM json_each(?
 	// has a lower limit above 0. The last bits of the score differ between
 	// processors, and a tie must stay a tie.
 	hitsQuery = `
-SELECT rowid, round(-bm25(terms, 2.0, 2.0, 1.0, 1.0), 9) AS score FROM terms
+SELECT rowid FROM terms
 WHERE terms MATCH ?
 	AND (rowid IN (SELECT id FROM sections WHERE document IN (SELECT value FROM json_each(?)))) = ?
-ORDER BY score DESC, rowid`
+ORDER BY round(-bm25(terms, 2.0, 2.0, 1.0, 1.0), 9) DESC, rowid`
 )
 
 type hit struct {
 	section int64
-	// lexical is 0 for a document that only its identifier found.
-	lexical float64
 	exact   bool
 }
 
@@ -94,7 +92,7 @@ func eachHit(ctx context.Context, file *index.Reader, match string, owners []int
 	defer rows.Close()
 	for rows.Next() {
 		h := hit{exact: exact}
-		if err := rows.Scan(&h.section, &h.lexical); err != nil {
+		if err := rows.Scan(&h.section); err != nil {
 			return fmt.Errorf("search words: %w", err)
 		}
 		if more, err := add(h); err != nil || !more {
