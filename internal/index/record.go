@@ -39,6 +39,8 @@ type Record struct {
 	Hidden       map[policy.Reason]int `json:"hidden,omitzero"`
 	Skipped      []Skipped             `json:"skipped"` // the first ones
 	SkippedCount int                   `json:"skipped_count"`
+	// Digests are those of the report. They tell doctor if a source changed.
+	Digests map[string]string `json:"digests,omitzero"`
 	// Failure is nil when the last build replaced the index.
 	Failure *Failure `json:"failure,omitzero"`
 }
@@ -66,7 +68,7 @@ func WriteRecord(index string, report Report, failure *Failure) (err error) {
 		return err // Never change the file of somebody else.
 	}
 	if failure == nil {
-		record = Record{Build: report.Build, Hidden: report.Hidden, SkippedCount: len(report.Skipped)}
+		record = Record{Build: report.Build, Hidden: report.Hidden, SkippedCount: len(report.Skipped), Digests: report.Digests}
 		for _, s := range report.Skipped[:min(len(report.Skipped), maxRecordSkipped)] {
 			record.Skipped = append(record.Skipped, Skipped{s.Source, shorten(s.Path), shorten(s.Reason)})
 		}

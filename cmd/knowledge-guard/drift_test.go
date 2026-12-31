@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -50,7 +52,7 @@ sources:
 	)
 	const advice = "Check each source. Accept its change only when it is right:\n"
 	accept := func(source string) string {
-		return fmt.Sprintf("knowledge-guard --config %q index --accept-change %s\n", config, source)
+		return fmt.Sprintf("%s --accept-change %s\n", indexCommand(config), source)
 	}
 	for _, step := range []struct {
 		args       []string
@@ -84,5 +86,23 @@ sources:
 	}
 	if _, err := os.Stat(filepath.Join(dir, "index.db")); !os.IsNotExist(err) {
 		t.Errorf("an unknown name built an index, error %v", err)
+	}
+}
+
+func TestQuote(t *testing.T) {
+	t.Parallel()
+	if got := quote(`C:\my notes\a.yaml`, true); got != `"C:\my notes\a.yaml"` {
+		t.Errorf("Windows: %s", got)
+	}
+	const path = "/a b/$HOME `id` \"x\" it's \\ !.yaml"
+	if got, want := quote(path, false), "'/a b/$HOME `id` \"x\" it'\\''s \\ !.yaml'"; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	output, err := exec.CommandContext(t.Context(), "sh", "-c", "printf %s "+quote(path, false)).Output()
+	if err != nil || string(output) != path {
+		t.Errorf("the shell reads %q, error %v, want %q", output, err, path)
 	}
 }
