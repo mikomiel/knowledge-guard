@@ -1,0 +1,13 @@
+{
+  "name": "cli-check",
+  "cli": {
+    "args": ["check", "--json"],
+    "exit_code": 3,
+    "json": true,
+    "stderr": "lorecite: not all documents could be read as a whole, so this check is incomplete. The command index names those that it skips\n"
+  },
+  "schema": "check",
+  "equals": {
+    "": { "status": "not_verified", "incomplete": true, "documents": 18, "unchecked": 0, "findings": [] }
+  }
+}

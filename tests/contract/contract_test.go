@@ -1127,10 +1127,12 @@ func TestOperatorCommands(t *testing.T) {
 func TestCheckRefusesChangedLists(t *testing.T) {
 	const list = `{"index_incomplete": true, "collections": [{"name": "vault", "documents": 1}]}`
 	const status = `{"index_incomplete": true, "built_at": "2026-01-02T03:04:05Z"}`
+	const report = `{"status": "failure", "incomplete": false, "documents": 1, "unchecked": 0, "findings": [` +
+		`{"rule": "link-target", "source": "vault", "path": "a.md", "file": "vault/a.md", "line": 1, "subject": "b.md", "message": "none"}]}`
 	check := func(schema, document string) error {
 		return contractCase{Schema: schema}.check(answer{document: []byte(document)})
 	}
-	if err := errors.Join(check("collections", list), check("collections", `{"index_incomplete": false, "collections": []}`), check("status", status)); err != nil {
+	if err := errors.Join(check("collections", list), check("collections", `{"index_incomplete": false, "collections": []}`), check("status", status), check("check", report)); err != nil {
 		t.Errorf("check() = %v, want nil", err)
 	}
 	for _, tt := range []struct{ schema, recorded, old, changed string }{
@@ -1146,6 +1148,16 @@ func TestCheckRefusesChangedLists(t *testing.T) {
 		{"status", status, `, "built_at": "2026-01-02T03:04:05Z"`, ``},
 		{"status", status, `05Z`, `05+01:00`},
 		{"status", status, `05Z`, `05.123Z`},
+		{"check", report, `"failure"`, `"warning"`},
+		{"check", report, `"unchecked": 0, `, ``},
+		{"check", report, `"unchecked": 0`, `"unchecked": 0, "hidden": 2`},
+		{"check", report, `"link-target"`, `"link"`},
+		{"check", report, `"line": 1`, `"line": 0`},
+		{"check", report, `, "message": "none"`, ``},
+		{"check", report, `"message": "none"`, `"message": "none", "title": "A"`},
+		{"check", report, `"vault/a.md"`, `"/vault/a.md"`},
+		{"check", report, `"vault/a.md"`, `"C:/vault/a.md"`},
+		{"check", report, `"vault/a.md"`, `"../vault/a.md"`},
 	} {
 		refused(t, tt.schema+" with "+tt.changed, func() error {
 			return check(tt.schema, strings.Replace(tt.recorded, tt.old, tt.changed, 1))
