@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -76,8 +77,8 @@ func (s secret) calls() map[string][]any {
 func ask(t *testing.T, build, rules policy.Rules, vault, office []source.File, secrets []secret) (map[string]string, index.Report) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "index.db")
-	files := func(list []source.File) index.Source {
-		return index.Source{Name: "vault", Files: func(yield func(source.File, error) bool) {
+	files := func(name string, list []source.File) index.Source {
+		return index.Source{Name: name, Files: func(yield func(source.File, error) bool) {
 			for _, file := range list {
 				if !yield(file, nil) {
 					return
@@ -85,8 +86,10 @@ func ask(t *testing.T, build, rules policy.Rules, vault, office []source.File, s
 			}
 		}}
 	}
-	sources := []index.Source{files(vault), files(office)}
-	sources[1].Name = "office"
+	sources := []index.Source{files("vault", vault)}
+	if office != nil {
+		sources = append(sources, files("office", office))
+	}
 	report, err := index.Build(t.Context(), path, "one", time.Unix(1_700_000_000, 0), build, sources)
 	if err != nil {
 		t.Fatal(err)
@@ -154,15 +157,26 @@ func TestHiddenDocumentsChangeNoAnswer(t *testing.T) {
 		// The visible documents come last, so a hidden one could take their names.
 		return append(list, visible...)
 	}
-	rule := func(config policy.Config, scan policy.Scanner) policy.Rules {
-		p, err := policy.New(config, scan)
-		if err != nil {
-			t.Fatal(err)
+	rule := func(vault, office policy.Config, scan policy.Scanner) policy.Rules {
+		rules := policy.Rules{}
+		for name, config := range map[string]policy.Config{"vault": vault, "office": office} {
+			p, err := policy.New(config, scan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rules[name] = p
 		}
-		return policy.Rules{"vault": p, "office": p}
+		return rules
 	}
-	strict := rule(policy.Config{AllowAudiences: []string{"crew"}, Status: policy.Filter{Allow: []string{"active"}}}, scanner{})
-	office := []source.File{secret{"office", "audience: board", ""}.file()}
+	allow := func(audience ...string) policy.Config {
+		return policy.Config{
+			AllowAudiences: audience, Status: policy.Filter{Allow: []string{"active", "draft"}},
+			Sensitivity: policy.Filter{Allow: []string{"private"}}, SourceClass: policy.Filter{Allow: []string{"foreign"}},
+		}
+	}
+	// The policy of each source allows what the policy of the other source hides.
+	strict := rule(policy.Config{AllowAudiences: []string{"crew"}, Status: policy.Filter{Allow: []string{"active"}}}, allow("board"), scanner{})
+	office := []source.File{secret{"office", "audience: crew", ""}.file()}
 	sameID := source.File{Path: "a.md", Text: []byte("---\nid: doc.tides\naudience: board\n---\nTide secret\n")}
 
 	for _, tc := range []struct {
@@ -190,13 +204,14 @@ func TestHiddenDocumentsChangeNoAnswer(t *testing.T) {
 					t.Errorf("%s:\n got %s\nwant %s", call, answer, want[call])
 				}
 			}
+			status, incomplete := got["index_status null"], tc.wrong > 0
+			if !strings.Contains(status, fmt.Sprintf(`"index_incomplete":%t`, incomplete)) {
+				t.Errorf("index_incomplete is not %t in %s", incomplete, status)
+			}
 		})
 	}
 
-	wide := rule(policy.Config{
-		AllowAudiences: []string{"crew", "board"}, Status: policy.Filter{Allow: []string{"active", "draft"}},
-		Sensitivity: policy.Filter{Allow: []string{"private"}}, SourceClass: policy.Filter{Allow: []string{"foreign"}},
-	}, nil)
+	wide := rule(allow("crew", "board"), allow("crew", "board"), nil)
 	// The index holds the documents, so only the policy of the reader hides them.
 	t.Run("in the index", func(t *testing.T) {
 		t.Parallel()
