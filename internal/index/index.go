@@ -34,9 +34,16 @@ type Source struct {
 
 // Report is for local operator output only.
 type Report struct {
+	Sources             []SourceReport // in the order of the configuration
 	Documents, Sections int
 	Hidden              map[policy.Reason]int
 	Skipped             []Skipped
+}
+
+// SourceReport counts the documents of a source that are in the index.
+type SourceReport struct {
+	Name, Commit string
+	Documents    int
 }
 
 // Skipped is a document that could not be read, so the index is incomplete.

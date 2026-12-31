@@ -90,6 +90,7 @@ func write(ctx context.Context, file, fingerprint string, rules policy.Rules, so
 		}
 	}
 	for _, s := range sources {
+		w.report.Sources = append(w.report.Sources, SourceReport{Name: s.Name, Commit: s.Commit})
 		for p, err := range prepareAll(s) {
 			if err == nil {
 				err = ctx.Err()
@@ -166,6 +167,7 @@ func (w *writer) add(ctx context.Context, s Source, p prepared) (problem string,
 	}
 	w.owners[docID] = cited
 	w.report.Documents++
+	w.report.Sources[len(w.report.Sources)-1].Documents++
 	return "", w.store(ctx, w.report.Documents, docID, s, p, meta, admission.Flagged)
 }
 

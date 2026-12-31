@@ -33,7 +33,7 @@ policy:
 		code = run(t.Context(), append([]string{"--config", filepath.Join(dir, "knowledge-guard.yaml")}, args...), &out, &err)
 		return code, out.String(), err.String()
 	}
-	if code, report, stderr := call("index"); code != 0 || !strings.HasPrefix(report, "documents: 2\nsections: 2\nhidden (audience): 2\n") {
+	if code, report, stderr := call("index"); code != 0 || !strings.HasPrefix(report, "source book: 1\nsource office: 1\ndocuments: 2\nsections: 2\nhidden (audience): 2\n") {
 		t.Fatalf("index: exit code %d, stdout %q, stderr %q", code, report, stderr)
 	}
 	_, found, _ := call("search", "--json", "zebra")

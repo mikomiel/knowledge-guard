@@ -357,6 +357,26 @@ func TestGitErrors(t *testing.T) {
 	}
 }
 
+// A Git that fails in the middle of a read is named by its subcommand.
+func TestGitErrorNamesTheCommand(t *testing.T) {
+	t.Parallel()
+	dir, _ := repository(t, map[string]string{"docs/a.md": "a"})
+	object := git(t, dir, "rev-parse", "HEAD:docs")
+	if err := os.Remove(filepath.Join(dir, ".git", "objects", object[:2], object[2:])); err != nil {
+		t.Fatal(err)
+	}
+	_, files, err := source.Read(t.Context(), config.Source{Path: dir, Git: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, last := range files {
+		err = last
+	}
+	if err == nil || !strings.HasPrefix(err.Error(), "git ls-tree: ") {
+		t.Errorf("error = %v, want one of git ls-tree", err)
+	}
+}
+
 func TestGitProgramMissing(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	_, _, err := source.Read(t.Context(), config.Source{Path: t.TempDir(), Git: true})

@@ -125,7 +125,9 @@ Two fields cannot have the same name, also not two names that differ only in one
 
 With `git: true`, the program reads the documents from the commit that `HEAD` names, and not from the working tree. So each citation names a commit that really holds the text. **A change that you did not commit is not in the index.**
 
-The path must be in a work tree, so a bare repository is refused. It can be a subdirectory of the repository. The paths in citations are then relative to this subdirectory. The program needs `git` in `PATH`. It ignores the environment variables that start with `GIT_`, does not write to the repository and does not use the network. A file whose content is missing in a partial clone is skipped. With a Git version before 2.45, the build ends with an error instead. Repositories with SHA-256 object names are not supported.
+The path must be in a work tree, so a bare repository is refused. It can be a subdirectory of the repository. The paths in citations are then relative to this subdirectory. The program needs `git` in `PATH`. It ignores the environment variables that start with `GIT_`, does not write to the repository itself and does not use the network. A file whose content is missing in a partial clone is skipped. With a Git version before 2.45, the build ends with an error instead. Repositories with SHA-256 object names are not supported.
+
+`index` prints the commit of each Git source. It also writes to the standard error output how many documents of the source have changes that are not committed: changed, new and deleted ones, also hidden ones. Files that Git ignores and symbolic links do not count. A change of only the file mode does not count. A check that fails, or in which Git writes a warning, is a note there too and does not change the exit code. The check runs `git status`, so it can start a `clean` filter from your Git configuration or from `.git/config` of the repository, for example the one of Git LFS. Such a filter can write below `.git`.
 
 ## Exit codes
 

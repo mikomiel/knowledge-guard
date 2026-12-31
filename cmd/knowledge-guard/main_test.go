@@ -106,6 +106,7 @@ func TestPrintReport(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr strings.Builder
 	err := printReport(index.Report{
+		Sources:   []index.SourceReport{{Name: "book", Commit: "0123", Documents: 3}, {Name: "vault"}},
 		Documents: 3, Sections: 9,
 		Hidden:  map[policy.Reason]int{policy.ReasonStatus: 2, policy.ReasonAudience: 1},
 		Skipped: []index.Skipped{{Source: "vault", Path: "a\nb.md", Reason: "bad\x1b[2J\nvalue"}},
@@ -113,7 +114,7 @@ func TestPrintReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "documents: 3\nsections: 9\nhidden (audience): 1\nhidden (status): 2\nskipped: 1\ntime: 1.2 s\n"
+	want := "source book: 3 from commit 0123\nsource vault: 0\ndocuments: 3\nsections: 9\nhidden (audience): 1\nhidden (status): 2\nskipped: 1\ntime: 1.2 s\n"
 	if stdout.String() != want {
 		t.Errorf("stdout = %q, want %q", &stdout, want)
 	}
@@ -158,7 +159,7 @@ func TestAudienceOfTextFile(t *testing.T) {
 	if code := run(t.Context(), []string{"--config", config, "index"}, &report, &stderr); code != 0 {
 		t.Fatalf("index: exit code %d, stderr %q", code, &stderr)
 	}
-	if !strings.HasPrefix(report.String(), "documents: 1\nsections: 1\nhidden (audience): 1\ntime: ") {
+	if !strings.HasPrefix(report.String(), "source notes: 1\ndocuments: 1\nsections: 1\nhidden (audience): 1\ntime: ") {
 		t.Errorf("report = %q", &report)
 	}
 	if code := run(t.Context(), []string{"--config", config, "search", "--json", "zebra"}, &answer, &stderr); code != 0 {
@@ -180,7 +181,7 @@ func TestGet(t *testing.T) {
 		code           int
 		stdout, stderr string
 	}{
-		{args: []string{"index"}, stdout: "documents: 1\n"},
+		{args: []string{"index"}, stdout: "source notes: 1\ndocuments: 1\n"},
 		{args: []string{"get", "--json", "notes/a.md"}, stdout: `{"doc_id":"notes/a.md","source":"notes:a.md","title":"One","mode":"outline","index_incomplete":false,"security_flags":[],` +
 			`"outline":[{"level":1,"title":"One","locator":"one","chars":22},{"level":2,"title":"Two","locator":"two","chars":15}],"truncated":false}` + "\n"},
 		{args: []string{"get", "--json", "--mode", "section", "--section", "two", "--offset", "8", "notes/a.md"},

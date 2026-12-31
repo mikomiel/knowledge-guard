@@ -10,6 +10,8 @@ import (
 	"iter"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,6 +60,82 @@ func readGit(ctx context.Context, s config.Source) (string, iter.Seq2[File, erro
 		}
 	}, nil
 }
+
+// Uncommitted counts the documents of a Git source that "git status" reports as
+// changed, new or deleted since the last commit. It does not count a file that
+// Git ignores. The number holds hidden documents, so it is for the operator only.
+// With a warning of Git, the number and an error come together.
+func Uncommitted(ctx context.Context, s config.Source) (int, error) {
+	dir, err := config.RealPath(s.Path)
+	if err != nil {
+		return 0, err
+	}
+	prefix, err := gitLine(ctx, dir, "rev-parse", "--show-prefix")
+	if err != nil {
+		return 0, err
+	}
+	// The paths start at the top of the work tree, also in a subdirectory.
+	// A change of only the file mode leaves the text of the index as it is.
+	cmd := gitCommand(ctx, dir, "-c", "core.fileMode=false",
+		"status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all", "--", ".")
+	var warnings bytes.Buffer
+	cmd.Stderr = &warnings
+	status, err := cmd.Output()
+	if err != nil {
+		return 0, gitError("status", err, warnings.Bytes())
+	}
+	// A file that left the index but not the disk has two entries.
+	changed := map[string]bool{}
+	for entry := range strings.SplitSeq(string(status), "\x00") {
+		name, file := changedFile(entry)
+		path, inside := strings.CutPrefix(name, prefix)
+		if !inside || !config.IsDocument(path) || !s.Selects(path) {
+			continue
+		}
+		if strings.HasPrefix(entry, "? ") {
+			info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(path)))
+			file = err == nil && info.Mode().IsRegular()
+		}
+		if file {
+			changed[path] = true
+		}
+	}
+	// Git can leave out a directory that it cannot read, and still exit with 0.
+	if message := bytes.TrimSpace(warnings.Bytes()); len(message) > 0 {
+		return len(changed), fmt.Errorf("git status: %s", message)
+	}
+	return len(changed), nil
+}
+
+// changedFile reads one entry of "git status --porcelain=v2 -z". It says if a file
+// with content was changed, added or deleted. A change of a link or of only the
+// mode is none, because the index has no links and no modes. For a new file, the
+// entry has only the name.
+func changedFile(entry string) (name string, changed bool) {
+	kind, rest, _ := strings.Cut(entry, " ")
+	switch kind {
+	case "1": // XY SUBMODULE MODE-HEAD MODE-INDEX MODE-DISK HASH-HEAD HASH-INDEX PATH
+		f := strings.SplitN(rest, " ", 8)
+		if len(f) < 8 {
+			return "", false
+		}
+		head, index, disk := isFile(f[2]), isFile(f[3]), isFile(f[4])
+		staged := head != index || head && f[5] != f[6]
+		return f[7], staged || index != disk || index && !strings.HasSuffix(f[0], ".")
+	case "u": // a conflict: XY SUBMODULE, four modes, three hashes, PATH
+		f := strings.SplitN(rest, " ", 10)
+		if len(f) < 10 {
+			return "", false
+		}
+		return f[9], slices.ContainsFunc(f[2:6], isFile)
+	case "?":
+		return rest, false
+	}
+	return "", false
+}
+
+// isFile says if a mode of Git is that of a file and not of a link or a submodule.
+func isFile(mode string) bool { return strings.HasPrefix(mode, "100") }
 
 // readTree returns nil when yield wants no more files.
 func readTree(ctx context.Context, s config.Source, dir, tree string, yield func(File, error) bool) error {
@@ -161,7 +239,8 @@ func (p *gitProcess) explain(err error) error {
 	if p.ctx.Err() != nil {
 		return p.ctx.Err()
 	}
-	return gitError(p.cmd.Args[1], err, p.stderr.Bytes())
+	// The name of the subcommand follows "git -c NAME=VALUE".
+	return gitError(p.cmd.Args[3], err, p.stderr.Bytes())
 }
 
 // object reads one file. The size is that of ls-tree.
@@ -214,7 +293,9 @@ func gitError(command string, err error, stderr []byte) error {
 }
 
 func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	// The repository can name a program in core.fsmonitor, which "git status"
+	// would start. An older Git ignores GIT_CONFIG_COUNT, but knows -c.
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.WaitDelay = time.Second
 	// Inside a hook, GIT_DIR and others name another repository.
