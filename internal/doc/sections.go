@@ -109,6 +109,9 @@ func limitText(block ast.BlockNode, source []byte) {
 	}
 }
 
+// Sections returns the sections of a text without front matter, with the whole titles.
+func Sections(body []byte) []Section { return sections(unifyLineEnds(body), 0) }
+
 // sections needs raw with each CR directly before a LF, see unifyLineEnds.
 func sections(raw []byte, bodyStart int) []Section {
 	// goldmark does not see an empty list item in "-\r\n". The body without CR

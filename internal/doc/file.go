@@ -22,6 +22,9 @@ type cut struct{ at, lines int } // at is the place in Text
 // Obsidian with an unclear comment, the error is an ErrComment, and the File has the
 // metadata but no text: the caller needs them to know whether the note is visible.
 // With any other error the File is empty.
+//
+// Without an error, the title and the headings in the File went through shortTitle.
+// The locators are those of the whole headings.
 func (f Fields) ParseFile(name string, raw []byte, obsidian bool) (File, error) {
 	parse := f.ParseMarkdown
 	switch strings.ToLower(path.Ext(name)) {
@@ -55,8 +58,42 @@ func (f Fields) ParseFile(name string, raw []byte, obsidian bool) (File, error) 
 		// The name of a note is the name of its file.
 		d.Title = strings.TrimSuffix(path.Base(name), path.Ext(name))
 	}
+	d.shortenTitles()
 	file.Document = d
 	return file, nil
+}
+
+// maxTitle is the number of characters of a title. The index and the answers repeat
+// the titles for each section, so a long one would multiply there.
+const maxTitle = 1000
+
+func (d *Document) shortenTitles() {
+	d.Title = shortTitle(d.Title)
+	var open []string // The sections share these, so that a long one is in memory once.
+	for i := range d.Sections {
+		s := &d.Sections[i]
+		s.Title = shortTitle(s.Title)
+		open = append(open[:len(s.Hierarchy)-1], s.Title)
+		copy(s.Hierarchy, open)
+	}
+}
+
+// shortTitle returns a title of at most maxTitle characters. One that is cut ends
+// with "...", which counts too. The cut adds no "<" and no ">", so it cannot
+// complete an HTML tag.
+func shortTitle(title string) string {
+	const mark = "..."
+	count, end := 0, 0
+	for i := range title {
+		if count == maxTitle-len(mark) {
+			end = i
+		}
+		if count == maxTitle {
+			return title[:end] + mark
+		}
+		count++
+	}
+	return title
 }
 
 // Line returns the line in the raw file, from 1, of the byte at offset in Text.

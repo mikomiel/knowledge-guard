@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
+	"github.com/mikomiel/lorecite/internal/doc"
 	"github.com/mikomiel/lorecite/internal/index"
 	"github.com/mikomiel/lorecite/internal/policy"
 	"github.com/mikomiel/lorecite/internal/wikilink"
@@ -57,11 +59,32 @@ func visibleDocuments(ctx context.Context, file *index.Reader, rules policy.Rule
 // linkSection returns the place of the section that the link names, or -1.
 func linkSection(l wikilink.Link, sections []part) int {
 	named := make([]wikilink.Section, len(sections))
+	whole := wholeTitles(sections)
 	for i, s := range sections {
-		named[i].Hierarchy = s.hierarchy
+		named[i].Hierarchy, named[i].Short = whole[i], s.hierarchy
 		if l.Block != "" { // Only a link to a block needs the text.
 			named[i].Blocks = wikilink.Blocks(s.heading + s.text)
 		}
 	}
 	return l.Section(named)
+}
+
+// wholeTitles returns the hierarchy of each section with the whole headings. The
+// index has only the start of a long one there, so its document is parsed again:
+// a heading can need a link definition from another place.
+func wholeTitles(sections []part) [][]string {
+	list := make([][]string, len(sections))
+	cut := false
+	for i, s := range sections {
+		list[i] = s.hierarchy
+		cut = cut || strings.HasSuffix(s.title, "...") // Another title can end so too.
+	}
+	if cut {
+		parsed := doc.Sections([]byte(join(sections)))
+		before := len(sections) - len(parsed) // the text before the first heading
+		for i, s := range parsed {
+			list[before+i] = s.Hierarchy
+		}
+	}
+	return list
 }
