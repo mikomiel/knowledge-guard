@@ -111,6 +111,9 @@ func write(ctx context.Context, file, fingerprint string, rules *policy.Policy, 
 		layout, words.Version, fingerprint, len(w.report.Skipped) > 0); err != nil {
 		return Report{}, err
 	}
+	if _, err := tx.ExecContext(ctx, frequentQuery); err != nil {
+		return Report{}, fmt.Errorf("count the frequent words: %w", err)
+	}
 	return w.report, tx.Commit()
 }
 

@@ -16,6 +16,8 @@ The rules are the same for Polish and English. There is no language setting, and
 
 The exact word also counts by itself, so a document with the same form as in the question gets more weight than one with another form.
 
+In a large index, a long question can match so many sections that it is slow. Then the search leaves out the most frequent words of the question, such as `the` or `się`, and looks for the rarer ones. This starts when the words and codes of a question are together in more than 30,000 sections. Each different word or code counts once, and its sections are counted for it alone. The three rarest words or codes always count. There is no fixed list of words, and only visible documents are counted.
+
 An identifier of a document (`id` or `aliases` in the front matter) is compared as a whole, with its punctuation and its diacritics. Only upper and lower case and the number of spaces do not matter. In a question, an alias can have up to four words, and it has to be among the first 64 words. A question that is only the alias has no such limit.
 
 ## Known limits
