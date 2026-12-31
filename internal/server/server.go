@@ -22,6 +22,7 @@ import (
 	"github.com/mikomiel/lorecite/internal/policy"
 	"github.com/mikomiel/lorecite/internal/read"
 	"github.com/mikomiel/lorecite/internal/search"
+	"github.com/mikomiel/lorecite/internal/wikilink"
 )
 
 // Each agent pays for these texts in every session, so keep them short.
@@ -60,7 +61,7 @@ var errorTexts = []struct {
 	{index.ErrNotReady, "The index is not ready. Run lorecite index with the same --config as this server. After a change of the configuration, also start this server again"},
 	{search.ErrQuery, "The query is not valid. Send a few words or one identifier"},
 	{policy.ErrNotFound, "document not found"},
-	{read.ErrLink, "The link fits more than one document. Write the whole path, such as [[folder/name]] or [[/name]], or pass a doc_id or a citation"},
+	{read.ErrLink, "The link fits more than one document. " + wikilink.WholePath},
 	{read.ErrSection, "Section not found. The mode outline lists the locators"},
 	{read.ErrMode, "The mode is not known. Send outline, summary, section or full, or leave it out"},
 	{read.ErrRequest, "The request is not valid. Only the mode section takes a section, and it needs one. An offset is a next_offset of the same text"},

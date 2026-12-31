@@ -49,7 +49,7 @@ policy:
 
 	// A change of the policy of one source needs a new index.
 	writeFiles(t, dir, map[string]string{"lorecite.yaml": strings.Replace(settings, "audience: {allow: [office]}", "audience: {allow: []}", 1)})
-	if code, answer, stderr := call("search", "--json", "zebra"); code != 1 || answer != "" || !strings.Contains(stderr, "The command index makes a new one") {
+	if code, answer, stderr := call("search", "--json", "zebra"); code != 1 || answer != "" || !strings.Contains(stderr, "another configuration. Run "+indexCommand(filepath.Join(dir, "lorecite.yaml"))+"\n") {
 		t.Errorf("search: exit code %d, stdout %q, stderr %q", code, answer, stderr)
 	}
 }

@@ -79,7 +79,7 @@ func Build(ctx context.Context, path, fingerprint string, start time.Time, rules
 		return Report{}, err
 	}
 	dir, base := filepath.Dir(path), filepath.Base(path)
-	if err := checkOld(path); err != nil {
+	if err := CheckOld(path); err != nil {
 		return Report{}, err
 	}
 	if err := removeAbandoned(dir, base); err != nil {
@@ -103,15 +103,17 @@ func Build(ctx context.Context, path, fingerprint string, start time.Time, rules
 	if err := syncFile(temporary); err != nil {
 		return Report{}, fmt.Errorf("sync the new index: %w", err)
 	}
-	if err := Replace(ctx, temporary, path, checkOld); err != nil {
+	if err := Replace(ctx, temporary, path, CheckOld); err != nil {
 		return Report{}, fmt.Errorf("replace the index: %w", err)
 	}
 	return report, nil
 }
 
-// checkOld refuses to replace a file that is not an index, also a database of
-// another program, for example after a mistake in the configuration.
-func checkOld(path string) error {
+// CheckOld refuses to replace a file that is not an index, also a database of
+// another program, for example after a mistake in the configuration. It also refuses
+// a file that this user cannot read. Build uses it, so its error means that a new
+// build does not help.
+func CheckOld(path string) error {
 	_, err := readBuild(path)
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errEmpty) {
 		return nil // Nothing is lost.
@@ -125,7 +127,7 @@ var errEmpty = errors.New("the file is empty")
 func readBuild(path string) (uint32, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return 0, fmt.Errorf("open the old index: %w", err)
+		return 0, err // It names the file.
 	}
 	defer file.Close() // It was only read.
 	const magic = "SQLite format 3\x00"
@@ -134,10 +136,13 @@ func readBuild(path string) (uint32, error) {
 	header := make([]byte, idAt+4)
 	n, err := io.ReadFull(file, header)
 	if n == 0 && err == io.EOF {
-		return 0, errEmpty
+		return 0, fmt.Errorf("%s: %w", path, errEmpty)
+	}
+	if err != nil && err != io.ErrUnexpectedEOF {
+		return 0, err // It says nothing about the content, so nobody should remove the file.
 	}
 	if err != nil || !bytes.HasPrefix(header, []byte(magic)) || binary.BigEndian.Uint32(header[idAt:]) != applicationID {
-		return 0, fmt.Errorf("%s is not an index: remove the file or choose another path", path)
+		return 0, fmt.Errorf("%s is not an index: choose another path, or remove the file when nothing needs it", path)
 	}
 	return binary.BigEndian.Uint32(header[buildAt:]), nil
 }

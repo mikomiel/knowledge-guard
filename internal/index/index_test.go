@@ -596,8 +596,9 @@ func TestOpenRefusesAnotherIndex(t *testing.T) {
 		{"layout without the time of the build", change("UPDATE meta SET layout = 6"), "layout 6"},
 		{"layout with titles of any length", change("UPDATE meta SET layout = 7"), "layout 7"},
 		{"other layout", change("DROP TABLE meta; CREATE TABLE meta (layout); INSERT INTO meta VALUES (99)"), "layout 99"},
-		{"empty file", write(""), "no such table"},
-		{"no database", write(strings.Repeat("text ", 1000)), "not a database"},
+		{"empty file", write(""), "index.db: the file is empty"},
+		{"no database", write(strings.Repeat("text ", 1000)), "index.db is not an index: "},
+		{"database of another program", change("PRAGMA application_id = 1"), "index.db is not an index: "},
 		{"missing", func(t *testing.T, path string) {
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)

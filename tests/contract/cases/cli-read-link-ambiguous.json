@@ -1,0 +1,4 @@
+{
+  "name": "cli-read-link-ambiguous",
+  "cli": { "args": ["get", "--json", "[[getting-started]]"], "exit_code": 1, "json": false, "stderr": "lorecite: the link fits more than one document. Write the whole path, such as [[folder/name]] or [[/name]], or pass a doc_id or a citation\n" }
+}

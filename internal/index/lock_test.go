@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/mikomiel/lorecite/internal/index"
@@ -42,8 +43,8 @@ func TestLockChangesNoFile(t *testing.T) {
 		if err := os.Symlink(to, path+".lock"); err != nil {
 			t.Skip(err)
 		}
-		if _, err := index.Lock(path); err == nil {
-			t.Errorf("Lock() follows the link to %s", to)
+		if _, err := index.Lock(path); err == nil || !strings.Contains(err.Error(), path+".lock") {
+			t.Errorf("Lock() with a link to %s: error %v, want one with the path", to, err)
 		}
 		if err := os.Remove(path + ".lock"); err != nil {
 			t.Fatal(err)

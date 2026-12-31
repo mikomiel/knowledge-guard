@@ -151,7 +151,11 @@ func diagnose(ctx context.Context, file string) diagnosis {
 		count, digest, err := readAll(ctx, s)
 		switch {
 		case err != nil:
-			d.add("source", failure, "it cannot be read: "+err.Error(), "Check the path and the permissions of this source").Source = s.Name
+			next := "Check the path and the permissions of this source"
+			if s.Git {
+				next = "Correct this problem. A source with git: true needs a directory in a Git repository with a commit. Without git: true, index reads the files of the directory"
+			}
+			d.add("source", failure, "it cannot be read: "+err.Error(), next).Source = s.Name
 			continue
 		case count == 0:
 			d.add("source", warning, "it has no document", "Check path, include and exclude of this source, see "+docs+"configuration.md").Source = s.Name
@@ -171,8 +175,7 @@ func diagnose(ctx context.Context, file string) diagnosis {
 	case errors.Is(err, index.ErrConfiguration):
 		d.add("index", failure, fmt.Sprintf("%v: %s", err, c.Index), rebuild()+". Then start a running MCP server again")
 	default:
-		d.add("index", failure, fmt.Sprintf("the file %s cannot be used: %v. It can be damaged, made by another version of this program, not an index, or not readable for this user", c.Index, err),
-			rebuild()+". When it refuses the file, check the path and the permissions. Remove the file only when nothing needs it")
+		d.add("index", failure, fmt.Sprintf("the file %s cannot be used: %v", c.Index, err), indexStep(c.Index, rebuild()))
 	}
 
 	record, err := index.ReadRecord(c.Index)

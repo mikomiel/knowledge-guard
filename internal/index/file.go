@@ -23,7 +23,7 @@ import (
 const layout = 8
 
 // ErrNotReady reports an index that is missing, damaged or made for another
-// configuration or program version. "lorecite index" makes a new one.
+// configuration or program version, or that cannot be read.
 var ErrNotReady = errors.New("the index is not ready")
 
 // ErrConfiguration reports an index with another fingerprint.
@@ -109,6 +109,10 @@ func openFile(ctx context.Context, path string) (*Reader, error) {
 	// It also reports a missing file. The error of SQLite does not name it.
 	path, err := config.IndexFile(path)
 	if err != nil {
+		return nil, err
+	}
+	// The errors of SQLite do not say why a file cannot be opened.
+	if _, err := readBuild(path); err != nil {
 		return nil, err
 	}
 	// Nobody changes a finished file, so SQLite needs no locks. Sorting stays in

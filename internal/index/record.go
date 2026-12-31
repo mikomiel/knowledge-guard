@@ -128,6 +128,9 @@ func openChecked(path string) (*os.File, error) {
 	}
 	file, err := root.OpenFile(name, flag, 0o600)
 	if err != nil {
+		if e, ok := errors.AsType[*fs.PathError](err); ok {
+			e.Path = path // The root knows only the name.
+		}
 		return nil, err
 	}
 	opened, err = file.Stat()

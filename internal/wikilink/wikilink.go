@@ -17,9 +17,12 @@ import (
 	"github.com/mikomiel/lorecite/internal/words"
 )
 
+// WholePath is the next step after ErrAmbiguous.
+const WholePath = "Write the whole path, such as [[folder/name]] or [[/name]], or pass a doc_id or a citation"
+
 var (
 	// ErrAmbiguous reports a link that fits more than one visible document.
-	ErrAmbiguous = errors.New("the link fits more than one document")
+	ErrAmbiguous = errors.New("the link fits more than one document. " + WholePath)
 	// ErrNotFound reports a link that fits no visible document.
 	ErrNotFound = errors.New("no document fits the link")
 )
