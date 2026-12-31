@@ -78,7 +78,7 @@ The last table compares what an agent loads for one question in two ways: the wh
 | files from 16 KiB | 27 | 15044 | 1713 | 2141 | 74 % |
 | reference corpus | 40 | 225 | 1212 | 180 | -518 % |
 
-**With small files the program costs more than reading the file.** The search answer alone can be larger than the file. The reference corpus has only very small files. The first three rows use the queries of the generated corpus that have a result.
+**With small files the program costs more than reading the file.** The search answer alone can be larger than the file. The reference corpus has only very small files. Its row takes the first result that is an expected document, and the whole file when there is none. The first three rows use the queries of the generated corpus that have a result.
 
 Read the numbers with these limits:
 

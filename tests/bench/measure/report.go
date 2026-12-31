@@ -294,7 +294,7 @@ func (r *report) markdown(w io.Writer) error {
 		}
 	}
 
-	line("\n| Context for one question | Questions | Whole file | Search | Section | Saved |\n|---|---|---|---|---|---|")
+	line("\n| Context for one question (estimated tokens) | Questions | Whole file | Search | Section | Saved |\n|---|---|---|---|---|---|")
 	for _, v := range r.Context {
 		if v.Questions > 0 {
 			n := int64(v.Questions) * bytesPerToken
