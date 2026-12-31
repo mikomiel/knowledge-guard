@@ -24,12 +24,14 @@ import (
 // Source is one source to index. Commit is empty for a source without Git. An
 // error of Files ends the build. Build reads Files in a goroutine of its own,
 // ahead of the writer. That goroutine has ended when Build returns. A file belongs
-// to Build then: Files must not use its Text again.
+// to Build then: Files must not use its Text again. Build can call Files twice or
+// more, when it writes the index again.
 type Source struct {
 	Name, Commit string
 	Files        iter.Seq2[source.File, error]
 	// Fields are the names in the front matter of the documents.
 	Fields doc.Fields
+	Limit  Limit
 }
 
 // Report is for local operator output only.
@@ -38,6 +40,7 @@ type Report struct {
 	Documents, Sections int
 	Hidden              map[policy.Reason]int
 	Skipped             []Skipped
+	Blocked             []Change // The new index is in use, but incomplete.
 }
 
 // SourceReport counts the documents of a source that are in the index.
@@ -84,7 +87,7 @@ func Build(ctx context.Context, path, fingerprint string, rules policy.Rules, so
 		return Report{}, fmt.Errorf("create the new index: %w", err)
 	}
 
-	report, err := write(ctx, temporary, fingerprint, rules, sources)
+	report, err := writeGuarded(ctx, temporary, fingerprint, rules, sources, readOld(ctx, path))
 	if err != nil {
 		return Report{}, fmt.Errorf("build the index: %w", err)
 	}

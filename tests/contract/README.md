@@ -74,7 +74,7 @@ The runner refuses a case with an unknown key, an `mcp` case without any expecta
 | Field | Type | Meaning |
 |---|---|---|
 | `query` | string | The query as the caller wrote it |
-| `index_incomplete` | boolean | True when a part of the documents is not in the index |
+| `index_incomplete` | boolean | True when a part of the documents is not in the index, because it could not be read or a source changed too much |
 | `results` | array | The hits, in order, best first: at most 5, and at most 2 of one document. Empty when nothing matches, never null |
 
 The order is the ranking, and an answer has no scores. The sections of a document that owns an identifier in the query come before all others. With four or more such documents, each has one section, so that up to five of them fit.

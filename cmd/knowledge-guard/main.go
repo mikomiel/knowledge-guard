@@ -36,7 +36,9 @@ const usage = `usage: knowledge-guard [--config FILE] COMMAND
        knowledge-guard --version
 
 commands:
-  index                 build the index
+  index [--accept-change SOURCE]...
+                        build the index, also when the number of documents of
+                        this SOURCE changed too much
   search --json QUERY   print the answer as JSON
   get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
                         print a document or a part of it as JSON
@@ -107,6 +109,13 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		flags.StringVar(&request.Section, "section", "", "")
 		flags.IntVar(&request.Offset, "offset", 0, "")
 	}
+	var accepted []string
+	if name == "index" {
+		flags.Func("accept-change", "", func(source string) error {
+			accepted = append(accepted, source)
+			return nil
+		})
+	}
 	var web httpserver.Options
 	if name == "mcp" {
 		flags.Func("http", "", notEmpty(&web.Address))
@@ -121,7 +130,7 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	}
 	switch {
 	case name == "index" && flags.NArg() == 0:
-		return buildIndex(ctx, *file, stdout, stderr)
+		return buildIndex(ctx, *file, accepted, stdout, stderr)
 	case name == "mcp" && flags.NArg() == 0 && (web.Address != "" || web.TokenFile == "" && web.Origins == nil):
 		return serve(ctx, *file, web, stderr)
 	case asJSON && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
@@ -168,11 +177,16 @@ func load(file string) (*config.Config, policy.Rules, error) {
 	return c, rules, nil
 }
 
-func buildIndex(ctx context.Context, file string, stdout, stderr io.Writer) error {
+func buildIndex(ctx context.Context, file string, accepted []string, stdout, stderr io.Writer) error {
 	start := time.Now()
 	c, rules, err := load(file)
 	if err != nil {
 		return err
+	}
+	for _, name := range accepted {
+		if !slices.ContainsFunc(c.Sources, func(s config.Source) bool { return s.Name == name }) {
+			return fmt.Errorf("--accept-change: no source has the name %q", name)
+		}
 	}
 	var sources []index.Source
 	var notes []string // for the operator, when the build succeeds
@@ -181,7 +195,8 @@ func buildIndex(ctx context.Context, file string, stdout, stderr io.Writer) erro
 		if err != nil {
 			return fmt.Errorf("source %s: %w", s.Name, err)
 		}
-		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields})
+		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields,
+			Limit: index.Limit{Percent: s.Drift.Percent, Minimum: s.Drift.Minimum, Accept: slices.Contains(accepted, s.Name)}})
 		if !s.Git {
 			continue
 		}
@@ -201,7 +216,26 @@ func buildIndex(ctx context.Context, file string, stdout, stderr io.Writer) erro
 	for _, note := range notes {
 		fmt.Fprintln(stderr, oneLine(note))
 	}
-	return printReport(report, time.Since(start), stdout, stderr)
+	if err := printReport(report, time.Since(start), stdout, stderr); err != nil {
+		return err
+	}
+	return blocked(report.Blocked, file)
+}
+
+// blocked returns the error for the sources that changed too much. It has only
+// texts of the configuration and of the command line.
+func blocked(changes []index.Change, file string) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	var text, accept strings.Builder
+	for _, c := range changes {
+		fmt.Fprintf(&text, "source %s: %d documents before, %d now, %d in the index\n", c.Source, c.Before, c.Now, c.Indexed)
+		// One command for all would accept a wrong change together with a right one.
+		fmt.Fprintf(&accept, "\nknowledge-guard --config %q index --accept-change %s", file, c.Source)
+	}
+	return fmt.Errorf("the number of documents changed too much. The new index is in use, but it is incomplete:\n%s"+
+		"Check each source. Accept its change only when it is right:%s", &text, &accept)
 }
 
 // oneLine replaces the control characters of a text from a document or from Git.

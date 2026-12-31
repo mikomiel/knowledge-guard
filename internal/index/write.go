@@ -54,12 +54,16 @@ type writer struct {
 	rules  policy.Rules
 	report Report
 	// owners holds the citation of the document for each doc_id.
-	owners                               map[string]string
+	owners map[string]string
+	// known has the paths of the old index when the source may add no others.
+	known map[string]bool
+	// withheld has the ids of the documents that the source left out for this.
+	withheld                             map[string]bool
 	sources                              []Source
 	document, identifier, section, terms *sql.Stmt
 }
 
-func write(ctx context.Context, file, fingerprint string, rules policy.Rules, sources []Source) (_ Report, err error) {
+func write(ctx context.Context, file, fingerprint string, rules policy.Rules, sources []Source, old map[string]oldSource, withhold map[string]bool) (_ Report, err error) {
 	// The file is thrown away after an error, so it needs no journal.
 	db, err := open(file, "mode=rw&_pragma=journal_mode(OFF)&_pragma=synchronous(OFF)")
 	if err != nil {
@@ -91,6 +95,10 @@ func write(ctx context.Context, file, fingerprint string, rules policy.Rules, so
 	}
 	for _, s := range sources {
 		w.report.Sources = append(w.report.Sources, SourceReport{Name: s.Name, Commit: s.Commit})
+		w.known, w.withheld = nil, map[string]bool{}
+		if withhold[s.Name] {
+			w.known = old[s.Name].paths
+		}
 		for p, err := range prepareAll(s) {
 			if err == nil {
 				err = ctx.Err()
@@ -106,9 +114,24 @@ func write(ctx context.Context, file, fingerprint string, rules policy.Rules, so
 				w.report.Skipped = append(w.report.Skipped, Skipped{s.Name, p.file.Path, problem})
 			}
 		}
+		indexed := w.report.Sources[len(w.report.Sources)-1].Documents
+		change := Change{Source: s.Name, Before: old[s.Name].accepted, Now: indexed, Indexed: indexed}
+		for id := range w.withheld {
+			if _, exists := w.owners[id]; !exists { // A later document can have the id.
+				change.Now++
+			}
+		}
+		accepted := change.Now
+		if len(w.withheld) > 0 || s.Limit.exceeded(change.Before, change.Now) {
+			w.report.Blocked = append(w.report.Blocked, change)
+			accepted = change.Before // A second run must not accept the change.
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO sources VALUES (?, ?, ?)", s.Name, accepted, change.Now); err != nil {
+			return Report{}, err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO meta VALUES (?, ?, ?, ?)",
-		layout, words.Version, fingerprint, len(w.report.Skipped) > 0); err != nil {
+		layout, words.Version, fingerprint, len(w.report.Skipped)+len(w.report.Blocked) > 0); err != nil {
 		return Report{}, err
 	}
 	if _, err := tx.ExecContext(ctx, frequentQuery); err != nil {
@@ -164,6 +187,11 @@ func (w *writer) add(ctx context.Context, s Source, p prepared) (problem string,
 	}
 	if owner, exists := w.owners[docID]; exists {
 		return fmt.Sprintf("the document %s has the same id %q", owner, docID), nil
+	}
+	// A withheld document must not take the id from one that is in the index.
+	if w.known != nil && !w.known[file.Path] {
+		w.withheld[docID] = true
+		return "", nil
 	}
 	w.owners[docID] = cited
 	w.report.Documents++

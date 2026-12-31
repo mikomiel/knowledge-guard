@@ -36,7 +36,12 @@ type Source struct {
 	Include, Exclude []string
 	// Policy is the own policy of the source, or else that of the file.
 	Policy policy.Config
+	// Drift is not in the fingerprint, because it changes nothing in a search.
+	Drift Drift
 }
+
+// Drift is the change of the number of documents that a build accepts, see index.Limit.
+type Drift struct{ Percent, Minimum int }
 
 // A policyRef is the policy key of one source. Its node is nil without one.
 type policyRef struct {
@@ -334,7 +339,7 @@ func (c *Config) sourcesReader(dir string, references *[]profileRef, policies *[
 		}
 		for i, item := range n.Content {
 			key := fmt.Sprintf("%s[%d]", key, i)
-			var s Source
+			s := Source{Drift: Drift{Percent: 30, Minimum: 20}}
 			var r profileRef
 			var p policyRef
 			err := readMapping(item, key, map[string]reader{
@@ -352,6 +357,10 @@ func (c *Config) sourcesReader(dir string, references *[]profileRef, policies *[
 				},
 				"include": patternsReader(&s.Include),
 				"exclude": patternsReader(&s.Exclude),
+				"drift": mappingReader(map[string]reader{
+					"percent": numberReader(&s.Drift.Percent),
+					"minimum": numberReader(&s.Drift.Minimum),
+				}),
 			})
 			if err != nil {
 				return err
@@ -406,6 +415,17 @@ func boolReader(to *bool) reader {
 			return problem(n, key, "must be true or false")
 		}
 		return n.Decode(to)
+	}
+}
+
+func numberReader(to *int) reader {
+	const largest = 1_000_000
+	return func(n *yaml.Node, key string) error {
+		n = target(n)
+		if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!int" || n.Decode(to) != nil || *to < 0 || *to > largest {
+			return problem(n, key, fmt.Sprintf("must be a whole number from 0 to %d", largest))
+		}
+		return nil
 	}
 }
 

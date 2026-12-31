@@ -506,6 +506,7 @@ func TestOpenRefusesAnotherIndex(t *testing.T) {
 		{"layout before the full comparison of names", change("UPDATE meta SET layout = 2"), "layout 2"},
 		{"layout without the headings", change("UPDATE meta SET layout = 3"), "layout 3"},
 		{"layout without the frequent terms", change("UPDATE meta SET layout = 4"), "layout 4"},
+		{"layout without the accepted numbers", change("UPDATE meta SET layout = 5"), "layout 5"},
 		{"other layout", change("DROP TABLE meta; CREATE TABLE meta (layout); INSERT INTO meta VALUES (99)"), "layout 99"},
 		{"empty file", write(""), "no such table"},
 		{"no database", write(strings.Repeat("text ", 1000)), "not a database"},

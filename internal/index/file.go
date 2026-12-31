@@ -17,7 +17,7 @@ import (
 // layout is the version of the tables below and of the text and the metadata in
 // them. Raise it with every change of these, also when internal/doc reads a file
 // in another way: Open refuses an index with another layout.
-const layout = 5
+const layout = 6
 
 // ErrNotReady reports an index that is missing, damaged or made for another
 // configuration or program version. "knowledge-guard index" makes a new one.
@@ -35,8 +35,13 @@ const applicationID = 0x4b474958 // "KGIX"
 // The body of a document is blank and then heading and text of its sections in
 // the order of their ids, byte for byte. The text before the first heading is a
 // section with level 0. When it has only white space, it is no section but blank.
+//
+// The next build compares with sources.accepted, and found is the number of this
+// build. They differ only for a blocked source. Both can count documents that are
+// hidden or withheld now, so no answer to a client may show them.
 const schema = `
 CREATE TABLE meta (layout INTEGER, words TEXT, fingerprint TEXT, incomplete INTEGER);
+CREATE TABLE sources (name TEXT PRIMARY KEY, accepted INTEGER, found INTEGER) WITHOUT ROWID;
 CREATE TABLE documents (
 	id INTEGER PRIMARY KEY, doc_id TEXT, title TEXT, source TEXT, revision TEXT, path TEXT,
 	metadata TEXT, -- policy.Metadata as JSON
@@ -68,7 +73,7 @@ DROP TABLE temp.vocabulary;`
 // Reader is one open index file. Its queries read the tables in schema.
 type Reader struct {
 	*sql.Conn
-	// Incomplete means that a document could not be read during the build.
+	// Incomplete means that the build could not read a document or blocked a source.
 	Incomplete bool
 	db         *sql.DB
 }
@@ -76,6 +81,17 @@ type Reader struct {
 // Open opens the index file at path for one answer. Every error is about the
 // index: it is missing, damaged, or made with another fingerprint or program.
 func Open(ctx context.Context, path, fingerprint string) (*Reader, error) {
+	r, err := openFile(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.check(ctx, fingerprint); err != nil {
+		return nil, errors.Join(err, r.Close())
+	}
+	return r, nil
+}
+
+func openFile(ctx context.Context, path string) (*Reader, error) {
 	// It also reports a missing file. The error of SQLite does not name it.
 	path, err := config.IndexFile(path)
 	if err != nil {
@@ -92,24 +108,27 @@ func Open(ctx context.Context, path, fingerprint string) (*Reader, error) {
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
-	r := &Reader{Conn: conn, db: db}
-	if err := r.check(ctx, fingerprint); err != nil {
-		return nil, errors.Join(err, r.Close())
-	}
-	return r, nil
+	return &Reader{Conn: conn, db: db}, nil
 }
 
 func (r *Reader) Close() error {
 	return errors.Join(r.Conn.Close(), r.db.Close())
 }
 
-func (r *Reader) check(ctx context.Context, fingerprint string) error {
+func (r *Reader) checkLayout(ctx context.Context) error {
 	var gotLayout int
 	if err := r.QueryRowContext(ctx, "SELECT layout FROM meta").Scan(&gotLayout); err != nil {
 		return err
 	}
 	if gotLayout != layout {
 		return fmt.Errorf("the index has layout %d, this program needs %d", gotLayout, layout)
+	}
+	return nil
+}
+
+func (r *Reader) check(ctx context.Context, fingerprint string) error {
+	if err := r.checkLayout(ctx); err != nil {
+		return err
 	}
 	var gotWords, gotFingerprint string
 	err := r.QueryRowContext(ctx, "SELECT words, fingerprint, incomplete FROM meta").
