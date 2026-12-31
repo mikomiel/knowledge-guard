@@ -39,6 +39,7 @@ const (
 	mcpCommand    = "mcp"
 	tokenVariable = "KNOWLEDGE_GUARD_TOKEN"
 	searchTool    = "search_knowledge"
+	readTool      = "get_document"
 	cliLimit      = 20 * time.Second
 	sessionLimit  = 60 * time.Second
 )
@@ -59,12 +60,14 @@ type cliCall struct {
 	Args     []string `json:"args"`
 	ExitCode int      `json:"exit_code"`
 	JSON     bool     `json:"json"`
+	Stderr   string   `json:"stderr"`
 }
 
 type mcpCall struct {
 	Tool      string         `json:"tool"`
 	Arguments map[string]any `json:"arguments"`
 	ListTools bool           `json:"list_tools"`
+	Error     string         `json:"error"`
 }
 
 // An answer is what a program returned for one call.
@@ -113,9 +116,12 @@ func TestContractHTTP(t *testing.T) {
 	}
 	var log bytes.Buffer // Read it only after logged is closed.
 	address, logged := make(chan string, 1), make(chan struct{})
+	var incomplete error // the same
 	go func() {
 		defer close(logged)
-		for lines := bufio.NewScanner(stderr); lines.Scan(); {
+		lines := bufio.NewScanner(stderr)
+		defer func() { incomplete = lines.Err() }()
+		for lines.Scan() {
 			fmt.Fprintln(&log, lines.Text())
 			if _, rest, ok := strings.Cut(lines.Text(), "address="); ok && len(address) == 0 {
 				address <- strings.TrimSpace(rest)
@@ -182,6 +188,9 @@ func TestContractHTTP(t *testing.T) {
 	if err := server.Wait(); err != nil && runtime.GOOS != "windows" {
 		t.Errorf("end of the server after an interrupt: %v\n%s", err, &log)
 	}
+	if incomplete != nil {
+		t.Errorf("read stderr: %v", incomplete)
+	}
 	if holds(log.Bytes(), token) || stdout.Len() > 0 {
 		t.Errorf("stderr holds the token, or stdout is not empty: %s", &stdout)
 	}
@@ -214,7 +223,7 @@ func (c *tokenTransport) RoundTrip(request *http.Request) (*http.Response, error
 // runCases runs the cases in one MCP session and ends the session.
 func (p program) runCases(ctx context.Context, t *testing.T, client mcpClient, cases []contractCase, absent []string) {
 	t.Helper()
-	compared := 0
+	compared := map[string]int{}
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			if tc.CLI != nil {
@@ -231,28 +240,30 @@ func (p program) runCases(ctx context.Context, t *testing.T, client mcpClient, c
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.MCP.Tool != searchTool {
+			if tc.MCP.ListTools {
 				if err := tc.check(fromMCP); err != nil {
 					t.Error(err)
 				}
 				return
 			}
-			query, ok := tc.MCP.Arguments["query"].(string)
-			if !ok {
-				t.Fatal("the case has no query")
+			same, err := tc.MCP.onCommandLine()
+			if err != nil {
+				t.Fatal(err)
 			}
-			fromCLI, err := p.callCLI(ctx, cliCall{Args: []string{"search", "--json", query}, JSON: true})
+			fromCLI, err := p.callCLI(ctx, same)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if err := tc.checkBoth(fromMCP, fromCLI); err != nil {
 				t.Error(err)
 			}
-			compared++
+			compared[tc.MCP.Tool]++
 		})
 	}
-	if compared == 0 {
-		t.Error("no case compares the MCP answer with the CLI answer")
+	for _, tool := range []string{searchTool, readTool} {
+		if compared[tool] == 0 {
+			t.Errorf("no case compares the MCP answer of %s with the CLI answer", tool)
+		}
 	}
 	last := mcpCall{Tool: searchTool, Arguments: map[string]any{"query": "end of the session"}}
 	if err := client.finish(ctx, last, absent); err != nil {
@@ -318,7 +329,12 @@ func (p program) indexCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	pages, err := filepath.Abs("pages")
+	if err != nil {
+		t.Fatal(err)
+	}
 	readForCache(t, corpus)
+	readForCache(t, pages)
 	ctx, cancel := context.WithTimeout(t.Context(), cliLimit)
 	defer cancel()
 
@@ -339,11 +355,12 @@ func (p program) indexCorpus(t *testing.T) {
 sources:
   - {name: handbook, path: %q, git: true}
   - {name: vault, path: %q}
+  - {name: pages, path: %q}
 policy:
   status: {allow: [active]}
   sensitivity: {allow: [public]}
   source_class: {allow: [curated]}
-`, filepath.Join(corpus, "handbook"), filepath.Join(corpus, "vault"))
+`, filepath.Join(corpus, "handbook"), filepath.Join(corpus, "vault"), pages)
 	if err := os.WriteFile(filepath.Join(p.dir, "knowledge-guard.yaml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -388,6 +405,34 @@ func (p program) callCLI(ctx context.Context, call cliCall) (answer, error) {
 	return call.answer(cmd.ProcessState.ExitCode(), stdout.Bytes(), stderr.Bytes())
 }
 
+// onCommandLine returns the call on the command line that must give the same answer.
+func (call mcpCall) onCommandLine() (cliCall, error) {
+	command, required := "search", "query"
+	if call.Tool == readTool {
+		command, required = "get", "document"
+	}
+	args := []string{command, "--json"}
+	for _, name := range slices.Sorted(maps.Keys(call.Arguments)) {
+		if name == required {
+			continue
+		}
+		value := call.Arguments[name]
+		if number, ok := value.(float64); ok {
+			value = strconv.FormatFloat(number, 'f', -1, 64)
+		}
+		args = append(args, fmt.Sprintf("--%s=%v", name, value))
+	}
+	text, ok := call.Arguments[required].(string)
+	if !ok {
+		return cliCall{}, fmt.Errorf("the case has no %s", required)
+	}
+	same := cliCall{Args: append(args, "--", text), JSON: call.Error == ""}
+	if call.Error != "" {
+		same.ExitCode = 1
+	}
+	return same, nil
+}
+
 func (call cliCall) answer(exitCode int, stdout, stderr []byte) (answer, error) {
 	got := answer{received: [][]byte{stdout, stderr}}
 	switch {
@@ -395,6 +440,8 @@ func (call cliCall) answer(exitCode int, stdout, stderr []byte) (answer, error) 
 		return got, fmt.Errorf("exit code %d, want %d\nstdout: %s\nstderr: %s", exitCode, call.ExitCode, stdout, stderr)
 	case exitCode != 0 && len(bytes.TrimSpace(stderr)) == 0:
 		return got, fmt.Errorf("exit code %d without a message on stderr", exitCode)
+	case call.Stderr != "" && string(stderr) != call.Stderr:
+		return got, fmt.Errorf("stderr is %q, want %q", stderr, call.Stderr)
 	case !call.JSON && len(stdout) != 0:
 		return got, fmt.Errorf("stdout is not empty: %s", stdout)
 	case call.JSON && !jsontext.Value(stdout).IsValid():
@@ -480,6 +527,16 @@ func (c mcpClient) send(ctx context.Context, call mcpCall) (answer, error) {
 	result, err := c.session.CallTool(ctx, &mcp.CallToolParams{Name: call.Tool, Arguments: call.Arguments})
 	if err != nil {
 		return answer{}, fmt.Errorf("call %s: %w", call.Tool, err)
+	}
+	if call.Error != "" {
+		if !result.IsError || result.StructuredContent != nil || len(result.Content) != 1 {
+			return answer{}, fmt.Errorf("call %s: the answer is not only an error", call.Tool)
+		}
+		text, ok := result.Content[0].(*mcp.TextContent)
+		if !ok || text.Text != call.Error {
+			return answer{}, fmt.Errorf("call %s: another error than %q", call.Tool, call.Error)
+		}
+		return answer{}, nil
 	}
 	if result.IsError || result.StructuredContent == nil {
 		return answer{}, fmt.Errorf("call %s: an error or no structured content", call.Tool)
@@ -573,8 +630,11 @@ func parseCase(data []byte, security bool) (contractCase, error) {
 	if tc.MCP != nil && tc.MCP.ListTools == (tc.MCP.Tool != "") {
 		return tc, errors.New(`want either "tool" or "list_tools" in "mcp"`)
 	}
-	if tc.MCP != nil && tc.Schema == "" && len(tc.Equals) == 0 && len(tc.Absent) == 0 {
-		return tc, errors.New(`want "schema", "equals" or "absent" with "mcp"`)
+	if tc.MCP != nil && tc.MCP.Error == "" && tc.Schema == "" && len(tc.Equals) == 0 && len(tc.Absent) == 0 {
+		return tc, errors.New(`want "schema", "equals", "absent" or "error" with "mcp"`)
+	}
+	if tc.MCP != nil && tc.MCP.Error != "" && (tc.MCP.ListTools || tc.Schema != "" || len(tc.Equals) != 0) {
+		return tc, errors.New(`want "error" only with "tool", and without "schema" and "equals"`)
 	}
 	if security && len(tc.Absent) == 0 {
 		return tc, errors.New(`want "absent" in a security case`)
@@ -597,9 +657,7 @@ func (tc contractCase) check(got answer) error {
 		}
 		if tc.Schema != "" {
 			problems = append(problems, checkSchema(tc.Schema, document))
-			if tc.Schema == "search" {
-				problems = append(problems, checkCitations(document))
-			}
+			problems = append(problems, checkCitations(document))
 		}
 		for pointer, want := range tc.Equals {
 			value, err := lookup(document, pointer)
@@ -630,6 +688,9 @@ func (tc contractCase) checkBoth(fromMCP, fromCLI answer) error {
 	if err := tc.check(fromCLI); err != nil {
 		problems = append(problems, fmt.Errorf("command line: %w", err))
 	}
+	if tc.MCP != nil && tc.MCP.Error != "" {
+		return errors.Join(problems...) // The two write an error in different ways.
+	}
 	if err := equalJSON(fromMCP.document, fromCLI.document); err != nil {
 		problems = append(problems, fmt.Errorf("compare MCP with the command line: %w", err))
 	}
@@ -654,10 +715,17 @@ func checkSchema(name string, document any) error {
 
 // checkCitations refuses what the pattern in the schema cannot express in all regular expression dialects.
 func checkCitations(document any) error {
-	for i := 0; ; i++ {
-		value, err := lookup(document, jsontext.Pointer(fmt.Sprintf("/results/%d/source", i)))
+	pointers := []jsontext.Pointer{"/source"} // of a document answer
+	if results, err := lookup(document, "/results"); err == nil {
+		list, _ := results.([]any)
+		for i := range list {
+			pointers = append(pointers, jsontext.Pointer(fmt.Sprintf("/results/%d/source", i)))
+		}
+	}
+	for _, pointer := range pointers {
+		value, err := lookup(document, pointer)
 		if err != nil {
-			return nil // The schema reports a missing field.
+			continue // The schema reports a missing field.
 		}
 		citation, _ := value.(string)
 		_, target, _ := strings.Cut(citation, ":")
@@ -671,6 +739,7 @@ func checkCitations(document any) error {
 			return fmt.Errorf("%q: the section holds more than lower-case letters, digits and -", citation)
 		}
 	}
+	return nil
 }
 
 func equalJSON(a, b []byte) error {
@@ -836,6 +905,77 @@ func TestCheckRefusesChangedAnswers(t *testing.T) {
 	}
 }
 
+func TestCheckRefusesChangedDocuments(t *testing.T) {
+	const fields = `"doc_id": "a", "title": "", "index_incomplete": false, "security_flags": []`
+	const outline = `{` + fields + `, "source": "vault:a.md", "mode": "outline", "truncated": false,
+		"outline": [{"level": 1, "title": "", "locator": "pier", "chars": 9}]}`
+	const section = `{` + fields + `, "source": "vault:a.md#pier", "mode": "section", "truncated": true, "text": "a", "next_offset": 1}`
+	const summary = `{` + fields + `, "source": "vault:a.md", "mode": "summary", "truncated": true, "text": "a"}`
+	validate := func(recorded string, changes map[string]any) error {
+		var document map[string]any
+		if err := json.Unmarshal([]byte(recorded), &document); err != nil {
+			t.Fatal(err)
+		}
+		for field, value := range changes {
+			if delete(document, field); value != nil {
+				document[field] = value
+			}
+		}
+		changed, err := json.Marshal(document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return contractCase{Schema: "document"}.check(answer{document: changed})
+	}
+	for _, recorded := range []string{outline, section, summary} {
+		if err := validate(recorded, nil); err != nil {
+			t.Errorf("check() = %v, want nil", err)
+		}
+		for _, field := range []string{"doc_id", "source", "title", "mode", "index_incomplete", "security_flags", "truncated"} {
+			refused(t, "removed "+field, func() error { return validate(recorded, map[string]any{field: nil}) })
+		}
+	}
+	for _, tt := range []struct {
+		name, recorded string
+		changes        map[string]any
+	}{
+		{"unknown field", outline, map[string]any{"extra": 1}},
+		{"no outline", outline, map[string]any{"outline": nil}},
+		{"outline and text", outline, map[string]any{"text": "a"}},
+		{"heading without a locator", outline, map[string]any{"outline": []any{map[string]any{"level": 1, "title": "", "chars": 9}}}},
+		{"no text", section, map[string]any{"text": nil}},
+		{"section and outline", section, map[string]any{"outline": []any{}}},
+		{"section without a name", section, map[string]any{"source": "vault:a.md"}},
+		{"path that is not clean", section, map[string]any{"source": "vault:../a.md#pier"}},
+		{"truncated without the next offset", section, map[string]any{"next_offset": nil}},
+		{"next offset at the end", section, map[string]any{"truncated": false}},
+		{"next offset of a summary", summary, map[string]any{"next_offset": 1}},
+		{"long summary", summary, map[string]any{"text": strings.Repeat("ż", 601)}},
+	} {
+		refused(t, tt.name, func() error { return validate(tt.recorded, tt.changes) })
+	}
+}
+
+func TestOnCommandLine(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		call mcpCall
+		want cliCall
+	}{
+		{mcpCall{Tool: searchTool, Arguments: map[string]any{"query": "a"}}, cliCall{Args: []string{"search", "--json", "--", "a"}, JSON: true}},
+		{mcpCall{Tool: readTool, Arguments: map[string]any{"document": "a", "section": "b", "offset": 12000000.0}, Error: "gone"},
+			cliCall{Args: []string{"get", "--json", "--offset=12000000", "--section=b", "--", "a"}, ExitCode: 1}},
+	} {
+		if got, err := tt.call.onCommandLine(); err != nil || !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("onCommandLine() = %+v, %v, want %+v", got, err, tt.want)
+		}
+	}
+	refused(t, "no document", func() error {
+		_, err := mcpCall{Tool: readTool, Arguments: map[string]any{"query": "a"}}.onCommandLine()
+		return err
+	})
+}
+
 func TestCheckRefusesUnexpectedAnswers(t *testing.T) {
 	const document = `{"results": [{"doc_id": "a", "path": "secret\u002emd"}]}`
 	tests := []struct {
@@ -913,6 +1053,9 @@ func TestMCPCall(t *testing.T) {
 		"error": func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return &mcp.CallToolResult{StructuredContent: map[string]any{}, IsError: true}, nil
 		},
+		"message": func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "not found"}}}, nil
+		},
 		"unstructured": func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return &mcp.CallToolResult{}, nil
 		},
@@ -949,6 +1092,15 @@ func TestMCPCall(t *testing.T) {
 			_, err := client.call(ctx, mcpCall{Tool: tool})
 			return err
 		})
+	}
+	for _, call := range []mcpCall{{Tool: "clean", Error: "not found"}, {Tool: "error", Error: "not found"}, {Tool: "message", Error: "found"}} {
+		refused(t, call.Tool+" instead of "+call.Error, func() error {
+			_, err := client.call(ctx, call)
+			return err
+		})
+	}
+	if got, err := client.call(ctx, mcpCall{Tool: "message", Error: "not found"}); err != nil || got.document != nil || len(got.received) == 0 {
+		t.Errorf("expected error: %+v, %v", got, err)
 	}
 	// "clean" is last: it must not see the messages of the calls before it.
 	for _, tool := range []string{"text", "notification", "clean"} {
@@ -989,6 +1141,8 @@ func TestCLIAnswer(t *testing.T) {
 		{name: "text instead of JSON", call: cliCall{JSON: true}, stdout: "no result"},
 		{name: "two JSON values", call: cliCall{JSON: true}, stdout: "{}\n{}"},
 		{name: "error without a message", call: cliCall{ExitCode: 2}, exitCode: 2},
+		{name: "expected message", call: cliCall{ExitCode: 1, Stderr: "gone\n"}, exitCode: 1, stderr: "gone\n", ok: true},
+		{name: "other message", call: cliCall{ExitCode: 1, Stderr: "gone\n"}, exitCode: 1, stderr: "hidden\n"},
 		{name: "error on stdout", call: cliCall{ExitCode: 2}, exitCode: 2, stdout: "usage", stderr: "usage"},
 	}
 	for _, tt := range tests {
@@ -1019,6 +1173,7 @@ func TestParseCaseRefuses(t *testing.T) {
 		{"two calls", `{"name": "a", "cli": {"args": []}, "mcp": {"tool": "t"}, "absent": ["x"]}`},
 		{"no tool", `{"name": "a", "mcp": {}, "absent": ["x"]}`},
 		{"tool and list", `{"name": "a", "mcp": {"tool": "t", "list_tools": true}, "absent": ["x"]}`},
+		{"error and equals", `{"name": "a", "mcp": {"tool": "t", "error": "e"}, "equals": {"/a": 1}, "absent": ["x"]}`},
 		{"no pointer", `{"name": "a", "mcp": {"tool": "t"}, "equals": {"results": 1}, "absent": ["x"]}`},
 	}
 	for _, tt := range tests {

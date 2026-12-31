@@ -1,0 +1,14 @@
+{
+  "name": "mcp-read-outline",
+  "mcp": { "tool": "get_document", "arguments": {"document": "note.storm-lessons"} },
+  "schema": "document",
+  "equals": {
+    "/doc_id": "note.storm-lessons",
+    "/source": "vault:notes/storm-lessons.md",
+    "/title": "Lessons from the October storm",
+    "/mode": "outline",
+    "/index_incomplete": true,
+    "/outline/2": {"level": 4, "title": "Volunteers", "locator": "volunteers", "chars": 94},
+    "/truncated": false
+  }
+}

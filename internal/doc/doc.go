@@ -41,8 +41,8 @@ type Section struct {
 var byteOrderMark = []byte("\ufeff")
 
 // ParseMarkdown reads a Markdown or MDX document.
-func ParseMarkdown(raw []byte) (*Document, error) {
-	d, err := ParseText(raw)
+func (f Fields) ParseMarkdown(raw []byte) (*Document, error) {
+	d, err := f.ParseText(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -58,12 +58,12 @@ func ParseMarkdown(raw []byte) (*Document, error) {
 
 // ParseText reads a plain text document. It has no sections. Its front matter
 // counts like that of Markdown, because an audience in it must not be lost.
-func ParseText(raw []byte) (*Document, error) {
+func (f Fields) ParseText(raw []byte) (*Document, error) {
 	if !utf8.Valid(raw) {
 		return nil, fmt.Errorf("%w at byte %d", ErrEncoding, invalidAt(raw))
 	}
 	d := &Document{BodyStart: len(raw) - len(bytes.TrimPrefix(raw, byteOrderMark))}
-	if err := d.readFrontMatter(unifyLineEnds(raw)); err != nil {
+	if err := d.readFrontMatter(unifyLineEnds(raw), f); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrFrontMatter, err)
 	}
 	return d, nil

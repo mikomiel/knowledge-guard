@@ -25,6 +25,7 @@ import (
 	"github.com/mikomiel/knowledge-guard/internal/httpserver"
 	"github.com/mikomiel/knowledge-guard/internal/index"
 	"github.com/mikomiel/knowledge-guard/internal/policy"
+	"github.com/mikomiel/knowledge-guard/internal/read"
 	"github.com/mikomiel/knowledge-guard/internal/search"
 	"github.com/mikomiel/knowledge-guard/internal/server"
 	"github.com/mikomiel/knowledge-guard/internal/source"
@@ -37,13 +38,16 @@ const usage = `usage: knowledge-guard [--config FILE] COMMAND
 commands:
   index                 build the index
   search --json QUERY   print the answer as JSON
+  get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
+                        print a document or a part of it as JSON
   mcp                   serve MCP on standard input and output
   mcp --http ADDRESS [--token-file FILE] [--allow-origin ORIGIN]...
                         serve MCP over HTTP, with the token in
                         KNOWLEDGE_GUARD_TOKEN or in the token file
 
 The default FILE is knowledge-guard.yaml in the current directory.
-Write -- before a QUERY that starts with -.`
+A MODE is outline, summary, section or full. A DOCUMENT is a doc_id or a source
+from a search. Write -- before a QUERY or a DOCUMENT that starts with -.`
 
 var errUsage = errors.New(usage)
 
@@ -93,8 +97,15 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	name, args := flags.Arg(0), flags.Args()[1:]
 	flags = newFlags()
 	asJSON := false
-	if name == "search" {
+	var request read.Request
+	switch name {
+	case "search":
 		flags.BoolVar(&asJSON, "json", false, "")
+	case "get":
+		flags.BoolVar(&asJSON, "json", false, "")
+		flags.StringVar(&request.Mode, "mode", "", "")
+		flags.StringVar(&request.Section, "section", "", "")
+		flags.IntVar(&request.Offset, "offset", 0, "")
 	}
 	var web httpserver.Options
 	if name == "mcp" {
@@ -114,7 +125,13 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	case name == "mcp" && flags.NArg() == 0 && (web.Address != "" || web.TokenFile == "" && web.Origins == nil):
 		return serve(ctx, *file, web, stderr)
 	case asJSON && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
-		return printAnswer(ctx, *file, flags.Arg(0), stdout)
+		return printAnswer(*file, stdout, func(c *config.Config, rules *policy.Policy) (any, error) {
+			if name == "search" {
+				return search.New(c.Index, c.Fingerprint(), rules).Search(ctx, flags.Arg(0))
+			}
+			request.Document = flags.Arg(0)
+			return read.New(c.Index, c.Fingerprint(), rules).Read(ctx, request)
+		})
 	}
 	return errUsage
 }
@@ -161,7 +178,7 @@ func buildIndex(ctx context.Context, file string, stdout, stderr io.Writer) erro
 		if err != nil {
 			return fmt.Errorf("source %s: %w", s.Name, err)
 		}
-		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files})
+		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields})
 	}
 	report, err := index.Build(ctx, c.Index, c.Fingerprint(), rules, sources)
 	if err != nil {
@@ -194,14 +211,14 @@ func printReport(report index.Report, took time.Duration, stdout, stderr io.Writ
 	return err
 }
 
-func printAnswer(ctx context.Context, file, query string, stdout io.Writer) error {
+func printAnswer(file string, stdout io.Writer, ask func(*config.Config, *policy.Policy) (any, error)) error {
 	c, rules, err := load(file)
 	if err != nil {
 		return err
 	}
-	answer, err := search.New(c.Index, c.Fingerprint(), rules).Search(ctx, query)
-	if errors.Is(err, search.ErrIndex) {
-		return fmt.Errorf("%w. Run: knowledge-guard --config %q index", err, file)
+	answer, err := ask(c, rules)
+	if errors.Is(err, index.ErrNotReady) {
+		return fmt.Errorf("%w. The command index makes a new one. The configuration is %q", err, file)
 	}
 	if err != nil {
 		return err
@@ -220,8 +237,9 @@ func serve(ctx context.Context, file string, web httpserver.Options, stderr io.W
 		return err
 	}
 	find := search.New(c.Index, c.Fingerprint(), rules).Search
+	get := read.New(c.Index, c.Fingerprint(), rules).Read
 	log := slog.New(slog.NewTextHandler(stderr, nil))
-	tools := server.New(find, log)
+	tools := server.New(find, get, log)
 	if web.Address != "" {
 		web.Token = os.Getenv(httpserver.TokenVariable)
 		return httpserver.Serve(ctx, tools, web, log)

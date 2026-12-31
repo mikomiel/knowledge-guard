@@ -1,0 +1,4 @@
+{
+  "name": "cli-read-usage-error",
+  "cli": { "args": ["get", "note.storm-lessons"], "exit_code": 2, "json": false }
+}

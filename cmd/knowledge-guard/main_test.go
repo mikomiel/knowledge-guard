@@ -53,6 +53,12 @@ func TestRun(t *testing.T) {
 		{name: "search with an empty query", args: []string{"search", "--json", " "}, code: 2, stderr: usage + "\n"},
 		{name: "search with two queries", args: []string{"search", "--json", "a", "b"}, code: 2, stderr: usage + "\n"},
 		{name: "search without --json", args: []string{"search", "a"}, code: 2, stderr: usage + "\n"},
+		{name: "help of get", args: []string{"get", "-h"}, stdout: usage + "\n"},
+		{name: "get without a document", args: []string{"get", "--json"}, code: 2, stderr: usage + "\n"},
+		{name: "get with an empty document", args: []string{"get", "--json", " "}, code: 2, stderr: usage + "\n"},
+		{name: "get without --json", args: []string{"get", "a"}, code: 2, stderr: usage + "\n"},
+		{name: "get with a flag after the document", args: []string{"get", "--json", "a", "--mode", "full"}, code: 2, stderr: usage + "\n"},
+		{name: "search with a flag of get", args: []string{"search", "--json", "--mode", "full", "a"}, code: 2, stderr: "flag provided but not defined: -mode\n" + usage + "\n"},
 		{name: "query like a flag", args: []string{"search", "--json", "-a"}, code: 2, stderr: "flag provided but not defined: -a\n" + usage + "\n"},
 	}
 
@@ -77,7 +83,7 @@ func TestFailures(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "gone.yaml")
 	// The missing file shows that the arguments were accepted.
-	for _, args := range [][]string{{"index"}, {"mcp"}, {"mcp", "--http", ":0"}, {"search", "--json", "a"}, {"search", "--json", "--", "-a"}} {
+	for _, args := range [][]string{{"index"}, {"mcp"}, {"mcp", "--http", ":0"}, {"search", "--json", "a"}, {"search", "--json", "--", "-a"}, {"get", "--json", "--mode", "full", "--offset", "7", "--", "-a"}} {
 		var stdout, stderr strings.Builder
 		if code := run(t.Context(), append([]string{"--config", missing}, args...), &stdout, &stderr); code != 1 {
 			t.Errorf("%q: exit code %d, want 1", args, code)
@@ -124,13 +130,15 @@ func TestSearchWithoutIndex(t *testing.T) {
 	if err := os.WriteFile(config, []byte("index: other.db\nsources: [{name: notes, path: .}]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var stdout, stderr strings.Builder
-	if code := run(t.Context(), []string{"--config", config, "search", "--json", "a"}, &stdout, &stderr); code != 1 {
-		t.Errorf("exit code %d, want 1", code)
-	}
-	want := fmt.Sprintf(". Run: knowledge-guard --config %q index\n", config)
-	if stdout.Len() > 0 || !strings.HasSuffix(stderr.String(), want) {
-		t.Errorf("stdout %q, stderr %q, want the end %q", &stdout, &stderr, want)
+	for _, name := range []string{"search", "get"} {
+		var stdout, stderr strings.Builder
+		if code := run(t.Context(), []string{"--config", config, name, "--json", "a"}, &stdout, &stderr); code != 1 {
+			t.Errorf("%s: exit code %d, want 1", name, code)
+		}
+		want := fmt.Sprintf(". The command index makes a new one. The configuration is %q\n", config)
+		if stdout.Len() > 0 || !strings.HasSuffix(stderr.String(), want) {
+			t.Errorf("%s: stdout %q, stderr %q, want the end %q", name, &stdout, &stderr, want)
+		}
 	}
 }
 
@@ -158,6 +166,36 @@ func TestAudienceOfTextFile(t *testing.T) {
 	}
 	if got := answer.String(); !strings.Contains(got, "zebra menu") || strings.Contains(got, "budget") || strings.Contains(got, "board") {
 		t.Errorf("answer = %q", got)
+	}
+}
+
+func TestGet(t *testing.T) {
+	t.Parallel()
+	config := configuration(t)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(config), "a.md"), []byte("# One\n\n## Two\n\n<text>\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args           []string
+		code           int
+		stdout, stderr string
+	}{
+		{args: []string{"index"}, stdout: "documents: 1\n"},
+		{args: []string{"get", "--json", "notes/a.md"}, stdout: `{"doc_id":"notes/a.md","source":"notes:a.md","title":"One","mode":"outline","index_incomplete":false,"security_flags":[],` +
+			`"outline":[{"level":1,"title":"One","locator":"one","chars":22},{"level":2,"title":"Two","locator":"two","chars":15}],"truncated":false}` + "\n"},
+		{args: []string{"get", "--json", "--mode", "section", "--section", "two", "--offset", "8", "notes/a.md"},
+			stdout: `{"doc_id":"notes/a.md","source":"notes:a.md#two","title":"One","mode":"section","index_incomplete":false,"security_flags":[],"text":"<text>\n","truncated":false}` + "\n"},
+		{args: []string{"get", "--json", "a.md"}, code: 1, stderr: "knowledge-guard: document not found\n"},
+		{args: []string{"get", "--json", "--mode", "all", "notes/a.md"}, code: 1,
+			stderr: "knowledge-guard: invalid request: the mode is not outline, summary, section or full\n"},
+	} {
+		var stdout, stderr strings.Builder
+		if code := run(t.Context(), append([]string{"--config", config}, tc.args...), &stdout, &stderr); code != tc.code {
+			t.Errorf("%q: exit code %d, want %d", tc.args, code, tc.code)
+		}
+		if !strings.HasPrefix(stdout.String(), tc.stdout) || tc.stdout == "" && stdout.Len() > 0 || stderr.String() != tc.stderr {
+			t.Errorf("%q: stdout %q, stderr %q", tc.args, &stdout, &stderr)
+		}
 	}
 }
 

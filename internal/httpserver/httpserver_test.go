@@ -31,7 +31,7 @@ type finder = func(context.Context, string) (search.Answer, error)
 func handler(t *testing.T, find finder) http.Handler {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(t.Output(), nil))
-	return newHandler(server.New(find, log), token, []string{origin}, log)
+	return newHandler(server.New(find, nil, log), token, []string{origin}, log)
 }
 
 func request(t *testing.T, method, url, body string) *http.Request {
@@ -427,7 +427,7 @@ func TestServeRefuses(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			var log strings.Builder
-			err := Serve(ctx, server.New(nil, slog.New(slog.DiscardHandler)), tc.options, slog.New(slog.NewTextHandler(&log, nil)))
+			err := Serve(ctx, server.New(nil, nil, slog.New(slog.DiscardHandler)), tc.options, slog.New(slog.NewTextHandler(&log, nil)))
 			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), token[:16]) {
 				t.Errorf("Serve() = %v, want an error with %q and without the token", err, tc.want)
 			}
@@ -477,7 +477,7 @@ func TestDefaultAddress(t *testing.T) {
 	defer stop()
 	log, ended := make(lines, 10), make(chan error, 1)
 	go func() {
-		ended <- Serve(ctx, server.New(nil, slog.New(slog.DiscardHandler)), Options{Address: ":0", Token: token}, slog.New(slog.NewTextHandler(log, nil)))
+		ended <- Serve(ctx, server.New(nil, nil, slog.New(slog.DiscardHandler)), Options{Address: ":0", Token: token}, slog.New(slog.NewTextHandler(log, nil)))
 	}()
 	select {
 	case line := <-log:

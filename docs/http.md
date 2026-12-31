@@ -66,7 +66,7 @@ The server checks the origin first, then the token, then the rest.
 ## Limits
 
 - At most 16 requests with a right token run at the same time. The server does not queue more, so its memory stays bounded.
-- A client has 10 seconds to send the headers, at most 16 KiB of them, and 30 seconds for the whole request. An answer must end within 2 minutes. An unused connection is closed after 2 minutes.
+- A client has 10 seconds to send the headers, at most 16 KiB of them, and 30 seconds for the whole request. A call of a tool ends after 1 minute with an error, and an answer must end within 2 minutes. An unused connection is closed after 2 minutes.
 
 ## Use it from another computer
 

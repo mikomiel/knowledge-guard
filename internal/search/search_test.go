@@ -253,6 +253,7 @@ func TestIdentifiers(t *testing.T) {
 		"punctuation.md", "---\naliases: ['!?']\n---\nPunctuation.\n",
 		"headings.md", "---\naliases: [KF-VALVE-12]\n---\n# Bilge equipment\n\n## Spare parts\n",
 		"blank.md", "---\naliases: [KF-BUOY-3]\n---\n#\n\n\u00a0\n\n# Buoy\n\nA buoy.\n",
+		"crlf.md", "---\naliases: [KF-ROPE-9]\n---\r\n# Rope\r\n\r\n# Knot\r\n\r\nA\r\nknot.\r\n",
 		"codes.md", "KF-VALVE-12 and KF-BUOY-3.",
 	))
 	for _, test := range []struct {
@@ -266,6 +267,7 @@ func TestIdentifiers(t *testing.T) {
 		{"empty.zzz", []string{}},
 		{"KF-VALVE-12", []string{"*Bilge equipment", "KF-VALVE-12 and KF-BUOY-3."}},
 		{"KF-BUOY-3", []string{"*A buoy.", "KF-VALVE-12 and KF-BUOY-3."}},
+		{"KF-ROPE-9", []string{"*A knot."}},
 		{"ADR-0031", []string{}},
 		{"0007-ADR", []string{}},
 	} {
@@ -398,8 +400,8 @@ func TestLinkAfterTheStart(t *testing.T) {
 		if err := os.Symlink(filepath.Join(root, test.target), filepath.Join(root, test.path)); err != nil {
 			t.Fatal(err)
 		}
-		if answer, err := s.Search(t.Context(), "pump"); !errors.Is(err, search.ErrIndex) {
-			t.Errorf("%s is a link: answer %+v, error %v, want ErrIndex", test.path, answer, err)
+		if answer, err := s.Search(t.Context(), "pump"); !errors.Is(err, index.ErrNotReady) {
+			t.Errorf("%s is a link: answer %+v, error %v, want ErrNotReady", test.path, answer, err)
 		}
 		if err := os.Remove(filepath.Join(root, test.path)); err != nil {
 			t.Fatal(err)
@@ -412,12 +414,12 @@ func TestIndexErrors(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "index.db")
 	s := build(t, path, vault("a.md", "# Pump\n\npump\n"))
-	if _, err := search.New(path, "two", newPolicy(t)).Search(t.Context(), "pump"); !errors.Is(err, search.ErrIndex) {
-		t.Errorf("other configuration: error %v, want ErrIndex", err)
+	if _, err := search.New(path, "two", newPolicy(t)).Search(t.Context(), "pump"); !errors.Is(err, index.ErrNotReady) {
+		t.Errorf("other configuration: error %v, want ErrNotReady", err)
 	}
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := s.Search(canceled, "pump"); !errors.Is(err, context.Canceled) || errors.Is(err, search.ErrIndex) {
+	if _, err := s.Search(canceled, "pump"); !errors.Is(err, context.Canceled) || errors.Is(err, index.ErrNotReady) {
 		t.Errorf("canceled: error %v, want only context.Canceled", err)
 	}
 	// The policy decides again, also when the index holds the document.
@@ -431,8 +433,8 @@ func TestIndexErrors(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Search(t.Context(), "pump"); !errors.Is(err, search.ErrIndex) {
-		t.Errorf("missing index: error %v, want ErrIndex", err)
+	if _, err := s.Search(t.Context(), "pump"); !errors.Is(err, index.ErrNotReady) {
+		t.Errorf("missing index: error %v, want ErrNotReady", err)
 	}
 }
 

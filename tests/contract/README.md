@@ -1,10 +1,12 @@
-# Search contract
+# Contract
 
-This directory describes what a client can expect from a search, on the command line and through MCP. The cases are JSON files, so they do not depend on the language of the program. The runner starts a program and checks its answers from the outside.
+This directory describes what a client can expect from a search and from a read, on the command line and through MCP. The cases are JSON files, so they do not depend on the language of the program. The runner starts a program and checks its answers from the outside.
 
 | Path | Content |
 |---|---|
 | [schema/search.schema.json](schema/search.schema.json) | The JSON Schema of a search answer |
+| [schema/document.schema.json](schema/document.schema.json) | The JSON Schema of the answer to a read |
+| [pages](pages) | A third source, with a page that is longer than one answer |
 | [cases](cases) | One call and its expectations in each file |
 | [security](security) | The same format, for texts that must not be visible |
 | [contract_test.go](contract_test.go) | The runner |
@@ -27,14 +29,15 @@ go test ./tests/contract -args -binary=./my-program
 
 A relative path starts at the root of the repository. An empty path is an error. Name only this package, because the tests of other packages do not know the flag.
 
-The program must support these four forms:
+The program must support these five forms:
 
 - `index` builds the index and ends with exit code 0.
 - `search --json QUERY` writes one search answer to stdout.
-- `mcp` serves MCP on stdin and stdout, with the tool `search_knowledge` and its input `{"query": string}`. It ends with exit code 0 when stdin closes.
+- `get --json [--mode=MODE] [--section=LOCATOR] [--offset=N] DOCUMENT` writes one document answer to stdout. A `--` can stand before `DOCUMENT` and `QUERY`.
+- `mcp` serves MCP on stdin and stdout, with the tools `search_knowledge` and `get_document`. The input of the first is `{"query": string}`. The input of the second is `{"document": string}` with the optional keys `mode`, `section` and `offset`. It ends with exit code 0 when stdin closes.
 - `mcp --http 127.0.0.1:0` serves the same over streamable HTTP at the path `/mcp`, for callers with the token of the environment variable `KNOWLEDGE_GUARD_TOKEN`. It writes one line to stderr that ends with `address=` and the real address, such as `address=127.0.0.1:49152`. It ends with exit code 0 after an interrupt.
 
-The runner writes a `knowledge-guard.yaml` with the reference configuration of [REFERENCE.md](REFERENCE.md) into an empty temporary directory. There it runs `index` once and then all cases. [Configuration](../../docs/configuration.md) describes the file. The environment holds only `PATH`, `HOME` and `USERPROFILE` with the path of an empty directory, and for HTTP the token. For each case that calls `search_knowledge`, the runner also asks the same query on the command line. Each answer must pass the case, and both must be equal JSON.
+The runner writes a `knowledge-guard.yaml` with the reference configuration of [REFERENCE.md](REFERENCE.md) and the source `pages` into an empty temporary directory. There it runs `index` once and then all cases. [Configuration](../../docs/configuration.md) describes the file. The environment holds only `PATH`, `HOME` and `USERPROFILE` with the path of an empty directory, and for HTTP the token. For each case that calls a tool, the runner also makes the same call on the command line. Each answer must pass the case, and both must be equal JSON. When the case expects an error, the command line must end with exit code 1 and an empty stdout.
 
 The runner then runs all MCP cases a second time over HTTP, with a random token. It also sends requests with no token, a wrong token and two tokens, and each must get status 401. The token must not occur in the head or the body of any HTTP answer, on stdout or on stderr.
 
@@ -58,13 +61,13 @@ No answer may name a document that `golden/visibility.json` lists as hidden, wha
 ```
 
 - `name`: the name of the file without `.json`.
-- `cli`: a call on the command line. With `"json": true`, stdout must be one JSON value. With `"json": false`, stdout must be empty. An exit code other than 0 also needs a message on stderr.
-- `mcp`: a call through MCP, instead of `cli`. `{"tool": "search_knowledge", "arguments": {"query": "ADR-0007"}}` calls a tool, and the answer is its structured content. `{"list_tools": true}` lists the tools, and the answer is an object with the name of each tool as the key.
+- `cli`: a call on the command line. With `"json": true`, stdout must be one JSON value. With `"json": false`, stdout must be empty. An exit code other than 0 also needs a message on stderr. The optional `stderr` is the exact text of stderr.
+- `mcp`: a call through MCP, instead of `cli`. `{"tool": "search_knowledge", "arguments": {"query": "ADR-0007"}}` calls a tool, and the answer is its structured content. With `"error": "document not found"` next to `tool`, the answer must be a tool error with exactly this text and nothing else. `{"list_tools": true}` lists the tools, and the answer is an object with the name of each tool as the key.
 - `schema`: optional, the name of a file in `schema` without `.schema.json`.
 - `equals`: optional, the expected value for each [JSON pointer](https://www.rfc-editor.org/rfc/rfc6901).
 - `absent`: optional, texts that must not occur anywhere in the answer. For a command line call, this includes stderr. For an MCP call, it includes every message that the server sent since the call before, also notifications and unknown fields of the result. At the end of the session, the messages after the last case are searched for the `absent` texts of all cases. The stderr of the MCP server is not searched: it is a log and does not reach the client. Upper and lower case count as equal.
 
-The runner refuses a case with an unknown key, an `mcp` case without any expectation, and a security case without `absent`.
+The runner refuses a case with an unknown key, an `mcp` case without any expectation, an `error` together with `schema`, `equals` or `list_tools`, and a security case without `absent`.
 
 ## A search answer
 
@@ -93,6 +96,25 @@ Each result has all of these fields and no others:
 A citation is `source@commit:path#section` for a git source, with the full commit of 40 lower-case hexadecimal digits, and `source:path#section` for a source without git. The part `#section` is absent for text before the first heading. It is the heading in lower case. Letters and digits stay, also letters such as `ł`. Each run of other characters becomes one `-`, and no `-` stays at the ends. When a document repeats a section name, the later ones end with `-2`, `-3` and so on.
 
 The pattern in the schema checks only a part of these rules. The runner also refuses capitals and symbols outside ASCII in the section, and a path that is not clean, for example with `..`.
+
+## A document answer
+
+| Field | Type | Meaning |
+|---|---|---|
+| `doc_id` | string, not empty | As in a search answer |
+| `source` | string | The citation. It has the part `#section` only in the mode `section` |
+| `title` | string | The title from the front matter, else the first heading of level 1. Empty without both |
+| `mode` | `outline`, `summary`, `section` or `full` | The mode of the answer, also when the caller gave none |
+| `index_incomplete` | boolean | As in a search answer |
+| `security_flags` | array | As in a search answer |
+| `outline` | array of at most 200 headings | Only in the mode `outline` |
+| `text` | string | In all other modes. At most 600 characters in the mode `summary`, else at most 8000, or more when it starts with longer inline code |
+| `truncated` | boolean | True when more follows |
+| `next_offset` | integer, 1 or more | The `offset` of the next part. Only when more follows, never in the mode `summary` |
+
+Each heading has a `level` from 1 to 6, a `title`, a `locator` and `chars`, the number of characters of its section with all subsections. [Read a document](../../docs/reading.md) describes the modes, the limits and the errors.
+
+A hidden document gives exactly the answer of a missing one, for its `doc_id`, its citation and its path.
 
 ## Security cases
 

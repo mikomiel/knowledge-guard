@@ -1,0 +1,43 @@
+# Read a document
+
+`knowledge-guard get --json` and the MCP tool `get_document` give the same answer. The [contract](../tests/contract/README.md#a-document-answer) describes its fields.
+
+```sh
+knowledge-guard get --json [--mode MODE] [--section LOCATOR] [--offset N] DOCUMENT
+```
+
+`DOCUMENT` is a `doc_id` or a `source` from a search. The commit in a `source` is ignored: the answer comes from the current index, and its own `source` names the commit of the text.
+
+## Modes
+
+| Mode | Answer |
+|---|---|
+| `outline` | The headings with their level, locator and size. The default without a section, if the document has headings |
+| `summary` | The start of the document, at most 600 characters. It has no next part |
+| `section` | One section with its heading and all its subsections. The default with a section |
+| `full` | The document without its front matter. The default without a section, if the document has no headings, such as each `.txt` file |
+
+The section is the `locator` of a heading in the outline, or the part after `#` in a `source`. When both are there, `--section` counts. The other modes ignore the section of a `source` and refuse `--section`.
+
+So an agent can pass the `source` of a search result to read that section. A `source` without `#` names text before the first heading: the outline does not hold it, but the modes `summary` and `full` do. For a long document, it reads the outline first and then the sections that it needs.
+
+## Limits and offsets
+
+One answer has at most 8000 characters of text. An outline has at most 200 headings, and their titles and locators have at most 8000 characters. Only a single heading that is longer is given whole. When more follows, `truncated` is true and `next_offset` is the `offset` for the next call with the same document, mode and section. The offset counts characters (Unicode code points), and headings in the mode `outline`. An offset below 0 or not before the end is an error.
+
+- All parts together are the whole text. Nothing is lost or repeated, and line ends stay as they are in the document. Only an [active HTML tag](visibility.md#html-sanitizer) is changed.
+- A part ends at a blank line if there is one in its second half, else at a line end, else at a space.
+- A part never ends inside inline code. Inline code at the start of a part that is longer than the limit stays whole, so this part is longer than 8000 characters. The program looks for inline code only in the first 64 KiB of a paragraph.
+- **A part can end inside a fenced code block.** Then the next part starts with code and without the opening fence. Join the parts before you render them.
+
+After a change of the document and a new `index`, an old offset can point to another place. Start again at the beginning then.
+
+## Errors
+
+| Error | Meaning |
+|---|---|
+| `document not found` | There is no such document, or it is [hidden](visibility.md#hidden-and-missing-documents) |
+| `section not found` | The document has no section with this locator |
+| `invalid request` | For example an unknown mode, or an offset after the end |
+
+On the command line, the message is on stderr, stdout is empty and the exit code is 1. The MCP tool gives a fixed text for each error.

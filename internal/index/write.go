@@ -21,8 +21,8 @@ import (
 )
 
 // citation is the pattern of tests/contract/schema/search.schema.json.
-var citation = regexp.MustCompile("^[a-z0-9][a-z0-9_-]*(@[0-9a-f]{40})?:([^/#\\\\\\x00-\\x1f][^#\\\\\\x00-\\x1f]*)" +
-	"(#[^\\x00-/:-`{-\\x7f]+(-[^\\x00-/:-`{-\\x7f]+)*)?$")
+var citation = regexp.MustCompile("^([a-z0-9][a-z0-9_-]*)(@[0-9a-f]{40})?:([^/#\\\\\\x00-\\x1f][^#\\\\\\x00-\\x1f]*)" +
+	"(?:#([^\\x00-/:-`{-\\x7f]+(?:-[^\\x00-/:-`{-\\x7f]+)*))?$")
 
 // Citation names a section, or the text before the first heading when locator
 // is empty.
@@ -36,10 +36,19 @@ func Citation(source, commit, path, locator string) string {
 	return source + ":" + path
 }
 
+// ParseCitation is the reverse of Citation without the commit.
+func ParseCitation(s string) (source, path, locator string, ok bool) {
+	parts := citation.FindStringSubmatch(s)
+	if parts == nil || !fs.ValidPath(parts[3]) || parts[3] == "." {
+		return "", "", "", false
+	}
+	return parts[1], parts[3], parts[4], true
+}
+
 // ValidCitation reports whether a client can read the citation.
 func ValidCitation(s string) bool {
-	parts := citation.FindStringSubmatch(s)
-	return parts != nil && fs.ValidPath(parts[2]) && parts[2] != "."
+	_, _, _, ok := ParseCitation(s)
+	return ok
 }
 
 type writer struct {
@@ -47,6 +56,7 @@ type writer struct {
 	report Report
 	// owners holds the citation of the document for each doc_id.
 	owners                               map[string]string
+	sources                              []Source
 	document, identifier, section, terms *sql.Stmt
 }
 
@@ -66,14 +76,14 @@ func write(ctx context.Context, file, fingerprint string, rules *policy.Policy, 
 		return Report{}, err
 	}
 
-	w := &writer{rules: rules, report: Report{Hidden: map[policy.Reason]int{}}, owners: map[string]string{}}
+	w := &writer{rules: rules, report: Report{Hidden: map[policy.Reason]int{}}, owners: map[string]string{}, sources: sources}
 	for _, statement := range []struct {
 		target **sql.Stmt
 		text   string
 	}{
-		{&w.document, "INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?, ?, ?)"},
+		{&w.document, "INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"},
 		{&w.identifier, "INSERT INTO identifiers VALUES (?, ?)"},
-		{&w.section, "INSERT INTO sections VALUES (?, ?, ?, ?, ?)"},
+		{&w.section, "INSERT INTO sections VALUES (?, ?, ?, ?, ?, ?, ?)"},
 		{&w.terms, "INSERT INTO terms (rowid, head_words, head_stems, text_words, text_stems) VALUES (?, ?, ?, ?, ?)"},
 	} {
 		if *statement.target, err = tx.PrepareContext(ctx, statement.text); err != nil {
@@ -110,11 +120,11 @@ func (w *writer) add(ctx context.Context, s Source, file source.File) (problem s
 	if file.Problem != "" {
 		return file.Problem, nil
 	}
-	parse := doc.ParseMarkdown
+	parse := s.Fields.ParseMarkdown
 	switch strings.ToLower(path.Ext(file.Path)) {
 	case ".md", ".markdown", ".mdx":
 	case ".txt":
-		parse = doc.ParseText
+		parse = s.Fields.ParseText
 	default:
 		return "unknown type of file", nil
 	}
@@ -145,6 +155,10 @@ func (w *writer) add(ctx context.Context, s Source, file source.File) (problem s
 		return "the path cannot be cited", nil
 	}
 	docID := cmp.Or(d.ID, s.Name+"/"+file.Path)
+	// A reader takes both an id and a citation, so an id must not name another document.
+	if name, _, _, ok := ParseCitation(docID); ok && slices.ContainsFunc(w.sources, func(s Source) bool { return s.Name == name }) {
+		return "the id has the form of a citation of the source " + name, nil
+	}
 	// An answer must name the id that the document has, and not a changed one.
 	if released, err = w.rules.Release(meta, admission.Flagged, docID); err != nil {
 		return "", err
@@ -165,7 +179,15 @@ func (w *writer) store(ctx context.Context, id int, docID string, s Source, file
 	if err != nil {
 		return err
 	}
-	if _, err := w.document.ExecContext(ctx, id, docID, d.Title, s.Name, s.Commit, file.Path, string(metadata), flagged); err != nil {
+	preamble := file.Text[d.BodyStart:]
+	if len(d.Sections) > 0 {
+		preamble = file.Text[d.BodyStart:d.Sections[0].Start]
+	}
+	blank := ""
+	if len(bytes.TrimSpace(preamble)) == 0 {
+		blank, preamble = string(preamble), nil
+	}
+	if _, err := w.document.ExecContext(ctx, id, docID, d.Title, s.Name, s.Commit, file.Path, string(metadata), flagged, blank); err != nil {
 		return err
 	}
 	identifiers := []string{words.Identifier(d.ID)}
@@ -182,35 +204,32 @@ func (w *writer) store(ctx context.Context, id int, docID string, s Source, file
 		}
 	}
 
-	preambleEnd := len(file.Text)
-	if len(d.Sections) > 0 {
-		preambleEnd = d.Sections[0].Start
-	}
-	if text := plainLines(file.Text[d.BodyStart:preambleEnd]); strings.TrimSpace(text) != "" {
-		if err := w.addSection(ctx, id, d.Title, []string{}, "", text); err != nil {
+	if len(preamble) > 0 {
+		if err := w.addSection(ctx, id, d.Title, doc.Section{Hierarchy: []string{}}, "", string(preamble)); err != nil {
 			return err
 		}
 	}
 	for _, section := range d.Sections {
-		text := withoutHeading(plainLines(file.Text[section.Start:section.OwnEnd]))
-		if err := w.addSection(ctx, id, d.Title, section.Hierarchy, section.Locator, text); err != nil {
+		source := string(file.Text[section.Start:section.OwnEnd])
+		end := headingEnd(source)
+		if err := w.addSection(ctx, id, d.Title, section, source[:end], source[end:]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (w *writer) addSection(ctx context.Context, document int, title string, hierarchy []string, locator, text string) error {
+func (w *writer) addSection(ctx context.Context, document int, title string, section doc.Section, heading, text string) error {
 	w.report.Sections++
 	id := w.report.Sections
-	list, err := json.Marshal(hierarchy)
+	list, err := json.Marshal(section.Hierarchy)
 	if err != nil {
 		return err
 	}
-	if _, err := w.section.ExecContext(ctx, id, document, string(list), locator, text); err != nil {
+	if _, err := w.section.ExecContext(ctx, id, document, section.Level, string(list), section.Locator, heading, text); err != nil {
 		return err
 	}
-	headWords, headStems := columns(Head(title, hierarchy))
+	headWords, headStems := columns(Head(title, section.Hierarchy))
 	textWords, textStems := columns(text)
 	_, err = w.terms.ExecContext(ctx, id, headWords, headStems, textWords, textStems)
 	return err
@@ -235,24 +254,19 @@ func columns(text string) (allWords, allStems string) {
 	return w.String(), s.String()
 }
 
-// plainLines returns text with LF as the only line end.
-func plainLines(text []byte) string {
-	return string(bytes.ReplaceAll(bytes.ReplaceAll(text, []byte("\r\n"), []byte("\n")), []byte("\r"), []byte("\n")))
-}
-
 var (
-	atxHeading = regexp.MustCompile(`^ {0,3}#{1,6}([ \t]|\n|$)`)
-	underline  = regexp.MustCompile(`\n {0,3}(=+|-+)[ \t]*(\n|$)`)
+	atxHeading = regexp.MustCompile(`^ {0,3}#{1,6}([ \t\r\n]|$)`)
+	lineEnd    = regexp.MustCompile(`\r\n?|\n|$`)
+	underline  = regexp.MustCompile(`[\r\n] {0,3}(=+|-+)[ \t]*(\r\n?|\n|$)`)
 )
 
-// withoutHeading cuts the heading at the start of the text of a section: one
-// line that starts with "#", or the lines down to the underline.
-func withoutHeading(text string) string {
-	if !atxHeading.MatchString(text) {
-		if at := underline.FindStringIndex(text); at != nil {
-			return text[at[1]:]
+// headingEnd returns the end of the heading at the start of the source of a
+// section: one line that starts with "#", or the lines down to the underline.
+func headingEnd(source string) int {
+	if !atxHeading.MatchString(source) {
+		if at := underline.FindStringIndex(source); at != nil {
+			return at[1]
 		}
 	}
-	_, rest, _ := strings.Cut(text, "\n")
-	return rest
+	return lineEnd.FindStringIndex(source)[1]
 }

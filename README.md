@@ -7,7 +7,7 @@ Context-efficient search and reading of Markdown knowledge across repositories a
 
 ## Status
 
-Early development. There is no release yet. A build from source can index local directories and Git checkouts and search them, from the command line and over MCP. The first release is planned to search and read local directories, Git checkouts and Obsidian vaults, from the command line and over [MCP](https://modelcontextprotocol.io/).
+Early development. There is no release yet. A build from source can index local directories and Git checkouts, search them and read their documents, from the command line and over MCP. The first release is planned to search and read local directories, Git checkouts and Obsidian vaults, from the command line and over [MCP](https://modelcontextprotocol.io/).
 
 The [issues](https://github.com/mikomiel/knowledge-guard/issues) show the plan and its progress. The plan can change.
 
@@ -42,6 +42,7 @@ sources:
 ```sh
 ./knowledge-guard index                          # build the index
 ./knowledge-guard search --json "lost property"  # print the answer as JSON
+./knowledge-guard get --json handbook/index.md   # print the outline of a document as JSON
 ./knowledge-guard mcp                            # serve MCP on standard input and output
 ```
 
@@ -62,7 +63,7 @@ An MCP client starts the server itself. Many clients take an entry like this one
 
 The server can also answer many clients over HTTP, with a token: see [MCP over HTTP](docs/http.md).
 
-The server has one tool, `search_knowledge`. The [search contract](tests/contract/README.md#a-search-answer) describes the answer.
+The server has two tools, `search_knowledge` and `get_document`. [Read a document](docs/reading.md) describes how to read only the part that you need. The [contract](tests/contract/README.md) describes the answers.
 
 ## Contribute
 

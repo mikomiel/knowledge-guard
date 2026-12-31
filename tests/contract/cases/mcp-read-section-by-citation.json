@@ -1,0 +1,11 @@
+{
+  "name": "mcp-read-section-by-citation",
+  "mcp": { "tool": "get_document", "arguments": {"document": "vault:notes/storm-lessons.md#volunteers"} },
+  "schema": "document",
+  "equals": {
+    "/mode": "section",
+    "/source": "vault:notes/storm-lessons.md#volunteers",
+    "/text": "#### Volunteers\n\nSix neighbours helped to fill bags. Send them a thank-you card each spring.\n\n",
+    "/truncated": false
+  }
+}

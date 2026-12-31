@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mikomiel/knowledge-guard/internal/doc"
 	"github.com/mikomiel/knowledge-guard/internal/policy"
 	"github.com/mikomiel/knowledge-guard/internal/source"
 )
@@ -25,6 +26,8 @@ import (
 type Source struct {
 	Name, Commit string
 	Files        iter.Seq2[source.File, error]
+	// Fields are the names in the front matter of the documents.
+	Fields doc.Fields
 }
 
 // Report is for local operator output only.
