@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	jsonv1 "encoding/json"
 	"encoding/json/v2"
 	"errors"
 	"flag"
@@ -75,6 +76,13 @@ var errUsage = errors.New(usage)
 // program is the name of this program in each command that it suggests.
 var program = "lorecite"
 
+// operands names the argument of each command. An empty name means that the command
+// takes none.
+var operands = map[string]string{
+	"index": "", "search": "QUERY", "get": "DOCUMENT", "collections": "", "status": "",
+	"doctor": "", "check": "", "graph": "", "mcp": "",
+}
+
 // errIncomplete has its own exit code, because the new index is in use and a
 // script must not treat it as a failed build.
 var errIncomplete = errors.New("the number of documents changed too much. The new index is in use, but it is incomplete")
@@ -117,19 +125,22 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	file := flags.String("config", "lorecite.yaml", "")
 	version := flags.Bool("version", false, "")
 	if err := flags.Parse(args); err != nil {
-		return fmt.Errorf("%w\n%w", err, errUsage)
+		return wrongUsage(err)
 	}
 	if *version {
 		if flags.NArg() > 0 {
-			return errUsage
+			return wrongUsage(errors.New("--version takes no command"))
 		}
 		_, err := fmt.Fprintf(stdout, "lorecite %s\n", buildinfo.Version())
 		return err
 	}
 	if flags.NArg() == 0 {
-		return errUsage
+		return wrongUsage(errors.New("a COMMAND is missing"))
 	}
 	name, args := flags.Arg(0), flags.Args()[1:]
+	if _, known := operands[name]; !known {
+		return wrongUsage(fmt.Errorf("unknown command %q", name))
+	}
 	flags = newFlags()
 	asJSON, asSARIF := false, false
 	var baseline baselineFiles
@@ -164,15 +175,31 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 			return nil
 		})
 	}
-	if err := flags.Parse(args); err != nil {
-		return fmt.Errorf("%w\n%w", err, errUsage)
-	}
+	err := flags.Parse(args)
 	switch {
-	case name == "index" && flags.NArg() == 0:
+	case errors.Is(err, flag.ErrHelp):
+		return err
+	case (err != nil || flags.NArg() > 1) && hasConfig(args):
+		err = errors.New("write --config FILE before the command")
+	case err != nil:
+	case asJSON && asSARIF:
+		err = errors.New("--json and --sarif do not fit together")
+	case baseline.write != "" && (baseline.known != "" || asJSON || asSARIF):
+		err = errors.New("--write-baseline takes no other option")
+	case web.Address == "" && (web.TokenFile != "" || web.Origins != nil):
+		err = errors.New("--token-file and --allow-origin need --http")
+	default:
+		err = checkOperand(name, flags.Args())
+	}
+	if err != nil {
+		return wrongUsage(err)
+	}
+	switch name {
+	case "index":
 		return buildIndex(ctx, *file, accepted, stdout, stderr)
-	case name == "doctor" && flags.NArg() == 0:
+	case "doctor":
 		return doctor(ctx, *file, asJSON, stdout, stderr)
-	case name == "check" && flags.NArg() == 0 && !(asJSON && asSARIF) && (baseline.write == "" || baseline.known == "" && !asJSON && !asSARIF):
+	case "check":
 		write := checkText
 		if asJSON {
 			write = checker.Report.JSON
@@ -180,37 +207,72 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) error
 			write = checkSARIF
 		}
 		return checkSources(ctx, *file, baseline, write, stdout, stderr)
-	case name == "graph" && flags.NArg() == 0:
+	case "graph":
 		return printGraph(ctx, *file, asJSON, stdout, stderr)
-	case name == "mcp" && flags.NArg() == 0 && (web.Address != "" || web.TokenFile == "" && web.Origins == nil):
+	case "mcp":
 		return serve(ctx, *file, web, stderr)
-	case name == "collections" && flags.NArg() == 0:
+	case "collections":
 		return printAnswer(*file, asJSON, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
 			return read.New(c.Index, c.Fingerprint(), rules).Collections(ctx)
 		})
-	case name == "status" && flags.NArg() == 0:
+	case "status":
 		return printAnswer(*file, asJSON, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
 			return read.New(c.Index, c.Fingerprint(), rules).Status(ctx)
 		})
-	case (name == "search" || name == "get") && flags.NArg() == 1 && strings.TrimSpace(flags.Arg(0)) != "":
-		err := request.Check()
-		// Only here, because Read reports a missing document before this. Without
-		// "#", a DOCUMENT names no section.
-		if err == nil && request.Mode == "section" && request.Section == "" && !strings.Contains(flags.Arg(0), "#") {
-			err = read.ErrNoSection
-		}
-		if err != nil {
-			return fmt.Errorf("%w\n%w", err, errUsage)
-		}
+	case "search":
 		return printAnswer(*file, asJSON, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
-			if name == "search" {
-				return search.New(c.Index, c.Fingerprint(), rules).Search(ctx, flags.Arg(0))
-			}
-			request.Document = flags.Arg(0)
-			return read.New(c.Index, c.Fingerprint(), rules).Read(ctx, request)
+			return search.New(c.Index, c.Fingerprint(), rules).Search(ctx, flags.Arg(0))
 		})
 	}
-	return errUsage
+	request.Document = flags.Arg(0)
+	err = request.Check()
+	// Only here, because Read reports a missing document before this. Without
+	// "#", a DOCUMENT names no section.
+	if err == nil && request.Mode == "section" && request.Section == "" && !strings.Contains(request.Document, "#") {
+		err = read.ErrNoSection
+	}
+	if err != nil {
+		return wrongUsage(err)
+	}
+	return printAnswer(*file, asJSON, stdout, func(c *config.Config, rules policy.Rules) (any, error) {
+		return read.New(c.Index, c.Fingerprint(), rules).Read(ctx, request)
+	})
+}
+
+func wrongUsage(reason error) error { return fmt.Errorf("%w\n%w", reason, errUsage) }
+
+// hasConfig finds the option that stands only before the command. A user can write it
+// in each place where many other programs take it. After "--", it is a word of the
+// argument.
+func hasConfig(args []string) bool {
+	for _, arg := range args {
+		switch name, _, _ := strings.Cut(arg, "="); name {
+		case "--":
+			return false
+		case "--config", "-config":
+			return true
+		}
+	}
+	return false
+}
+
+// checkOperand checks what stands after the options of a command.
+func checkOperand(name string, args []string) error {
+	operand := operands[name]
+	switch {
+	case operand == "" && len(args) > 0:
+		return fmt.Errorf("%s takes no argument, but the command line has %q", name, args[0])
+	case operand == "":
+		return nil
+	case len(args) == 0 || strings.TrimSpace(args[0]) == "":
+		return fmt.Errorf("%s needs a %s", name, operand)
+	case len(args) == 1:
+		return nil
+	}
+	if i := slices.IndexFunc(args[1:], func(arg string) bool { return strings.HasPrefix(arg, "-") }); i >= 0 {
+		return fmt.Errorf("%q stands after the %s: write the options before it, and several words in quotes", args[1+i], operand)
+	}
+	return fmt.Errorf("%s takes one %s: write several words in quotes", name, operand)
 }
 
 func newFlags() *flag.FlagSet {
@@ -391,6 +453,20 @@ func inPath() bool {
 
 func indexCommand(file string) string { return commandLine(file, "index") }
 
+// indexStep returns the next step for an index file that cannot be used. The step
+// rebuild alone is right only when index accepts the file. When index cannot write
+// to the directory, it says so itself: a check here would have to write.
+func indexStep(path, rebuild string) string {
+	err := index.CheckOld(path)
+	switch {
+	case err == nil:
+		return rebuild
+	case errors.Is(err, fs.ErrPermission):
+		return "Run lorecite as the user who ran index, or correct the permissions of this file"
+	}
+	return "Correct the problem with this file. " + rebuild
+}
+
 // quote returns the path as one argument that a user can copy into a shell. On
 // Windows, a path cannot hold a double quote, and cmd.exe knows no other quotes.
 func quote(path string, windows bool) string {
@@ -426,6 +502,9 @@ func printReport(report index.Report, took time.Duration, stdout, stderr io.Writ
 		fmt.Fprintf(&text, "skipped: %d\n", len(report.Skipped))
 	}
 	fmt.Fprintf(&text, "time: %.1f s\n", took.Seconds())
+	if len(report.Hidden) > 0 {
+		fmt.Fprintf(&text, "The policy decides which documents are hidden, see %svisibility.md\n", docs)
+	}
 	_, err := io.WriteString(stdout, text.String())
 	return err
 }
@@ -437,7 +516,7 @@ func printAnswer(file string, asJSON bool, stdout io.Writer, ask func(*config.Co
 	}
 	answer, err := ask(c, rules)
 	if errors.Is(err, index.ErrNotReady) {
-		return fmt.Errorf("%w. The command index makes a new one. The configuration is %q", err, file)
+		return fmt.Errorf("%w. %s", err, indexStep(c.Index, "Run "+indexCommand(file)))
 	}
 	if err != nil {
 		return err
@@ -472,6 +551,9 @@ func serve(ctx context.Context, file string, web httpserver.Options, stderr io.W
 	// away in the middle of a message.
 	if ctx.Err() != nil || errors.Is(err, io.ErrUnexpectedEOF) {
 		return nil
+	}
+	if _, ok := errors.AsType[*jsonv1.SyntaxError](err); ok {
+		return fmt.Errorf("the client sent a line that is not JSON: %w", err)
 	}
 	return err
 }

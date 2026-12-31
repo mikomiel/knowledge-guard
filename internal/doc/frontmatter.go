@@ -243,16 +243,23 @@ func wrongType(n *yaml.Node, want string) error {
 	return errors.New("write a value that starts with ! in quotes")
 }
 
+// It is for a value of a policy key that is null or has only white space. A template
+// often leaves one.
+var errNoValue = errors.New("empty value: write a value, or remove the empty key or entry")
+
 // policyValue refuses an empty value, because the policy could not tell it from
 // a missing one and would show the document.
 func policyValue(n *yaml.Node) (string, error) {
 	n = target(n)
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null" {
+		return "", errNoValue
+	}
 	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" {
 		return "", wrongType(n, "a string")
 	}
 	text := strings.TrimSpace(n.Value)
 	if text == "" {
-		return "", errors.New("empty value")
+		return "", errNoValue
 	}
 	return text, nil
 }

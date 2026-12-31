@@ -28,7 +28,7 @@ func Lock(index string) (release func(), err error) {
 		file, err = openChecked(path) // Another run made it at this moment.
 	}
 	if err != nil {
-		return nil, fmt.Errorf("open the lock of the index: %w", err)
+		return nil, fmt.Errorf("open the lock, which index must be able to write: %w", err)
 	}
 	if err := lockFile(file); err != nil {
 		file.Close() // Nothing was written.

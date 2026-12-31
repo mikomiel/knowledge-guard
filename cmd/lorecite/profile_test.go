@@ -135,10 +135,10 @@ policy:
 		output.Reset()
 		stderr.Reset()
 		code := run(t.Context(), []string{"--config", file, "search", "--json", "zebra"}, &output, &stderr)
-		if code != 1 || output.Len() > 0 || !strings.Contains(stderr.String(), "The command index makes a new one") {
+		if code != 1 || output.Len() > 0 || !strings.Contains(stderr.String(), "another configuration. Run "+indexCommand(file)+"\n") {
 			t.Errorf("%q: exit code %d, stdout %q, stderr %q", change[1], code, &output, &stderr)
 		}
-		if code, got, message := get("note.open"); code != 1 || got != "" || !strings.Contains(message, "The command index makes a new one") {
+		if code, got, message := get("note.open"); code != 1 || got != "" || !strings.Contains(message, "another configuration. Run "+indexCommand(file)+"\n") {
 			t.Errorf("%q: get: exit code %d, stdout %q, stderr %q", change[1], code, got, message)
 		}
 	}

@@ -130,7 +130,7 @@ Each heading has a `level` from 1 to 6, a `title` of [at most 1000 characters](#
 
 A hidden document gives exactly the answer of a missing one, for its `doc_id`, its citation, its path and a wikilink to it.
 
-`DOCUMENT` can also be a [wikilink](../../docs/reading.md#wikilinks) such as `[[Rota#Night shift|the rota]]`. When it fits more than one visible document, the error is `the link fits more than one document` on the command line and `The link fits more than one document. Write the whole path, such as [[folder/name]] or [[/name]], or pass a doc_id or a citation` through MCP. A hidden document with the same name changes nothing.
+`DOCUMENT` can also be a [wikilink](../../docs/reading.md#wikilinks) such as `[[Rota#Night shift|the rota]]`. When it fits more than one visible document, the error is `the link fits more than one document. Write the whole path, such as [[folder/name]] or [[/name]], or pass a doc_id or a citation` on the command line. Through MCP, it is the same text with a capital letter at the start. A hidden document with the same name changes nothing.
 
 ### Long titles
 

@@ -86,7 +86,8 @@ func TestLoadRefuses(t *testing.T) {
 	const valid = "index: a.db\nsources: [{name: a, path: docs}]\n"
 	const source = "index: a.db\nsources:\n  - name: a\n    path: docs\n"
 	tests := []struct{ name, text, want string }{
-		{"empty file", "", "no documents"},
+		{"empty file", "", "lorecite.yaml: the file has no settings: write index and sources, see https://"},
+		{"only a comment", "# index: a.db\n", "the file has no settings"},
 		{"two documents", valid + "---\n" + valid, "multiple"},
 		{"not a mapping", "- index\n", "line 1: the file must be a mapping"},
 		{"unknown key", valid + "indx: b\n", "line 3: indx: unknown key"},

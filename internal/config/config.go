@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -72,11 +73,17 @@ type UnknownProfile struct{ error }
 
 var sourceName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
+// page is a full address: an installed program comes without this file.
+const page = "https://github.com/mikomiel/lorecite/blob/main/docs/configuration.md"
+
 // Load reads the file. A relative path in it starts at the directory of the file.
 // When the only problem is the directory of a source, it returns the configuration
 // together with the error.
 func Load(file string) (*Config, error) {
 	text, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("read the configuration: %w. Write this file or name another one with --config, see %s", err, page)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read the configuration: %w", err)
 	}
@@ -114,6 +121,9 @@ func parse(text []byte, file string) (*Config, error) {
 	var document yaml.Node
 	// Load refuses an empty file and more than one document.
 	if err := yaml.Load(text, &document); err != nil {
+		if strings.HasSuffix(err.Error(), "no documents in stream") {
+			return nil, fmt.Errorf("the file has no settings: write index and sources, see %s", page)
+		}
 		return nil, doc.YAMLError(err)
 	}
 	root := &document
