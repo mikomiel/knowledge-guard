@@ -187,10 +187,10 @@ func TestGet(t *testing.T) {
 		stdout, stderr string
 	}{
 		{args: []string{"index"}, stdout: "source notes: 1\ndocuments: 1\n"},
-		{args: []string{"get", "--json", "notes/a.md"}, stdout: `{"doc_id":"notes/a.md","source":"notes:a.md","title":"One","mode":"outline","index_incomplete":false,"security_flags":[],` +
+		{args: []string{"get", "--json", "notes/a.md"}, stdout: `{"doc_id":"notes/a.md","citation":"notes:a.md","title":"One","mode":"outline","index_incomplete":false,"security_flags":[],` +
 			`"outline":[{"level":1,"title":"One","locator":"one","chars":22},{"level":2,"title":"Two","locator":"two","chars":15}],"truncated":false}` + "\n"},
 		{args: []string{"get", "--json", "--mode", "section", "--section", "two", "--offset", "8", "notes/a.md"},
-			stdout: `{"doc_id":"notes/a.md","source":"notes:a.md#two","title":"One","mode":"section","index_incomplete":false,"security_flags":[],"text":"<text>\n","truncated":false}` + "\n"},
+			stdout: `{"doc_id":"notes/a.md","citation":"notes:a.md#two","title":"One","mode":"section","index_incomplete":false,"security_flags":[],"text":"<text>\n","truncated":false}` + "\n"},
 		{args: []string{"get", "--json", "a.md"}, code: 1, stderr: "lorecite: document not found\n"},
 		{args: []string{"get", "--json", "--mode", "all", "notes/a.md"}, code: 1,
 			stderr: "lorecite: invalid request: the mode is not outline, summary, section or full\n"},

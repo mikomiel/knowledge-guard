@@ -21,8 +21,8 @@ var errInvalid = errors.New("invalid answer")
 
 type result struct {
 	DocID         string   `json:"doc_id"`
-	Source        string   `json:"source"`
-	Hierarchy     string   `json:"hierarchy"`
+	Citation      string   `json:"citation"`
+	Hierarchy     []string `json:"hierarchy"`
 	DisplayText   string   `json:"display_text"`
 	ExactIDMatch  bool     `json:"exact_id_match"`
 	Confidence    string   `json:"confidence"`
@@ -38,7 +38,7 @@ type answer struct {
 }
 
 var (
-	resultFields = []string{"confidence", "display_text", "doc_id", "exact_id_match", "hierarchy", "security_flags", "source"}
+	resultFields = []string{"citation", "confidence", "display_text", "doc_id", "exact_id_match", "hierarchy", "security_flags"}
 	// The rules of tests/contract: its schema and checkCitations.
 	citation = regexp.MustCompile(`^([a-z0-9][a-z0-9_-]*)(@[0-9a-f]{40})?:([^#\\\x00-\x1f]+)(?:#([\p{L}\p{Nd}]+(?:-[\p{L}\p{Nd}]+)*))?$`)
 )
@@ -98,15 +98,15 @@ func parseResult(fields map[string]jsontext.Value) (result, error) {
 	}
 	length := utf8.RuneCountInString(r.DisplayText)
 	flags := slices.Sorted(slices.Values(r.SecurityFlags))
-	source := citation.FindStringSubmatch(r.Source)
+	cited := citation.FindStringSubmatch(r.Citation)
 	switch {
 	case r.DocID == "":
 		err = errors.New("doc_id is empty")
-	case source == nil || source[3] == "." || !fs.ValidPath(source[3]) || source[4] != strings.ToLower(source[4]):
-		err = fmt.Errorf("source %q is not a citation", r.Source)
+	case cited == nil || cited[3] == "." || !fs.ValidPath(cited[3]) || cited[4] != strings.ToLower(cited[4]):
+		err = fmt.Errorf("citation %q is not valid", r.Citation)
 	// Of the sources in both corpora, only this one is read from Git.
-	case (source[1] == "handbook") != (source[2] != ""):
-		err = fmt.Errorf("source %q must have a commit only for a git source", r.Source)
+	case (cited[1] == "handbook") != (cited[2] != ""):
+		err = fmt.Errorf("citation %q must have a commit only for a git source", r.Citation)
 	case length < 1 || length > 400:
 		err = fmt.Errorf("display_text has %d characters", length)
 	case !slices.Contains([]string{"high", "medium", "low"}, r.Confidence):

@@ -53,7 +53,7 @@ commands:
                         LORECITE_TOKEN or in the token file
 
 The default FILE is lorecite.yaml in the current directory.
-A MODE is outline, summary, section or full. A DOCUMENT is a doc_id or a source
+A MODE is outline, summary, section or full. A DOCUMENT is a doc_id or a citation
 from a search, or a link such as '[[NAME]]'. Write -- before a QUERY or a DOCUMENT
 that starts with -.`
 
