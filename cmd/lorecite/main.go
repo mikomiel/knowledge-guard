@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"os/exec"
 	"os/signal"
 	"runtime"
 	"slices"
@@ -59,7 +60,11 @@ that starts with -.`
 
 var errUsage = errors.New(usage)
 
+// program is the name of this program in each command that it suggests.
+var program = "lorecite"
+
 func main() {
+	program = programName(os.Args[0], runtime.GOOS == "windows", inPath)
 	stall.Limit()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	// A second signal ends the program at once.
@@ -306,7 +311,41 @@ func changeNumbers(c index.Change) string {
 }
 
 func commandLine(file, command string) string {
-	return "lorecite --config " + quote(file, runtime.GOOS == "windows") + " " + command
+	return program + " --config " + argument(file, "FILE", runtime.GOOS == "windows") + " " + command
+}
+
+// programName returns the name that the user wrote, because the program does not have
+// to be in PATH. On Windows, no form of a name with quotes works in cmd.exe and in
+// PowerShell, so such a name becomes "lorecite" or the placeholder PROGRAM.
+func programName(written string, windows bool, inPath func() bool) string {
+	unsafe := func(r rune) bool {
+		letter := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+		return !letter && !strings.ContainsRune("./_-", r) && !(windows && strings.ContainsRune(`\:`, r))
+	}
+	switch {
+	case written != "" && !strings.ContainsFunc(written, unsafe):
+		return written
+	case written != "" && !windows:
+		return argument(written, "PROGRAM", false)
+	case inPath():
+		return "lorecite"
+	}
+	return "PROGRAM"
+}
+
+// inPath tells whether the command lorecite starts this program.
+func inPath() bool {
+	found, err := exec.LookPath("lorecite")
+	if err != nil {
+		return false
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	a, errA := os.Stat(found)
+	b, errB := os.Stat(self)
+	return errA == nil && errB == nil && os.SameFile(a, b)
 }
 
 func indexCommand(file string) string { return commandLine(file, "index") }

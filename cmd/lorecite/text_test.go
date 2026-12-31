@@ -56,11 +56,36 @@ func TestArgument(t *testing.T) {
 		{"notes:a\u201eb.md", "'notes:a\u201eb.md'", "CITATION"},
 		{"notes:a\u202eb.md", "CITATION", "CITATION"},
 	} {
-		if got := argument(tc.citation, false); got != tc.unix {
+		if got := argument(tc.citation, "CITATION", false); got != tc.unix {
 			t.Errorf("argument(%q, false) = %q, want %q", tc.citation, got, tc.unix)
 		}
-		if got := argument(tc.citation, true); got != tc.windows {
+		if got := argument(tc.citation, "CITATION", true); got != tc.windows {
 			t.Errorf("argument(%q, true) = %q, want %q", tc.citation, got, tc.windows)
+		}
+	}
+}
+
+func TestProgramName(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ written, unix, windows, installed string }{
+		{"lorecite", "lorecite", "lorecite", "lorecite"},
+		{"./lorecite", "./lorecite", "./lorecite", "./lorecite"},
+		{"/tools/lore-cite_1.0/lorecite", "/tools/lore-cite_1.0/lorecite", "/tools/lore-cite_1.0/lorecite", "/tools/lore-cite_1.0/lorecite"},
+		{`C:\bin\lorecite.exe`, `'C:\bin\lorecite.exe'`, `C:\bin\lorecite.exe`, `C:\bin\lorecite.exe`},
+		{"/my programs/lorecite", "'/my programs/lorecite'", "PROGRAM", "lorecite"},
+		{"/$HOME/it's/lorecite", `'/$HOME/it'\''s/lorecite'`, "PROGRAM", "lorecite"},
+		{"/żółw/lorecite", "'/żółw/lorecite'", "PROGRAM", "lorecite"},
+		{"/a\nb/lorecite", "PROGRAM", "PROGRAM", "lorecite"},
+		{"", "PROGRAM", "PROGRAM", "lorecite"},
+	} {
+		for _, system := range []struct {
+			windows, inPath bool
+			want            string
+		}{{false, false, tc.unix}, {true, false, tc.windows}, {true, true, tc.installed}} {
+			got := programName(tc.written, system.windows, func() bool { return system.inPath })
+			if got != system.want {
+				t.Errorf("programName(%q, %t, %t) = %q, want %q", tc.written, system.windows, system.inPath, got, system.want)
+			}
 		}
 	}
 }
@@ -70,7 +95,7 @@ func TestAnswerText(t *testing.T) {
 	const file = "my notes.yaml"
 	next := func(command string) string { return "next: " + commandLine(file, command) + "\n" }
 	get := func(flags, citation string) string {
-		return next("get " + flags + argument(citation, runtime.GOOS == "windows"))
+		return next("get " + flags + argument(citation, "CITATION", runtime.GOOS == "windows"))
 	}
 	text := func(s string) *string { return &s }
 	outline := []read.Heading{{Level: 1, Title: "One", Locator: "one", Chars: 30}, {Level: 2, Locator: "section", Chars: 9}}
