@@ -153,8 +153,8 @@ The reason `near` means that the paragraph of the comment has text that can star
 - These are certain, so a comment can stand next to them: `[[Rota]]`, `[[Rota|name]]`, `![[Rota]]`, `[text](address)`, `[ ]`, `[!note]`, `[^1]`, `$x + y$` and one price such as `$5`.
 - These are not certain: code that starts with four spaces or a tab, the rest of a line after `~~~`, HTML, a character after `\`, an address in `<>`, the title of a link, a link over two lines, a second `$` that is not a part of such math, a URL, a domain or an email address that touches `%%`, and a lone `[`, `]` or backtick.
 - In a table, a comment with a `|` in it is not certain. A comment over more than one line cannot start or end in a table.
-- An HTML comment, a tag that does not close on its line, a tag such as `<pre>` or `<code>`, and a block of math that does not close can go on for many paragraphs. So these are not certain in the text after them: a comment over more than one line, a comment with inline code in it, and `%%` in code. After an HTML comment or such a tag, a comment in a paragraph with a `>` is not certain too. After a tag such as `<pre>` or `<code>`, no comment is certain.
-- The same three are not certain after a fenced code block that starts next to such text or in HTML, because the program cannot be sure where the code ends.
+- Some blocks can go on for many paragraphs: an HTML comment, a block of math that does not close, a tag such as `<pre>` or `<code>`, and code after a line with three backticks or `~~~` that the program cannot read in only one way. No comment is certain in them, and after such a tag or line none in the rest of the note.
+- After an HTML comment, or a tag that does not close on its line, these are not certain in the rest of the note: a comment over more than one line, a comment with inline code in it, `%%` in code, and a comment in a paragraph with a `>`.
 - A block of math has `$$` at the start of its first line and at the end of its last line, and no blank line.
 
 These rules follow the public help pages of Obsidian. Where these are silent, the program skips the note.
