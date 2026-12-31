@@ -103,7 +103,7 @@ func (d doctorTest) doctor(state string, code int, want ...string) (diagnosis, s
 			d.Errorf("%s: unexpected %q", state, line)
 		}
 	}
-	if len(want) > 0 || len(names) != 6 {
+	if len(want) > 0 || len(names) != 8 {
 		d.Errorf("%s: missing %q in %s", state, want, output)
 	}
 	if strings.Contains(output+text, "hunter2") {
@@ -119,7 +119,7 @@ func TestDoctor(t *testing.T) {
 	command := regexp.QuoteMeta(fmt.Sprintf("knowledge-guard --config %q index", d.config))
 	broken := func(index string) []string {
 		const reason = ": it needs the index "
-		return []string{index, "not_verified build " + reason, "not_verified documents " + reason, "not_verified skipped " + reason}
+		return []string{index, "not_verified build " + reason, "not_verified changes notes: it needs the index ", "not_verified documents " + reason, "not_verified skipped " + reason}
 	}
 
 	d.doctor("nothing built", 1, broken("failure index : there is no index file .*index.db \\| Run "+command+"$")...)
@@ -128,16 +128,16 @@ func TestDoctor(t *testing.T) {
 	d.must(os.Chtimes(database, time.Time{}, time.Now().Add(time.Hour)))
 	record, err := index.ReadRecord(database)
 	d.must(err)
-	d.must(index.WriteRecord(database, index.Report{Build: record.Build, Hidden: map[policy.Reason]int{policy.ReasonStatus: 1}}, nil))
+	d.must(index.WriteRecord(database, index.Report{Build: record.Build, Hidden: map[policy.Reason]int{policy.ReasonStatus: 1}, Digests: record.Digests}, nil))
 	built := regexp.MustCompile(`"built_at":"([^"]+)"`).FindStringSubmatch(d.call(0, "status", "--json"))[1]
-	d.doctor("good", 0, "pass configuration : sources: 1", "pass git : no source needs it", "pass index ",
-		"pass build : .*, which started at "+built+" ", `pass documents : in the index: 1, hidden \(status\): 1 `, "pass skipped ")
+	d.doctor("good", 0, "pass configuration : sources: 1", "pass git : no source needs it", "pass source notes: documents: 2 ", "pass index ",
+		"pass build : .*, which started at "+built+" ", "pass changes notes: ", `pass documents : in the index: 1, hidden \(status\): 1 `, "pass skipped ")
 
 	// Such a run is not in the record, so no message may call this index the last build.
 	d.write(map[string]string{"my notes.yaml": notesOnly + "x: 1\n"})
 	d.call(1, "index")
 	d.write(map[string]string{"my notes.yaml": notesOnly})
-	d.doctor("failure without a record", 0, "pass configuration ", "pass git ", "pass index ", "pass build : the record names no failed build after the build of this index, ")
+	d.doctor("failure without a record", 0, "pass configuration ", "pass git ", "pass source ", "pass index ", "pass build : the record names no failed build after the build of this index, ")
 
 	good, err := os.ReadFile(database)
 	d.must(err)
@@ -148,17 +148,18 @@ func TestDoctor(t *testing.T) {
 	d.write(map[string]string{"my notes.yaml": notesOnly})
 
 	noDirectory := `failure configuration : .*sources\[0\].path: `
+	const noSource, notRead = "failure source notes: it cannot be read: .* \\| Check the path ", "not_verified changes notes: the source was not read "
 	d.must(os.Rename(notes, away))
-	d.doctor("directory is missing", 1, noDirectory, "pass git ", "pass index ", "pass build ", "pass documents : in the index: 1, ", "pass skipped ")
+	d.doctor("directory is missing", 1, noDirectory, "pass git ", noSource, "pass index ", "pass build ", notRead, "pass documents : in the index: 1, ", "pass skipped ")
 	d.call(1, "index")
-	d.doctor("failed build", 1, noDirectory, `failure build : the last build failed at 20\S+Z: .*path: .*\. Searches use the index from before it, but .* \| .*`+command)
+	d.doctor("failed build", 1, noDirectory, noSource, `failure build : the last build failed at 20\S+Z: .*path: .*\. Searches use the index from before it, but .* \| .*`+command, notRead)
 	d.must(os.Rename(away, notes))
 	const failedBuild = "failure build : the last build failed at "
 	failed := failedBuild + `.*\. Searches use the index from before it \| `
 	d.doctor("directory is back", 1, failed)
 
 	// The numbers belong to the index of another build.
-	numbers := []string{"not_verified documents : in the index: 1. The number of hidden documents is not known ", "not_verified skipped : the number"}
+	numbers := []string{"not_verified changes notes: the documents of the last build are not known \\| .*index$", "not_verified documents : in the index: 1. The number of hidden documents is not known ", "not_verified skipped : the number"}
 	otherBuild := func() {
 		data, err := os.ReadFile(database)
 		d.must(err)
@@ -169,7 +170,7 @@ func TestDoctor(t *testing.T) {
 	otherBuild()
 	d.doctor("failure without numbers", 1, append([]string{failed}, numbers...)...)
 	d.must(os.Remove(database))
-	if _, text := d.doctor("failure without an index", 1, "failure index ", failedBuild, "not_verified documents ", "not_verified skipped "); strings.Contains(text, "Searches use") {
+	if _, text := d.doctor("failure without an index", 1, "failure index ", failedBuild, "not_verified changes ", "not_verified documents ", "not_verified skipped "); strings.Contains(text, "Searches use") {
 		t.Errorf("no index, but %s", text)
 	}
 	d.call(0, "index")
@@ -199,7 +200,7 @@ func TestDoctorWithAWrongConfiguration(t *testing.T) {
 	} {
 		d.write(map[string]string{"my notes.yaml": tc.text})
 		want := []string{"failure configuration : .*" + tc.want}
-		for _, name := range []string{"git", "index", "build", "documents", "skipped"} {
+		for _, name := range []string{"git", "source", "index", "build", "changes", "documents", "skipped"} {
 			want = append(want, "not_verified "+name+" : there is no valid configuration ")
 		}
 		d.doctor(tc.want, 1, want...)
@@ -260,7 +261,7 @@ func TestDoctorNamesABlockedSource(t *testing.T) {
 	d.call(1, "index")
 	blocked := regexp.QuoteMeta(fmt.Sprintf("failure build notes: 1 documents before, 3 now, 1 in the index. The index in use is incomplete | "+
 		"Check this source. Accept its change only when it is right: knowledge-guard --config %q index --accept-change notes", d.config)) + "$"
-	if report, _ := d.doctor("blocked", 1, blocked); len(report.Checks) != 6 {
+	if report, _ := d.doctor("blocked", 1, blocked); len(report.Checks) != 10 {
 		t.Errorf("a check of the build passes too: %+v", report.Checks)
 	}
 	notes, away := filepath.Join(d.dir, "notes"), filepath.Join(d.dir, "away")
@@ -269,20 +270,20 @@ func TestDoctorNamesABlockedSource(t *testing.T) {
 	d.must(os.Rename(away, notes))
 	d.doctor("failed after blocked", 1, `failure build : the last build failed at .*\. Searches use the index from before it \| `, blocked)
 	d.must(os.Remove(filepath.Join(d.dir, "index.db.build.json")))
-	d.doctor("blocked without a record", 1, "not_verified build : there is no record", blocked, "not_verified documents ", "not_verified skipped ")
+	d.doctor("blocked without a record", 1, "not_verified build : there is no record", blocked, "not_verified changes notes", "not_verified changes other", "not_verified documents ", "not_verified skipped ")
 
 	// The number can come back to the old one while the build runs.
 	db, err := sql.Open("sqlite", filepath.Join(d.dir, "index.db"))
 	d.must(err)
 	_, err = db.Exec("UPDATE sources SET accepted = found")
 	d.must(errors.Join(err, db.Close()))
-	d.doctor("equal numbers", 1, "not_verified build : ", "failure build notes: 3 documents before, 3 now, 1 in the index", "not_verified documents ", "not_verified skipped ")
+	d.doctor("equal numbers", 1, "not_verified build : ", "failure build notes: 3 documents before, 3 now, 1 in the index", "not_verified changes notes", "not_verified changes other", "not_verified documents ", "not_verified skipped ")
 
 	database, err := os.ReadFile(filepath.Join(d.dir, "index.db"))
 	d.must(err)
 	d.must(os.Remove(filepath.Join(d.dir, "index.db")))
 	d.write(map[string]string{"index.db": strings.ReplaceAll(string(database), "notes", "n;ls\x1b")})
-	report, text := d.doctor("a source of somebody else", 1, "failure index : the file .* cannot be used: it has a source that the configuration does not have", "not_verified build ", "not_verified documents ", "not_verified skipped ")
+	report, text := d.doctor("a source of somebody else", 1, "failure index : the file .* cannot be used: it has a source that the configuration does not have", "not_verified build ", "not_verified changes notes", "not_verified changes other", "not_verified documents ", "not_verified skipped ")
 	if all := fmt.Sprint(report, text); strings.Contains(all, ";ls") {
 		t.Errorf("the name of the source in %s", all)
 	}
@@ -296,6 +297,40 @@ func TestDoctorNeedsGitOnlyForAGitSource(t *testing.T) {
 	gitRun(t, notes, "commit", "-q", "-m", "test")
 	d.call(0, "index")
 	d.doctor("git", 0, "pass configuration ", "pass git : the program is in PATH ")
+	const commit = "warning changes notes: changed documents that are not committed, so the index does not have the change: 1 \\| Commit them. Run "
+	d.write(map[string]string{"notes/a.md": "b\n", "notes/other.png": "new"})
+	d.doctor("not committed", 3, "pass source notes: documents: 1 ", commit)
+	gitRun(t, notes, "commit", "-q", "-a", "-m", "test")
+	d.doctor("committed", 3, "warning changes notes: the documents are not those of the last build ")
+	d.call(0, "index")
+	gitRun(t, notes, "commit", "-q", "--allow-empty", "-m", "test")
+	d.doctor("commit without a change", 0, "pass changes notes: ")
+	d.must(os.Rename(filepath.Join(notes, ".git"), filepath.Join(d.dir, "git")))
+	d.doctor("no work tree", 1, "failure source notes: it cannot be read: open the Git repository: ", "not_verified changes notes: the source was not read ")
+	d.must(os.Rename(filepath.Join(d.dir, "git"), filepath.Join(notes, ".git")))
 	t.Setenv("PATH", filepath.Join(d.dir, "hunter2"))
-	d.doctor("no git", 1, "pass configuration ", "failure git : a source has git: true, but the program git cannot be used: .* \\| Install git, or correct PATH ")
+	d.doctor("no git", 1, "pass configuration ", "failure git : a source has git: true, but the program git cannot be used: .* \\| Install git, or correct PATH ",
+		"not_verified source notes: it needs the program git ", "not_verified changes notes: the source was not read ")
+}
+
+func TestDoctorSeesEachChange(t *testing.T) {
+	t.Parallel()
+	d := newDoctorTest(t, notesOnly+"  - {name: other, path: other}\n", map[string]string{"notes/a.md": "a\n", "notes/hidden.md": "---\nstatus: draft\n---\n", "other/a.md": "a\n"})
+	d.call(0, "index")
+	const changed = "warning changes notes: the documents are not those of the last build \\| Run "
+	old := time.Now().Add(-24 * time.Hour)
+	a, b := filepath.Join(d.dir, "notes", "a.md"), filepath.Join(d.dir, "notes", "b.md")
+	d.write(map[string]string{"notes/a.md": "b\n"})
+	d.must(os.Chtimes(a, old, old))
+	d.doctor("same size and an old time", 3, changed, "pass changes other: ")
+	d.write(map[string]string{"notes/a.md": "a\n", "notes/picture.png": "new"})
+	d.doctor("no document changed", 0)
+	d.must(os.Rename(a, b))
+	d.doctor("other name", 3, changed)
+	d.must(os.Rename(b, a))
+	d.write(map[string]string{"notes/hidden.md": "---\nstatus: draft\n---\nmore\n"})
+	d.doctor("hidden document", 3, changed)
+	d.must(os.RemoveAll(filepath.Join(d.dir, "notes")))
+	d.must(os.Mkdir(filepath.Join(d.dir, "notes"), 0o700))
+	d.doctor("empty", 3, "warning source notes: it has no document \\| Check path, include and exclude ", "pass source other: documents: 1 ", changed)
 }

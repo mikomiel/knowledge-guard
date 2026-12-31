@@ -44,6 +44,9 @@ type Report struct {
 	Skipped             []Skipped
 	Blocked             []Change // The new index is in use, but incomplete.
 	Build               uint32   // The number of this build, see Record.
+	// Digests stand for the documents that the build read, by the name of the
+	// source. Build does not know them: its caller makes the files.
+	Digests map[string]string
 }
 
 // SourceReport counts the documents of a source that are in the index.
