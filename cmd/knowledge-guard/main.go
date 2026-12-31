@@ -205,7 +205,7 @@ func buildIndex(ctx context.Context, file string, accepted []string, stdout, std
 		if err != nil {
 			return fmt.Errorf("source %s: %w", s.Name, err)
 		}
-		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields,
+		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields, Obsidian: s.Obsidian,
 			Limit: index.Limit{Percent: s.Drift.Percent, Minimum: s.Drift.Minimum, Accept: slices.Contains(accepted, s.Name)}})
 		if !s.Git {
 			continue

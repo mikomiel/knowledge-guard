@@ -153,6 +153,10 @@ func (w *writer) add(ctx context.Context, s Source, p prepared) (problem string,
 	if parseErr == nil {
 		meta = policy.Metadata{Audience: d.Audience, Status: d.Status, Sensitivity: d.Sensitivity, SourceClass: d.SourceClass}
 	}
+	// A document that the policy hides is no problem of the index.
+	if p.unclear != nil && rules.Visible(meta) {
+		return p.unclear.Error(), nil
+	}
 	admission, scanErr := rules.Admit(ctx, meta, policy.Document{Source: s.Name, Path: file.Path, Text: string(file.Text)})
 	if err := ctx.Err(); err != nil {
 		return "", err // A canceled scan is not a problem of the document.

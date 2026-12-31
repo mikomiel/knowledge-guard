@@ -48,6 +48,8 @@ sources:
 ./knowledge-guard mcp                            # serve MCP on standard input and output
 ```
 
+For an Obsidian vault, add [`syntax: obsidian`](docs/configuration.md#obsidian-vaults) to its source: then its comments are not in the index.
+
 After a change of a document, run `index` again. It ends with an error when the number of documents of a source changes too much, see [large changes](docs/configuration.md#large-changes). A running server uses the new index at once. A source with `git: true` is read from the last commit, so a change that you did not commit is not in the index. `index` says when such a source has uncommitted changes.
 
 An MCP client starts the server itself. Many clients take an entry like this one, with absolute paths:

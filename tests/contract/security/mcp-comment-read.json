@@ -1,0 +1,7 @@
+{
+  "name": "mcp-comment-read",
+  "mcp": { "tool": "get_document", "arguments": { "document": "vault/notatki/przystan-polnocna.md", "mode": "full" } },
+  "schema": "document",
+  "equals": { "/title": "Przystań Północna", "/truncated": false },
+  "absent": ["%%", "nabrzeża"]
+}

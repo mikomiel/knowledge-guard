@@ -105,7 +105,7 @@ The pattern in the schema checks only a part of these rules. The runner also ref
 |---|---|---|
 | `doc_id` | string, not empty | As in a search answer |
 | `source` | string | The citation. It has the part `#section` only in the mode `section` |
-| `title` | string | The title from the front matter, else the first heading of level 1. Empty without both |
+| `title` | string | The title from the front matter, else the first heading of level 1. Without both it is empty, or the name of the file in a source with `syntax: obsidian` |
 | `mode` | `outline`, `summary`, `section` or `full` | The mode of the answer, also when the caller gave none |
 | `index_incomplete` | boolean | As in a search answer |
 | `security_flags` | array | As in a search answer |

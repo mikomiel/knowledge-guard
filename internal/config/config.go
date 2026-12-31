@@ -30,6 +30,8 @@ type Source struct {
 	Name, Path string
 	// Git means that the documents come from the commit of HEAD.
 	Git bool
+	// Obsidian means that the documents are notes of Obsidian.
+	Obsidian bool
 	// Fields are the names in the front matter that the profile changes.
 	Fields doc.Fields
 	// Include and Exclude are patterns, see [Source.Selects].
@@ -346,6 +348,15 @@ func (c *Config) sourcesReader(dir string, references *[]profileRef, policies *[
 				"name": stringReader(&s.Name),
 				"path": pathReader(&s.Path, dir),
 				"git":  boolReader(&s.Git),
+				"syntax": func(n *yaml.Node, key string) error {
+					if name, err := text(n, key); err != nil {
+						return err
+					} else if name != "obsidian" {
+						return problem(n, key, "must be obsidian")
+					}
+					s.Obsidian = true
+					return nil
+				},
 				"profile": func(n *yaml.Node, key string) (err error) {
 					r.node, r.key = n, key
 					r.name, err = text(n, key)
@@ -515,6 +526,9 @@ func (c *Config) Fingerprint() string {
 			add(names...)
 			add(slices.Sorted(slices.Values(s.Include))...)
 			add(slices.Sorted(slices.Values(s.Exclude))...)
+		}
+		if s.Obsidian {
+			add("obsidian")
 		}
 		if own := policyValues(s.Policy); !slices.EqualFunc(own, shared, slices.Equal) {
 			add("policy of the source") // No other group with this text stands here.
