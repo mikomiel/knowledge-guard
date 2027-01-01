@@ -128,4 +128,4 @@ A job can run the check for each pull request, because each finding ends it with
 - run: lorecite --config lorecite.yaml check
 ```
 
-A source with `git: true` is read from the [commit](configuration.md#git-sources) that is checked out. When there are changes that are not committed, `check` says so on the standard error output and still reads the commit. For this it runs `git status`, as `index` does, which can start a filter from your Git configuration, see [Git sources](configuration.md#git-sources). To check a text before you commit it, use a source without `git: true`.
+A source with `git: true` is read from the [commit](configuration.md#git-sources) that is checked out. When there are changes that are not committed, also of an image or another file, `check` says so on the standard error output and still reads the commit. For this it runs `git status`, as `index` does, which can start a filter from your Git configuration, see [Git sources](configuration.md#git-sources). To check a text before you commit it, use a source without `git: true`.

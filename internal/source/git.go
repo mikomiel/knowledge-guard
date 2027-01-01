@@ -76,13 +76,50 @@ func findTree(ctx context.Context, s config.Source, revision string) (dir, commi
 // Git ignores. The number holds hidden documents, so it is for the operator only.
 // With a warning of Git, the number and an error come together.
 func Uncommitted(ctx context.Context, s config.Source) (int, error) {
+	dir, changes, err := gitChanges(ctx, s)
+	// A file that left the index but not the disk has two entries.
+	changed := map[string]bool{}
+	for _, c := range changes {
+		if !config.IsDocument(c.path) || !s.Selects(c.path) {
+			continue
+		}
+		file := c.file
+		if c.untracked {
+			info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(c.path)))
+			file = err == nil && info.Mode().IsRegular()
+		}
+		if file {
+			changed[c.path] = true
+		}
+	}
+	return len(changed), err
+}
+
+// HasChanges says if "git status" reports any change in a Git source, also of a link
+// or of a file that is no document: a link can lead to it. It does not count a file
+// that Git ignores or a submodule. With a warning of Git, true and an error can come
+// together.
+func HasChanges(ctx context.Context, s config.Source) (bool, error) {
+	_, changes, err := gitChanges(ctx, s)
+	return len(changes) > 0, err
+}
+
+// change is one entry of "git status". For an untracked one, file says nothing.
+type change struct {
+	path            string // from the root of the source
+	file, untracked bool
+}
+
+// gitChanges also returns the directory of the source. With a warning of Git, the
+// changes and an error come together.
+func gitChanges(ctx context.Context, s config.Source) (string, []change, error) {
 	dir, err := config.RealPath(s.Path)
 	if err != nil {
-		return 0, err
+		return "", nil, err
 	}
 	prefix, err := gitLine(ctx, dir, "rev-parse", "--show-prefix")
 	if err != nil {
-		return 0, err
+		return "", nil, err
 	}
 	// The paths start at the top of the work tree, also in a subdirectory.
 	// A change of only the file mode leaves the text of the index as it is.
@@ -92,29 +129,21 @@ func Uncommitted(ctx context.Context, s config.Source) (int, error) {
 	cmd.Stderr = &warnings
 	status, err := cmd.Output()
 	if err != nil {
-		return 0, gitError("status", err, warnings.Bytes())
+		return "", nil, gitError("status", err, warnings.Bytes())
 	}
-	// A file that left the index but not the disk has two entries.
-	changed := map[string]bool{}
+	var changes []change
 	for entry := range strings.SplitSeq(string(status), "\x00") {
 		name, file := changedFile(entry)
 		path, inside := strings.CutPrefix(name, prefix)
-		if !inside || !config.IsDocument(path) || !s.Selects(path) {
-			continue
-		}
-		if strings.HasPrefix(entry, "? ") {
-			info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(path)))
-			file = err == nil && info.Mode().IsRegular()
-		}
-		if file {
-			changed[path] = true
+		if inside && path != "" {
+			changes = append(changes, change{path, file, strings.HasPrefix(entry, "? ")})
 		}
 	}
 	// Git can leave out a directory that it cannot read, and still exit with 0.
 	if message := bytes.TrimSpace(warnings.Bytes()); len(message) > 0 {
-		return len(changed), fmt.Errorf("git status: %s", message)
+		return dir, changes, fmt.Errorf("git status: %s", message)
 	}
-	return len(changed), nil
+	return dir, changes, nil
 }
 
 // changedFile reads one entry of "git status --porcelain=v2 -z". It says if a file

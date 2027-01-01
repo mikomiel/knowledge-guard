@@ -164,8 +164,15 @@ func TestCheckOfACommit(t *testing.T) {
 		}
 	}
 	check("clean", "")
+	const note = "lorecite: source book: there are changes that are not committed. This command reads the commit\n"
+	writeFiles(t, book, map[string]string{"plan.png": "new"})
+	check("changed image", note)
+	if err := os.Remove(filepath.Join(book, "plan.png")); err != nil {
+		t.Fatal(err)
+	}
+	check("clean again", "")
 	writeFiles(t, book, map[string]string{"a.md": "no link\n"})
-	check("changed", "lorecite: source book: there are changes that are not committed. This command reads the commit\n")
+	check("changed", note)
 	writeFiles(t, book, map[string]string{".git/index": "broken"})
 	check("broken", "lorecite: source book: cannot check for changes that are not committed\n")
 }
