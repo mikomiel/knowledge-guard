@@ -1,0 +1,31 @@
+# CI checks the documentation of this repository with this file.
+# Left out on purpose:
+# - tests/contract/corpus: test data, with broken links and hidden documents.
+#   tests/contract/pages is test data too, but it stays in, because
+#   tests/contract/README.md links to that directory.
+# - examples/handbook and examples/notes: sample input of the program, not
+#   documentation. The configurations beside them read them.
+# There is no git: true, so that a contributor can check before a commit.
+index: .lorecite.db
+sources:
+  - name: lorecite
+    path: .
+    include:
+      - "*.md"
+      - docs/**
+      - examples/README.md
+      - skills/**
+      - tests/bench/README.md
+      - tests/contract/*.md
+      - tests/contract/pages/**
+    check:
+      front_matter:
+        - include: [skills/**]
+          fields:
+            name: {required: true}
+            description: {required: true}
+  # A source takes no directory whose name starts with a dot, so .github needs
+  # its own.
+  - name: github
+    path: .github
+    include: ["*.md"]

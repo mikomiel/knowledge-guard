@@ -32,6 +32,7 @@ Run these from the root of the checkout:
 gofmt -l .                # must print nothing
 go vet ./...
 go test -shuffle=on ./...
+go run ./cmd/lorecite check   # links of the documentation, see lorecite.yaml
 ruff check .
 python3 -m pytest -q tests
 go build -o /tmp/lorecite ./cmd/lorecite
