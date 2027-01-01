@@ -20,6 +20,9 @@ type Finding struct {
 	Line    int    `json:"line"`          // from 1
 	Subject string `json:"subject"`       // the link as written, or the field as the configuration has it
 	Message string `json:"message"`
+
+	target string // the target of the link, when Subject shows another text
+	digest string // see Entry.Digest
 }
 
 // compare is the order of the findings of one document.
@@ -31,15 +34,18 @@ func compare(a, b Finding) int {
 // Report is the result for all documents of a corpus.
 type Report struct {
 	// Incomplete is that of the Corpus. Then no finding proves nothing.
-	Incomplete bool      `json:"incomplete"`
-	Documents  int       `json:"documents"`
-	Unchecked  int       `json:"unchecked"` // links whose target nobody can know
-	Findings   []Finding `json:"findings"`  // in the order of the corpus, then of compare
+	Incomplete  bool      `json:"incomplete"`
+	Documents   int       `json:"documents"`
+	Unchecked   int       `json:"unchecked"` // links whose target nobody can know
+	*Comparison           // nil without a baseline
+	Findings    []Finding `json:"findings"` // in the order of the corpus, then of compare
+	// Visible has the source and the path of each document, as in the findings.
+	Visible map[[2]string]bool `json:"-"`
 }
 
 // Run checks the documents that Read got with the same configuration and rules.
 func Run(corpus *Corpus, c *config.Config, rules policy.Rules) (Report, error) {
-	report := Report{Incomplete: corpus.Incomplete, Documents: len(corpus.Documents)}
+	report := Report{Incomplete: corpus.Incomplete, Documents: len(corpus.Documents), Visible: map[[2]string]bool{}}
 	settings := map[string]config.Check{}
 	for _, s := range c.Sources {
 		settings[s.Name] = s.Check
@@ -54,6 +60,7 @@ func Run(corpus *Corpus, c *config.Config, rules policy.Rules) (Report, error) {
 		if err != nil {
 			return Report{}, err
 		}
+		report.Visible[[2]string{d.Source, path}] = true
 		file, err := release(relative(current, d))
 		if err != nil {
 			return Report{}, err
@@ -70,6 +77,9 @@ func Run(corpus *Corpus, c *config.Config, rules policy.Rules) (Report, error) {
 				if f.Subject, err = release(link.Target); err != nil {
 					return Report{}, err
 				}
+				if f.Subject != link.Target {
+					f.target = link.Target
+				}
 				judged[link] = f
 			}
 			switch f.Rule {
@@ -85,6 +95,9 @@ func Run(corpus *Corpus, c *config.Config, rules policy.Rules) (Report, error) {
 		for _, f := range found {
 			if !settings[d.Source].Off[f.Rule] {
 				f.Source, f.Path, f.File = d.Source, path, file
+				if path != d.Path || f.target != "" {
+					f.digest, f.target = digest(d.Path, cmp.Or(f.target, f.Subject)), ""
+				}
 				report.Findings = append(report.Findings, f)
 			}
 		}

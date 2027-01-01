@@ -103,7 +103,7 @@ func Build(ctx context.Context, path, fingerprint string, start time.Time, rules
 	if err := syncFile(temporary); err != nil {
 		return Report{}, fmt.Errorf("sync the new index: %w", err)
 	}
-	if err := replace(ctx, temporary, path); err != nil {
+	if err := Replace(ctx, temporary, path, checkOld); err != nil {
 		return Report{}, fmt.Errorf("replace the index: %w", err)
 	}
 	return report, nil
@@ -179,19 +179,19 @@ func syncFile(path string) error {
 	return file.Close()
 }
 
-// replace renames the file. Windows refuses that while a search has the old
-// file open, so it tries again there for a short time.
+// Replace renames the file. Windows refuses that while another program, such as a
+// search, has the old file open, so it tries again there for a short time.
 //
-// The build can take minutes, and a checkout can put another file there. So each
-// rename has its own check. A file that comes between the check and the rename is
-// still lost: no rename can check the file that it replaces.
-func replace(ctx context.Context, from, to string) error {
+// The check refuses an old file that must stay. A build can take minutes, and a checkout
+// can put another file there. So each rename has its own check. A file that comes between
+// the check and the rename is still lost: no rename can check the file that it replaces.
+func Replace(ctx context.Context, from, to string, check func(path string) error) error {
 	deadline := time.Now().Add(replaceTimeout)
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := checkOld(to); err != nil {
+		if err := check(to); err != nil {
 			return err
 		}
 		err := os.Rename(from, to)
