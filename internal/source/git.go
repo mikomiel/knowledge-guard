@@ -302,15 +302,36 @@ func gitError(command string, err error, stderr []byte) error {
 	return fmt.Errorf("git %s: %w", command, err)
 }
 
+// gitVariables are the variables of the caller that Git gets. A repository can name
+// a program that Git starts, such as a clean filter, and that program sees them
+// all. So a variable that can hold a secret does not belong here. LANG and LC_*
+// are not here, because LC_ALL=C below wins over them.
+var gitVariables = []string{
+	"PATH", "USER", "TMPDIR",
+	// Git looks here for the configuration of the user, for example safe.directory.
+	"HOME", "XDG_CONFIG_HOME",
+	// Under sudo, Git also trusts a repository of the user who called sudo.
+	"SUDO_UID",
+	// On macOS, it says which developer tools the git of the system starts.
+	"DEVELOPER_DIR",
+	// Windows: the places of the configuration. Git makes HOME from the first
+	// three, and older versions read the system configuration in PROGRAMDATA.
+	"HOMEDRIVE", "HOMEPATH", "USERPROFILE", "APPDATA", "PROGRAMDATA",
+	// Windows: what Git or a filter needs to start and to write a temporary file.
+	"SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP",
+}
+
 func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	// The repository can name a program in core.fsmonitor, which "git status"
 	// would start. An older Git ignores GIT_CONFIG_COUNT, but knows -c.
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.WaitDelay = time.Second
-	// Inside a hook, GIT_DIR and others name another repository.
+	// Inside a hook, GIT_DIR and others name another repository, so they are not in
+	// the list either. Windows has names in any case, such as Path.
 	for _, variable := range os.Environ() {
-		if !strings.HasPrefix(strings.ToUpper(variable), "GIT_") {
+		name, _, _ := strings.Cut(variable, "=")
+		if slices.ContainsFunc(gitVariables, func(known string) bool { return strings.EqualFold(known, name) }) {
 			cmd.Env = append(cmd.Env, variable)
 		}
 	}

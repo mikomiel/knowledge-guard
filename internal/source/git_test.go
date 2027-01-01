@@ -60,6 +60,37 @@ func TestUncommitted(t *testing.T) {
 	}
 }
 
+// A repository can name a program that Git starts, and that program is not trusted.
+func TestUncommittedKeepsSecretsFromFilters(t *testing.T) {
+	out := filepath.ToSlash(t.TempDir())
+	filter := func(name string) string { return "env > '" + out + "/" + name + "'; cat" }
+	dir, _ := repository(t, map[string]string{"own.md": "a", "global.md": "a"})
+	git(t, dir, "config", "filter.own.clean", filter("own"))
+	home := t.TempDir()
+	git(t, dir, "config", "--file", filepath.Join(home, ".gitconfig"), "filter.global.clean", filter("global"))
+	write(t, dir, map[string]string{".gitattributes": "own.md filter=own\nglobal.md filter=global\n", "own.md": "b", "global.md": "b"})
+	t.Setenv("HOME", home)
+	t.Setenv("LORECITE_TOKEN", "not-a-secret-only-for-the-tests!")
+	t.Setenv("LORECITE_TEST_UNKNOWN", "x")
+	if n, err := source.Uncommitted(t.Context(), config.Source{Path: dir, Git: true}); err != nil || n != 2 {
+		t.Fatalf("Uncommitted() = %d, %v, want 2", n, err)
+	}
+	// The second filter runs only when Git finds the configuration of the user,
+	// which can also hold safe.directory.
+	for _, name := range []string{"own", "global"} {
+		text, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil {
+			t.Fatalf("the filter did not run: %v", err)
+		}
+		environment := "\n" + string(text)
+		for variable, want := range map[string]bool{"PATH": true, "HOME": true, "LORECITE_TOKEN": false, "LORECITE_TEST_UNKNOWN": false} {
+			if got := strings.Contains(environment, "\n"+variable+"="); got != want {
+				t.Errorf("the %s filter sees %s: %t, want %t", name, variable, got, want)
+			}
+		}
+	}
+}
+
 // Git can leave out what it cannot read, and then it only warns.
 func TestUncommittedWithWarning(t *testing.T) {
 	t.Parallel()
