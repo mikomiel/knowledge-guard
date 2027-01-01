@@ -21,7 +21,7 @@ type Finding struct {
 	Subject string `json:"subject"`       // the link as written, or the field as the configuration has it
 	Message string `json:"message"`
 
-	target string // the link as written, when Subject shows another text
+	target string // the target of the link, when Subject shows another text
 	digest string // see Entry.Digest
 }
 

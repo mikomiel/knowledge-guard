@@ -36,7 +36,7 @@ type Entry struct {
 	Source  string `json:"source"`
 	Path    string `json:"path"`
 	Subject string `json:"subject"`
-	// Digest is set when Path or Subject is not the text of the document, so that two
+	// Digest is set when Path or Subject is not what the program read, so that two
 	// texts that are shown in the same way stay two findings.
 	Digest string `json:"digest,omitempty"`
 	Count  int    `json:"count"`
@@ -47,7 +47,7 @@ func (f Finding) entry() Entry {
 	return Entry{Rule: f.Rule, Source: f.Source, Path: f.Path, Subject: f.Subject, Digest: f.digest}
 }
 
-// digest stands for the path and the link as written, which the file must not show.
+// digest stands for the path and the target as read, which the file must not show.
 func digest(path, target string) string {
 	sum := sha256.Sum256([]byte(path + "\x00" + target))
 	return hex.EncodeToString(sum[:16])
