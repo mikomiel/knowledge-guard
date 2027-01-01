@@ -20,11 +20,11 @@ const (
 )
 
 // placeholder finds a variable that a client or a shell did not replace. The first
-// two forms, such as ${NAME}, ${env:NAME} and {env:NAME}, count also inside a longer
-// text, because the text around them is as public. The others count only as the
-// whole token: ${...} and {{...}} with any content, $NAME, $env:NAME and %NAME%.
+// three forms, such as ${NAME:-default}, ${{...}} and {env:NAME}, count also inside a
+// longer text, because the text around them is as public. The others count only as
+// the whole token: ${...} and {{...}} with any content, $NAME, $env:NAME and %NAME%.
 // A random token can hold a lone $, % or {, so none of them is enough.
-var placeholder = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_:.-]*\}|\{env:[A-Za-z0-9_]+\}|` +
+var placeholder = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*([:.?+=-][^}]*)?\}|\$\{\{.*\}\}|\{env:[A-Za-z0-9_]+\}|` +
 	`^(\$\{.*\}|\{\{.*\}\}|\$(env:)?[A-Za-z_][A-Za-z0-9_]*|%[A-Za-z_][A-Za-z0-9_]*%)$`)
 
 // token returns the token. No error holds a part of it.

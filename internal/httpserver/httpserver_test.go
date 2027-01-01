@@ -477,7 +477,7 @@ func TestPlaceholder(t *testing.T) {
 	const name = "A_LONG_NAME_OF_A_VARIABLE_0123456789"
 	for _, text := range []string{
 		"${" + name + "}", "${env:" + name + "}", "${" + name + ":-default}", "{env:" + name + "}", "$" + name, "%" + name + "%",
-		"Bearer${" + name + "}", token + "${X}", "${LORECITE_TOKEN}",
+		"Bearer${" + name + "}", token + "${X}", "Bearer${X:-/a/b+c=0123456789}", "a${" + name + "-/tmp/x}b", "Bearer${{secrets." + name + "}}", "${LORECITE_TOKEN}",
 		"${" + name + ":-a/b+c=default}", "${" + name + ":?unset!}", "${{secrets." + name + "}}", "{{" + name + "}}", "$env:" + name,
 	} {
 		_, err := Options{Token: text}.token()
