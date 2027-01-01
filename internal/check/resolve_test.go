@@ -221,11 +221,11 @@ func TestResolveAnchors(t *testing.T) {
 	t.Parallel()
 	c := corpus(t)
 	accepted := []row{}
-	for _, anchor := range []string{"", "top", "Top", "L1", "L10-L20", "L1C2-L3C4", "L1-3", "user-content-x", ":~:text=x", ":~:text=100%",
+	for _, anchor := range []string{"", "top", "Top", "L1", "L10-L20", "L1C2-L3C4", "L1-3", "user-content-one", "User-Content-Mark", ":~:text=x", ":~:text=100%",
 		"one", "One", "one-1", "two-b", "mark", "MARK", "%6Fne", "one:~:text=x"} {
 		accepted = append(accepted, row{target: "a.md#" + anchor, want: "book:docs/a.md"})
 	}
-	for _, anchor := range []string{"one-2", "Two: b", "^b1", "x", "L", "Lx", "x:~:text=y"} {
+	for _, anchor := range []string{"one-2", "Two: b", "^b1", "x", "L", "Lx", "user-content-", "user-content-x", "x:~:text=y"} {
 		accepted = append(accepted, row{target: "a.md#" + anchor, want: "book:docs/a.md no anchor"})
 	}
 	a := document(t, c, "book", "docs/a.md")

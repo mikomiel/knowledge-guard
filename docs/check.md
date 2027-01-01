@@ -67,11 +67,11 @@ sources:
 - A link to another file or to a directory is right when it exists. An empty directory, or one that has only hidden or excluded documents, counts as missing.
 - A link out of all sources, through a symbolic link or into a submodule gives no finding, because nobody can know its target. `unchecked links` counts them.
 
-The source of the target decides about the part after `#`:
+The part after `#` of a wikilink follows the [rules of `get`](reading.md#wikilinks). For a Markdown or an HTML link, the source of the target decides:
 
 | Source of the target | The part after `#` is |
 |---|---|
-| Without `syntax` | An anchor as GitHub makes it from a heading, with `-1`, `-2` and so on for a repeated one, or an `id` or `<a name>` in the document. The case of letters does not count. |
+| Without `syntax` | An anchor as GitHub makes it from a heading, with `-1`, `-2` and so on for a repeated one, or an `id` or `<a name>` in the document. The case of letters does not count. The prefix `user-content-` of GitHub is allowed. |
 | `syntax: obsidian` | The same, or a heading or a block as in [`get`](reading.md). |
 
 These are always right: `#`, `#top`, line numbers such as `#L10`, text fragments after `:~:`, and every part after `#` for a file that is not Markdown. The locators of LoreCite are no anchors, because a repeated heading has another number on GitHub.
