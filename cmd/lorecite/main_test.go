@@ -166,7 +166,12 @@ func TestSearchWithoutIndex(t *testing.T) {
 func TestSearchWithAWrongIndexFile(t *testing.T) {
 	t.Parallel()
 	config := configuration(t)
-	database := filepath.Join(filepath.Dir(config), "index.db")
+	// The program names the index without links, and the temporary directory can be behind one.
+	dir, err := filepath.EvalSymlinks(filepath.Dir(config))
+	if err != nil {
+		t.Fatal(err)
+	}
+	database := filepath.Join(dir, "index.db")
 	call := func(args ...string) (int, string) {
 		var stdout, stderr strings.Builder
 		code := run(t.Context(), append([]string{"--config", config}, args...), &stdout, &stderr)
