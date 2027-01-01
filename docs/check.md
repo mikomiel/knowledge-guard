@@ -220,7 +220,7 @@ With an unreadable document, the report still has the findings of the others, an
 
 ## In CI
 
-A job can run the check for each pull request, because each finding ends it with an error. Add `--baseline` for a repository with [old findings](#old-findings).
+A job can run the check for each pull request, because each finding ends it with an error. Add `--baseline` for a repository with [old findings](#old-findings). The example installs LoreCite from PyPI, which works from the first release on.
 
 ```yaml
 - run: pipx install lorecite
