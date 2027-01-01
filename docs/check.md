@@ -21,7 +21,7 @@ unchecked links: 1
 findings: 3
 ```
 
-Each finding has the file, the line, the rule, a message, and the link as it is written or the name of the field. A path is relative to the current directory. A document that is not below it has the name of its source and its path there, such as `docs:guide.md`. The report has no absolute path and no value of a front matter.
+Each finding has the file, the line, the rule, a message, and the link as it is written or the name of the field. A path is relative to the current directory. A document that is not below it has the name of its source and its path there, such as `docs:guide.md`. The report adds no absolute path and no value of a front matter, but a link that is an absolute path itself is shown as it is written.
 
 A control character is shown as `�`, and a link is cut after 200 characters. Another character of a link that nobody can see has its number, such as `\u200b`.
 
@@ -57,14 +57,14 @@ sources:
 
 | Checked | Not checked |
 |---|---|
-| `[text](path)`, `[text][name]` with its definition, `![image](path)` | Web addresses, `mailto:` and every other scheme, `//host/path`, `<https://example.com>` |
+| `[text](path)`, `[text][name]` with its definition, `![image](path)` | Web addresses, `mailto:` and every other scheme of two or more characters, `//host/path`, `<https://example.com>` |
 | `<a href="path">`, `<img src="path">` | Targets with a placeholder of a template: `{{`, `{%`, `${`, or a `{` at the start |
 | `[[note]]`, `![[note]]` in a source with [`syntax: obsidian`](configuration.md#obsidian-vaults) | Links in code, in comments and in the front matter, and all links in a `.txt` file |
 
 - A path starts at the folder of the document. A path with a `/` at its start begins at the root of the source.
 - The case of letters counts, also on a system where it does not count for files.
 - A link to a hidden document, or to one that `exclude` leaves out, gives the same finding as a link to a missing one. When the link is right, use `ignore_links`.
-- A link to another file or to a directory is right when it exists. A directory that has only hidden or excluded documents counts as missing.
+- A link to another file or to a directory is right when it exists. An empty directory, or one that has only hidden or excluded documents, counts as missing.
 - A link out of all sources, through a symbolic link or into a submodule gives no finding, because nobody can know its target. `unchecked links` counts them.
 
 The source of the target decides about the part after `#`:

@@ -106,6 +106,26 @@ func TestCheckThatDoesNotWork(t *testing.T) {
 	}
 }
 
+// stopAfterWrite sends the signal when the report is written.
+type stopAfterWrite struct{ stop context.CancelFunc }
+
+func (w stopAfterWrite) Write(p []byte) (int, error) {
+	w.stop()
+	return len(p), nil
+}
+
+func TestCheckInterruptedAfterTheReport(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"lorecite.yaml": checkConfig, "book/a.md": ""})
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	var stderr strings.Builder
+	if code := run(ctx, []string{"--config", filepath.Join(dir, "lorecite.yaml"), "check"}, stopAfterWrite{stop}, &stderr); code != 3 || stderr.String() != "lorecite: interrupted\n" {
+		t.Errorf("exit code %d, stderr %q", code, &stderr)
+	}
+}
+
 // A link to a hidden document is like a link to a missing one, and a hidden document
 // that is wrong itself changes nothing.
 func TestCheckKeepsHiddenDocuments(t *testing.T) {

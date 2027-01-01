@@ -20,7 +20,7 @@ func checkSources(ctx context.Context, file string, stdout, stderr io.Writer) er
 	}
 	code := exitCode(3)
 	switch {
-	case err != nil && ctx.Err() != nil:
+	case ctx.Err() != nil: // also when the whole report was written before the signal
 		err = errors.New("interrupted")
 	case err != nil:
 	case report.Incomplete:
