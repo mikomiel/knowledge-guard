@@ -1,6 +1,6 @@
 # Contract
 
-This directory describes what a client can expect from a search, from a read, from the list of collections, from the status and from the link graph, on the command line and through MCP. It also has the exit codes of `index` and `doctor`. The cases are JSON files, so they do not depend on the language of the program. The runner starts a program and checks its answers from the outside.
+This directory describes what a client can expect from a search, from a read, from the list of collections and from the status, on the command line and through MCP. It also has the link graph and the exit codes of `index` and `doctor`, which are only on the command line. The cases are JSON files, so they do not depend on the language of the program. The runner starts a program and checks its answers from the outside.
 
 | Path | Content |
 |---|---|
