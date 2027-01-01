@@ -463,7 +463,8 @@ func TestResolveOverlappingSources(t *testing.T) {
 
 	// The commit of the outer source has no entry for a link that the inner one has.
 	dir = t.TempDir()
-	for _, args := range [][]string{{"init", "-q"}, {"commit", "-q", "--allow-empty", "-m", "test"}} {
+	write(t, dir, map[string]string{"note.md": "", "inner/old.png": "x"})
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"commit", "-q", "-m", "test"}} {
 		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=Test", "-c", "user.email=test@example.com"}, args...)...)
 		cmd.Dir = dir
 		cmd.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
@@ -474,7 +475,10 @@ func TestResolveOverlappingSources(t *testing.T) {
 			t.Fatalf("git %q: %v\n%s", args, err, output)
 		}
 	}
-	write(t, dir, map[string]string{"far/b.md": "", "inner/in.md": "", "other/a.md": ""})
+	write(t, dir, map[string]string{"far/b.md": "", "inner/in.md": "", "inner/new.png": "x", "other/a.md": ""})
+	if err := os.Remove(filepath.Join(dir, "inner", "old.png")); err != nil {
+		t.Fatal(err)
+	}
 	symlink(t, filepath.Join("..", "far"), filepath.Join(dir, "inner", "link"))
 	inner := config.Source{Name: "inner", Path: filepath.Join(dir, "inner")}
 	outer := config.Source{Name: "outer", Path: dir, Git: true}
@@ -486,6 +490,16 @@ func TestResolveOverlappingSources(t *testing.T) {
 			{target: "link/p.png", want: "unchecked link/p.png"},
 			{target: "link", want: "unchecked link"},
 			{target: "gone.md", want: "missing gone.md"},
+			{doc.Wikilink, "[[./old.png]]", "file old.png"},
+		})
+		checkRows(t, c, document(t, c, "outer", "note.md"), []row{
+			{doc.Wikilink, "[[./inner/link/p.png]]", "unchecked inner/link/p.png"},
+			{doc.Wikilink, "[[inner/link/b]]", "unchecked inner/link/b"},
+			{doc.Wikilink, "[[./inner/new.png]]", "file inner/new.png"},
+			{doc.Wikilink, "[[./inner/old.png]]", "file inner/old.png"},
+			{doc.Wikilink, "[[./inner/gone.png]]", "missing inner/gone.png"},
+			{doc.Wikilink, "[[./inner/]]", "missing inner/"},
+			{doc.Wikilink, "[[./inner/in]]", "inner:in.md"},
 		})
 	}
 	checkRows(t, c, document(t, c, "other", "a.md"), []row{{target: "../inner/link/b.md", want: "unchecked link/b.md"}})

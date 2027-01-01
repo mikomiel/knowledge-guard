@@ -186,7 +186,9 @@ func (c *Corpus) findFile(from *Document, folder, name string) Target {
 	case "", ".", "..":
 		file += "/" // The name is that of a folder. Join drops this, and then a note would fit.
 	}
-	// Sources can lie in each other, so another one can show what the own one leaves out.
+	// Sources can lie in each other, so another one can show what the own one leaves
+	// out. As for a path, a file that one of them has wins over the word of the innermost.
+	t, innermost := Target{State: Missing, Path: file}, 0
 	absolute := strings.TrimSuffix(from.place.root, "/") + "/" + file
 	for _, p := range slices.Concat([]*place{from.place}, c.places) {
 		relative, inside := p.relative(absolute)
@@ -206,8 +208,12 @@ func (c *Corpus) findFile(from *Document, folder, name string) Target {
 		if found != nil {
 			return Target{Document: found, Path: found.Path}
 		}
+		state := p.otherFile("/" + relative)
+		if state == Resolved || t.State != Resolved && len(p.root) > innermost {
+			innermost, t.State = len(p.root), state
+		}
 	}
-	return Target{State: from.place.otherFile("/" + file), Path: file}
+	return t
 }
 
 // otherFile says what is known about a name in a wikilink that fits no document.
