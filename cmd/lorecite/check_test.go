@@ -25,6 +25,7 @@ func TestCheck(t *testing.T) {
 		nothing    = "documents: 0\nunchecked links: 0\nfindings: 0\n"
 		noDocument = "lorecite: there is no document to check\n"
 	)
+	cut := "| a |\n|---|\n" + strings.Repeat("| b |\n", 11<<10)
 	for _, tc := range []struct {
 		name           string
 		config         string // checkConfig without it
@@ -48,6 +49,9 @@ func TestCheck(t *testing.T) {
 			stderr: "lorecite: the check found problems: 3\n"},
 		{name: "incomplete", files: map[string]string{"book/a.md": "", "book/b.md": broken}, code: 3,
 			stdout: "documents: 1\nunchecked links: 0\nfindings: 0\nstatus: incomplete\n", stderr: incomplete},
+		// Nobody may learn the name of the hidden one.
+		{name: "cut text", files: map[string]string{"book/a.md": cut, "book/b.md": "---\nstatus: draft\n---\n" + cut}, code: 3,
+			stdout: "documents: 1\nunchecked links: 0\nfindings: 0\nstatus: incomplete\n", stderr: cutNote + incomplete},
 		{name: "incomplete with a finding", files: map[string]string{"book/a.md": "[a](b.md)", "book/b.md": broken}, code: 3,
 			stdout: "book:a.md:1: link-target: no visible document or file has this path: \"b.md\"\n" +
 				"documents: 1\nunchecked links: 0\nfindings: 1\nstatus: incomplete\n", stderr: incomplete},
