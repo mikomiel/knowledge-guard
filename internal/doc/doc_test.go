@@ -208,6 +208,8 @@ func TestFrontMatterErrorsWithoutValues(t *testing.T) {
 		"title: !hunter2 a":   "write a value that starts with ! in quotes",
 		"status: !!hunter2 a": "write a value that starts with ! in quotes",
 		"status: 7":           "a value of type !!int is not a string",
+		"status:":             `line 2: "status": empty value: write a value, or remove the empty key or entry`,
+		"audience: ['']":      `line 2: "audience": empty value: write a value, or remove the empty key or entry`,
 		"title: {a: hunter2}": "a value of type !!map is not allowed",
 	} {
 		_, err := defaults.ParseMarkdown([]byte("---\n" + text + "\n---\n"))
