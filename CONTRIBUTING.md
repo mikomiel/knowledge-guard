@@ -71,7 +71,7 @@ When you squash-merge by hand, take the commit title and message from the pull r
 After a change of the merge policy or of a workflow, run the policy check with the ExactMerge release that merges here:
 
 ```sh
-git clone https://github.com/mikomiel/exactmerge.git .policy-engine
+git clone https://github.com/mikomiel/merge-guard.git .policy-engine
 git -C .policy-engine checkout --detach "$(sed -nE 's/.*uses: mikomiel\/exactmerge@([0-9a-f]{40}).*/\1/p' .github/workflows/exactmerge-merge.yml)"
 python3 -I scripts/check_policy.py
 rm -rf .policy-engine
