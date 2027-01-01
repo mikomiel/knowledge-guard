@@ -17,6 +17,9 @@ func printGraph(ctx context.Context, file string, asJSON bool, stdout, stderr io
 			return nil, err
 		}
 		noteUncommitted(ctx, c.Sources, stderr)
+		if err := noteCut(corpus, rules, stderr); err != nil {
+			return nil, err
+		}
 		if corpus.Incomplete {
 			fmt.Fprintln(stderr, "lorecite: not all documents could be read as a whole, so this graph is incomplete. The command index names those that it skips")
 		}
