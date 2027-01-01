@@ -62,7 +62,7 @@ type Corpus struct {
 
 	places      []*place
 	byFile      map[string][]*Document // more than one when sources overlap
-	directories map[string]bool        // those above the documents, down from the root of the source
+	directories map[string]bool        // those above the documents, with the root of the source
 	byName      map[string][]*Document // by the keys of wikilink.Names
 	byID        map[string][]*Document // by the identifiers that the index has too
 }
@@ -113,7 +113,9 @@ func (c *Corpus) add(p *place, from index.Document) {
 	}
 	c.Documents = append(c.Documents, d)
 	c.byFile[d.file] = append(c.byFile[d.file], d)
-	for dir := path.Dir(d.file); dir != p.root && !c.directories[dir]; dir = path.Dir(dir) {
+	// No early end at a known directory: it can come from an inner source.
+	for dir := d.file; dir != p.root; {
+		dir = path.Dir(dir)
 		c.directories[dir] = true
 	}
 	for _, key := range wikilink.Names(d.Path) {

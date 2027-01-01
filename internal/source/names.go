@@ -16,7 +16,7 @@ import (
 
 // Names holds the names of the files of a source that are no documents. Paths are
 // relative to the source, have slashes and are compared as NFC. The path "." is
-// the source itself.
+// the source itself, which is a directory like the others.
 type Names struct {
 	paths       map[string]bool // the files, and the directories above files and links
 	attachments map[string]bool // the keys of wikilink.Names for the files
@@ -28,7 +28,7 @@ type Names struct {
 // ReadNames lists the directory of s, or the commit when s.Git is true. It takes
 // every file, also one that include and exclude leave out. It opens no file.
 func ReadNames(ctx context.Context, s config.Source, commit string) (*Names, error) {
-	n := &Names{paths: map[string]bool{".": true}, attachments: map[string]bool{}, opaque: map[string]bool{},
+	n := &Names{paths: map[string]bool{}, attachments: map[string]bool{}, opaque: map[string]bool{},
 		opaqueNames: map[string]bool{}, aboveClosed: map[string]bool{}}
 	var err error
 	if s.Git {
@@ -108,7 +108,8 @@ func (n *Names) addOpaque(path string) {
 }
 
 func addParents(set map[string]bool, path string) {
-	for dir := pathpkg.Dir(norm.NFC.String(path)); dir != "."; dir = pathpkg.Dir(dir) {
+	for dir := norm.NFC.String(path); dir != "."; {
+		dir = pathpkg.Dir(dir)
 		set[dir] = true
 	}
 }

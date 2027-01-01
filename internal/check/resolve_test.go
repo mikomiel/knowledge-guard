@@ -420,6 +420,35 @@ func TestHiddenIsLikeMissing(t *testing.T) {
 	}
 }
 
+// The root of a source is a directory like the others.
+func TestResolveTheRootOfASource(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"docs/a.md": "", "pages/sub/b.md": "", "hidden/pay.md": hidden, "excluded/x.md": "", "images/plan.png": "x",
+		"outer/inner/sub/c.md": "",
+	})
+	if err := os.Mkdir(filepath.Join(dir, "empty"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sources := []config.Source{{Name: "inner", Path: filepath.Join(dir, "outer", "inner")}}
+	for _, name := range []string{"docs", "pages", "hidden", "excluded", "images", "empty", "outer"} {
+		sources = append(sources, config.Source{Name: name, Path: filepath.Join(dir, name), Exclude: []string{"x.md"}})
+	}
+	c := readCorpus(t, sources...)
+	checkRows(t, c, document(t, c, "docs", "a.md"), []row{
+		{target: "../docs", want: "file ."},
+		{target: "/", want: "file ."},
+		{target: "../pages", want: "file ."},
+		{target: "../images/", want: "file ."},
+		{target: "../outer", want: "file ."},
+		{target: "../outer/inner", want: "file ."},
+		{target: "../hidden", want: "missing ."},
+		{target: "../excluded", want: "missing ."},
+		{target: "../empty", want: "missing ."},
+	})
+}
+
 func TestResolveAgreesWithGet(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
