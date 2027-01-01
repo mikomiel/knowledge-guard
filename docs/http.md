@@ -23,7 +23,7 @@ The server writes the address to the standard error output when it listens. MCP 
 
 Instead of the file, the environment variable `LORECITE_TOKEN` can hold the token. With `--token-file`, the server takes the token from the file and ignores the variable, also when the file is empty or cannot be read: it then does not start. There is no flag for the token itself, because other users of the computer can see the arguments of a process.
 
-The server does not start without a token or with a token that has fewer than 32 characters. The token can hold only visible ASCII characters and no spaces. The server reads it only at its start, so start it again after a change.
+The server does not start without a token or with a token that has fewer than 32 characters. The token can hold only visible ASCII characters and no spaces. The server also refuses the usual placeholders that nothing replaced, such as `${LORECITE_TOKEN}`, because everybody who reads the settings knows that text. The server reads it only at its start, so start it again after a change.
 
 ## Connect a client
 
