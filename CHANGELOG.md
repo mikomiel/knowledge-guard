@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/mikomiel/lorecite/compare/v0.1.0...v0.1.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* find a document by the words of its id and path ([#124](https://github.com/mikomiel/lorecite/issues/124)) ([12e00f6](https://github.com/mikomiel/lorecite/commit/12e00f63c084998c071d6634829528a621b09eba))
+
 ## 0.1.0 (2027-01-01)
 
 
