@@ -1,0 +1,15 @@
+{
+  "name": "cli-check-sarif",
+  "cli": {
+    "args": ["check", "--sarif"],
+    "exit_code": 3,
+    "json": true,
+    "stderr": "lorecite: not all documents could be read as a whole, so this check is incomplete. The command index names those that it skips\n"
+  },
+  "schema": "check.sarif",
+  "equals": {
+    "/runs/0/results": [],
+    "/runs/0/invocations/0/executionSuccessful": false,
+    "/runs/0/invocations/0/toolExecutionNotifications/0/message/text": "not all documents could be read as a whole, so this check is incomplete. The command index names those that it skips"
+  }
+}

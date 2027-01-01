@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Check report",
+  "description": "The problems in the links and the front matter of the visible documents, as `check --json` prints them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "incomplete", "documents", "unchecked", "findings"],
+  "properties": {
+    "status": {
+      "description": "not_verified when the report is incomplete or there is no document, else failure when there is a finding, else pass.",
+      "enum": ["pass", "failure", "not_verified"]
+    },
+    "incomplete": {
+      "description": "True when a document could not be read, or its text was cut.",
+      "type": "boolean"
+    },
+    "documents": { "type": "integer", "minimum": 0 },
+    "unchecked": {
+      "description": "The number of links whose target nobody can know.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "findings": {
+      "description": "Empty when there is none, never null.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "source", "path", "line", "subject", "message"],
+        "properties": {
+          "rule": {
+            "enum": ["link-target", "link-anchor", "link-ambiguous", "wikilink-target", "field-required", "field-value"]
+          },
+          "source": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+          "path": {
+            "description": "The path of the document in its source.",
+            "$ref": "#/$defs/path"
+          },
+          "file": {
+            "description": "The path of the document from the current directory. Absent when the document is not below it.",
+            "$ref": "#/$defs/path"
+          },
+          "line": { "type": "integer", "minimum": 1 },
+          "subject": {
+            "description": "The link as it is written, or the name of the field. A longer one is cut and ends with '...'.",
+            "type": "string",
+            "maxLength": 1000
+          },
+          "message": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "path": {
+      "description": "A relative path with slashes, without '..' as a part. On Linux and macOS, a directory can have the name 'C:' or start with a backslash.",
+      "type": "string",
+      "pattern": "^[^/]",
+      "not": { "pattern": "(^|/)\\.\\.(/|$)" }
+    }
+  }
+}

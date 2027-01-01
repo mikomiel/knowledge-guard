@@ -24,7 +24,7 @@ type cut struct{ at, lines int } // at is the place in Text
 // metadata but no text: the caller needs them to know whether the note is visible.
 // With any other error the File is empty.
 //
-// Without an error, the title and the headings in the File went through shortTitle.
+// Without an error, the title and the headings in the File went through Shorten.
 // The locators are those of the whole headings.
 func (f Fields) ParseFile(name string, raw []byte, obsidian bool) (File, error) {
 	parse := f.ParseMarkdown
@@ -70,20 +70,20 @@ func (f Fields) ParseFile(name string, raw []byte, obsidian bool) (File, error) 
 const maxTitle = 1000
 
 func (d *Document) shortenTitles() {
-	d.Title = shortTitle(d.Title)
+	d.Title = Shorten(d.Title)
 	var open []string // The sections share these, so that a long one is in memory once.
 	for i := range d.Sections {
 		s := &d.Sections[i]
-		s.Title = shortTitle(s.Title)
+		s.Title = Shorten(s.Title)
 		open = append(open[:len(s.Hierarchy)-1], s.Title)
 		copy(s.Hierarchy, open)
 	}
 }
 
-// shortTitle returns a title of at most maxTitle characters. One that is cut ends
+// Shorten returns a title of at most maxTitle characters. One that is cut ends
 // with "...", which counts too. The cut adds no "<" and no ">", so it cannot
 // complete an HTML tag.
-func shortTitle(title string) string {
+func Shorten(title string) string {
 	const mark = "..."
 	count, end := 0, 0
 	for i := range title {

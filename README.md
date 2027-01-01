@@ -86,7 +86,7 @@ sources:
 | `graph` | Prints which documents link to which, see [graph](docs/graph.md). |
 | `mcp` | Serves MCP on standard input and output, or [over HTTP](docs/http.md). |
 
-`search`, `get`, `collections`, `status` and `graph` print [text for people](docs/output.md), and with `--json` they print JSON for programs.
+`search`, `get`, `collections`, `status` and `graph` print [text for people](docs/output.md), and with `--json` they print JSON for programs. `check` has both forms too, and also [SARIF](docs/check.md#sarif) with `--sarif`.
 
 For an Obsidian vault, add [`syntax: obsidian`](docs/configuration.md#obsidian-vaults) to its source: then its comments are not in the index.
 
