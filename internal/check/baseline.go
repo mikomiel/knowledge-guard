@@ -48,9 +48,12 @@ type Baseline map[Entry]int
 // Comparison is the part of a Report that needs a baseline.
 type Comparison struct {
 	Known int `json:"known"` // findings that are not in Findings
-	// Fixed has the entries that the report does not use up, with short subjects. It is
-	// empty without a verdict, because nobody can know then what is fixed.
-	Fixed []Entry `json:"fixed"`
+	// Fixed has the entries that the report does not use up, with short subjects, and
+	// NotFound is the number of findings in those without a visible document. They are
+	// not named, because the document can be hidden now. Both are empty without a
+	// verdict, because nobody can know then what is fixed.
+	Fixed    []Entry `json:"fixed"`
+	NotFound int     `json:"not_found"`
 }
 
 type baselineFile struct {
@@ -127,9 +130,13 @@ func (b Baseline) Apply(r Report) Report {
 		}
 	}
 	if r.Unverified() == "" {
-		r.Fixed = left.entries()
-		for i := range r.Fixed {
-			r.Fixed[i].Subject = doc.Shorten(r.Fixed[i].Subject)
+		for _, e := range left.entries() {
+			if !r.Visible[[2]string{e.Source, e.Path}] {
+				r.NotFound += e.Count
+				continue
+			}
+			e.Subject = doc.Shorten(e.Subject)
+			r.Fixed = append(r.Fixed, e)
 		}
 	}
 	return r

@@ -36,11 +36,13 @@ type Report struct {
 	Unchecked   int       `json:"unchecked"` // links whose target nobody can know
 	*Comparison           // nil without a baseline
 	Findings    []Finding `json:"findings"` // in the order of the corpus, then of compare
+	// Visible has the source and the path of each document, as in the findings.
+	Visible map[[2]string]bool `json:"-"`
 }
 
 // Run checks the documents that Read got with the same configuration and rules.
 func Run(corpus *Corpus, c *config.Config, rules policy.Rules) (Report, error) {
-	report := Report{Incomplete: corpus.Incomplete, Documents: len(corpus.Documents)}
+	report := Report{Incomplete: corpus.Incomplete, Documents: len(corpus.Documents), Visible: map[[2]string]bool{}}
 	settings := map[string]config.Check{}
 	for _, s := range c.Sources {
 		settings[s.Name] = s.Check
@@ -55,6 +57,7 @@ func Run(corpus *Corpus, c *config.Config, rules policy.Rules) (Report, error) {
 		if err != nil {
 			return Report{}, err
 		}
+		report.Visible[[2]string{d.Source, path}] = true
 		file, err := release(relative(current, d))
 		if err != nil {
 			return Report{}, err

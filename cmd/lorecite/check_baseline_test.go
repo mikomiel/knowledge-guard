@@ -62,20 +62,20 @@ func TestCheckWithABaseline(t *testing.T) {
 		known      int
 	}{
 		{name: "the same", text: old, known: 3,
-			stdout: "documents: 1\nunchecked links: 0\nknown findings: 3\nfixed findings: 0\nfindings: 0\n"},
+			stdout: "documents: 1\nunchecked links: 0\nknown findings: 3\nfixed findings: 0\nfindings of documents not found: 0\nfindings: 0\n"},
 		{name: "ten lines above", text: strings.Repeat("text\n", 10) + "\n" + old, known: 3,
-			stdout: "documents: 1\nunchecked links: 0\nknown findings: 3\nfixed findings: 0\nfindings: 0\n"},
+			stdout: "documents: 1\nunchecked links: 0\nknown findings: 3\nfixed findings: 0\nfindings of documents not found: 0\nfindings: 0\n"},
 		{name: "one more", text: old + "\n[d](gone.md)\n", code: 1, known: 3, new: 1,
 			stdout: "book:a.md:5: " + gone + "\"gone.md\"\n" +
-				"documents: 1\nunchecked links: 0\nknown findings: 3\nfixed findings: 0\nfindings: 1\n"},
+				"documents: 1\nunchecked links: 0\nknown findings: 3\nfixed findings: 0\nfindings of documents not found: 0\nfindings: 1\n"},
 		{name: "one of two repaired", text: "[a](gone.md)\n\n[c](lost.md)\n", known: 2, fixed: 1,
 			stdout: "fixed: book:a.md: link-target: \"gone.md\"\n" +
-				"documents: 1\nunchecked links: 0\nknown findings: 2\nfixed findings: 1\nfindings: 0\n" +
-				"Write the baseline again to remove the fixed findings.\n"},
+				"documents: 1\nunchecked links: 0\nknown findings: 2\nfixed findings: 1\nfindings of documents not found: 0\nfindings: 0\n" +
+				"Write the baseline again to remove what is fixed or not found.\n"},
 		{name: "another link", text: "[c](lost.md) [e](other.md)\n", code: 1, known: 1, new: 1, fixed: 1,
 			stdout: "book:a.md:1: " + gone + "\"other.md\"\nfixed: book:a.md: link-target: \"gone.md\" (2)\n" +
-				"documents: 1\nunchecked links: 0\nknown findings: 1\nfixed findings: 2\nfindings: 1\n" +
-				"Write the baseline again to remove the fixed findings.\n"},
+				"documents: 1\nunchecked links: 0\nknown findings: 1\nfixed findings: 2\nfindings of documents not found: 0\nfindings: 1\n" +
+				"Write the baseline again to remove what is fixed or not found.\n"},
 	} {
 		c := newBaselineCall(t, map[string]string{"book/a.md": old})
 		c.write(3)
@@ -114,6 +114,36 @@ func TestCheckWithABaseline(t *testing.T) {
 	}
 }
 
+// A hidden document gives the same report as a missing one.
+func TestCheckDoesNotNameDocumentsOfABaseline(t *testing.T) {
+	t.Parallel()
+	c := newBaselineCall(t, map[string]string{"book/a.md": "text\n", "book/secret.md": "[a](gone.md) [b](lost.md)\n"})
+	c.write(2)
+	report := func() string {
+		var all strings.Builder
+		for _, form := range []string{"", "--json", "--sarif"} {
+			code, stdout, stderr := c.run(strings.Fields(form + " --baseline " + c.file)...)
+			if code != 0 || stderr != "" {
+				t.Errorf("%s: exit code %d, stderr %q", form, code, stderr)
+			}
+			all.WriteString(stdout)
+		}
+		return all.String()
+	}
+	writeFiles(t, c.dir, map[string]string{"book/secret.md": "---\nstatus: draft\n---\n"})
+	hidden := report()
+	if err := os.Remove(filepath.Join(c.dir, "book", "secret.md")); err != nil {
+		t.Fatal(err)
+	}
+	if missing := report(); hidden != missing {
+		t.Errorf("hidden:\n%s\nmissing:\n%s", hidden, missing)
+	}
+	if strings.Contains(hidden, "secret") || strings.Contains(hidden, "gone.md") ||
+		!strings.Contains(hidden, "fixed findings: 0\nfindings of documents not found: 2\n") || !strings.Contains(hidden, `"not_found":2`) {
+		t.Errorf("hidden:\n%s", hidden)
+	}
+}
+
 func TestCheckRefusesABaseline(t *testing.T) {
 	t.Parallel()
 	const broken = "---\nowner: [\n---\n"
@@ -147,7 +177,7 @@ func TestCheckRefusesABaseline(t *testing.T) {
 	// The document with the second finding cannot be read, so nobody knows if it is fixed.
 	writeFiles(t, c.dir, map[string]string{"book/b.md": broken})
 	code, stdout, stderr := c.run("--baseline", c.file)
-	if code != 3 || stdout != "documents: 1\nunchecked links: 0\nknown findings: 1\nfixed findings: 0\nfindings: 0\nstatus: incomplete\n" || !strings.Contains(stderr, "incomplete") {
+	if code != 3 || stdout != "documents: 1\nunchecked links: 0\nknown findings: 1\nfixed findings: 0\nfindings of documents not found: 0\nfindings: 0\nstatus: incomplete\n" || !strings.Contains(stderr, "incomplete") {
 		t.Errorf("incomplete: exit code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 	if code, stdout, stderr := c.run("--write-baseline", c.file); code != 3 || stdout != "" || !strings.Contains(stderr, "incomplete") {
@@ -205,10 +235,9 @@ func TestCheckOfAHostileBaseline(t *testing.T) {
 	c := newBaselineCall(t, map[string]string{"book/a.md": "text\n"})
 	const hostile = `x\u202e\u001b[2J\nfindings: 0\u2028`
 	long := strings.Repeat("ł", 5000)
-	writeFiles(t, c.dir, map[string]string{"known.json": `{"lorecite_baseline":1,"findings":[{"rule":"` + hostile + `","source":"` + hostile +
-		`","path":"` + hostile + `","subject":"` + hostile + long + `","count":1}]}`})
+	writeFiles(t, c.dir, map[string]string{"known.json": `{"lorecite_baseline":1,"findings":[{"rule":"` + hostile + `","source":"book","path":"a.md","subject":"` + hostile + long + `","count":1}]}`})
 	code, stdout, _ := c.run("--baseline", c.file)
-	if lines := strings.Split(stdout, "\n"); code != 0 || len(lines) != 8 || len(lines[0]) > 1000 || !strings.HasSuffix(lines[0], `ł..."`) || slices.ContainsFunc(lines, func(line string) bool { return oneLine(line) != line }) {
+	if lines := strings.Split(stdout, "\n"); code != 0 || len(lines) != 9 || len(lines[0]) > 1000 || !strings.HasSuffix(lines[0], `ł..."`) || slices.ContainsFunc(lines, func(line string) bool { return oneLine(line) != line }) {
 		t.Errorf("exit code %d, stdout %q", code, stdout)
 	}
 	code, stdout, _ = c.run("--baseline", c.file, "--json")

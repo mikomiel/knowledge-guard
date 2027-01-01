@@ -88,11 +88,11 @@ The path of the file is relative to the current directory. `check` uses no basel
 
 An entry has the rule, the source, the path of the document, the link or the field, and a count. It has no line, so a text above an old finding does not make it new. When a document has more equal findings than the count, the last ones are new.
 
-**After you rename a document or change a broken link, its findings are new.** The old entries are then fixed. The same is true after you rename a source.
+**After you rename a document or change a broken link, its findings are new.** The same is true after you rename a source.
 
 ### What is fixed
 
-An entry is fixed when the documents have fewer such findings than its count, for example after you repaired a link, removed a source or switched off a rule. A fixed entry never fails the check:
+An entry is fixed when the documents have fewer such findings than its count, for example after you repaired a link or switched off a rule. A fixed entry never fails the check:
 
 ```text
 fixed: docs:guide.md: link-target: "setup.md"
@@ -100,16 +100,18 @@ documents: 14
 unchecked links: 1
 known findings: 30
 fixed findings: 1
+findings of documents not found: 2
 findings: 0
-Write the baseline again to remove the fixed findings.
+Write the baseline again to remove what is fixed or not found.
 ```
 
 - Only `--write-baseline` changes the file, and no entry expires. As long as a fixed entry is in the file, the same problem can come back without a failure. So write the baseline again after a repair. This also accepts all new findings, so look at them first.
 - A fixed entry has the name of the source and the path in it. A number such as `(2)` at the end is the count when it is above 1.
-- A document that is hidden now can be in the baseline from before. Its entries are then shown as fixed.
+- When the baseline has entries of a document that is missing or [hidden](visibility.md) now, the report only counts their findings as `not found`. It does not name them, and it does not say which of the two is true. The same is true for a document that you renamed.
+- The baseline file itself can name a document that you hid later. Write it again, and remember that the history of Git keeps the old file.
 - Without a verdict, the report has no fixed entry, because nobody can know what is fixed.
 
-`--json` adds `known`, the number of known findings, and `fixed`, the list of the fixed entries. Without `--baseline`, both are absent. `--sarif` has only the new findings: **the log does not show in any way that there are known ones**, so a tool that reads it can take them as solved.
+`--json` adds `known`, the number of known findings, `fixed`, the list of the fixed entries, and `not_found`, the number of findings of documents that are missing or hidden now. Without `--baseline`, all three are absent. `--sarif` has only the new findings: **the log does not show in any way that there are known ones**, so a tool that reads it can take them as solved.
 
 ### Writing the file
 

@@ -17,7 +17,7 @@ func finding(line int, path, subject string) check.Finding {
 }
 
 func reportOf(findings ...check.Finding) check.Report {
-	return check.Report{Documents: 1, Findings: findings}
+	return check.Report{Documents: 1, Findings: findings, Visible: map[[2]string]bool{{"book", "a.md"}: true}}
 }
 
 func readBaseline(t *testing.T, file string) check.Baseline {
@@ -87,21 +87,22 @@ func TestBaselineApply(t *testing.T) {
 	}
 	longFixed := fixed("a.md", strings.Repeat("ł", 997)+"...", 1)
 	for name, tc := range map[string]struct {
-		report check.Report
-		known  int
-		new    []check.Finding
-		fixed  []check.Entry
+		report   check.Report
+		known    int
+		new      []check.Finding
+		fixed    []check.Entry
+		notFound int
 	}{
 		"moved":      {report: reportOf(finding(50, "a.md", "x"), finding(51, "a.md", "x"), finding(52, "a.md", long+"1")), known: 3},
 		"a third":    {report: reportOf(finding(1, "a.md", "x"), finding(2, "a.md", "x"), finding(3, "a.md", "x"), finding(4, "a.md", long+"1")), known: 3, new: []check.Finding{finding(3, "a.md", "x")}},
 		"fewer":      {report: reportOf(finding(1, "a.md", "x")), known: 1, fixed: []check.Entry{fixed("a.md", "x", 1), longFixed}},
-		"renamed":    {report: reportOf(finding(1, "b.md", "x")), new: []check.Finding{finding(1, "b.md", "x")}, fixed: []check.Entry{fixed("a.md", "x", 2), longFixed}},
+		"renamed":    {report: check.Report{Documents: 1, Findings: []check.Finding{finding(1, "b.md", "x")}}, new: []check.Finding{finding(1, "b.md", "x")}, notFound: 3},
 		"long":       {report: reportOf(finding(1, "a.md", "x"), finding(1, "a.md", "x"), finding(1, "a.md", long+"2")), known: 2, new: []check.Finding{finding(1, "a.md", long+"2")}, fixed: []check.Entry{longFixed}},
 		"incomplete": {report: check.Report{Documents: 1, Incomplete: true, Findings: []check.Finding{finding(1, "a.md", "x")}}, known: 1},
 		"nothing":    {report: check.Report{}},
 	} {
 		got := known.Apply(tc.report)
-		if got.Known != tc.known || !reflect.DeepEqual(got.Findings, tc.new) || !reflect.DeepEqual(got.Fixed, tc.fixed) {
+		if got.Known != tc.known || !reflect.DeepEqual(got.Findings, tc.new) || !reflect.DeepEqual(got.Fixed, tc.fixed) || got.NotFound != tc.notFound {
 			t.Errorf("%s: %+v, %+v, want %+v", name, got, got.Comparison, tc)
 		}
 	}

@@ -1130,7 +1130,7 @@ func TestCheckRefusesChangedLists(t *testing.T) {
 	const report = `{"status": "failure", "incomplete": false, "documents": 1, "unchecked": 0, "findings": [` +
 		`{"rule": "link-target", "source": "vault", "path": "a.md", "file": "vault/a.md", "line": 1, "subject": "b.md", "message": "none"}]}`
 	const compared = `{"status": "pass", "incomplete": false, "documents": 1, "unchecked": 0, "known": 0, "fixed": [` +
-		`{"rule": "link-target", "source": "vault", "path": "a.md", "subject": "b.md", "count": 1}], "findings": []}`
+		`{"rule": "link-target", "source": "vault", "path": "a.md", "subject": "b.md", "count": 1}], "not_found": 0, "findings": []}`
 	check := func(schema, document string) error {
 		return contractCase{Schema: schema}.check(answer{document: []byte(document)})
 	}
@@ -1160,6 +1160,8 @@ func TestCheckRefusesChangedLists(t *testing.T) {
 		{"check", report, `"vault/a.md"`, `"/vault/a.md"`},
 		{"check", report, `"vault/a.md"`, `"../vault/a.md"`},
 		{"check", compared, `"known": 0, `, ``},
+		{"check", compared, `"not_found": 0, `, ``},
+		{"check", compared, `"not_found": 0`, `"not_found": -1`},
 		{"check", compared, `"known": 0`, `"known": -1`},
 		{"check", compared, `[{"rule": "link-target", "source": "vault", "path": "a.md", "subject": "b.md", "count": 1}]`, `null`},
 		{"check", compared, `, "count": 1`, ``},

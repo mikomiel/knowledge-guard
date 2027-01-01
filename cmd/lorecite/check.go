@@ -109,11 +109,11 @@ func checkText(report checker.Report, w io.Writer) error {
 	}
 	fmt.Fprintf(b, "documents: %d\nunchecked links: %d\n", report.Documents, report.Unchecked)
 	if report.Comparison != nil {
-		fmt.Fprintf(b, "known findings: %d\nfixed findings: %d\n", report.Known, fixed)
+		fmt.Fprintf(b, "known findings: %d\nfixed findings: %d\nfindings of documents not found: %d\n", report.Known, fixed, report.NotFound)
 	}
 	fmt.Fprintf(b, "findings: %d\n", len(report.Findings))
-	if fixed > 0 {
-		b.WriteString("Write the baseline again to remove the fixed findings.\n")
+	if report.Comparison != nil && fixed+report.NotFound > 0 {
+		b.WriteString("Write the baseline again to remove what is fixed or not found.\n")
 	}
 	if report.Incomplete {
 		b.WriteString("status: incomplete\n")
