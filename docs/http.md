@@ -8,7 +8,7 @@ Make a token and keep it in a file that only your user can read:
 
 ```sh
 (umask 077 && openssl rand -hex 32 > ~/.lorecite-token)
-./lorecite --config lorecite.yaml mcp --http 127.0.0.1:8080 --token-file ~/.lorecite-token
+lorecite --config lorecite.yaml mcp --http 127.0.0.1:8080 --token-file ~/.lorecite-token
 ```
 
 Keep this file outside every source and every Git checkout. The program indexes `.txt` files, so a file such as `token.txt` in a source would become a document.

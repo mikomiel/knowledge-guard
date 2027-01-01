@@ -23,6 +23,6 @@ An entry is never rewritten; a new entry supersedes it.
   corpus of 5000 files.
 - **Rejected:** Another SQLite driver, another index layout or a shared service as the
   design. They were fallbacks in case a limit failed.
-- **Evidence:** [measured results and decision](https://github.com/mikomiel/knowledge-guard/issues/3#issuecomment-8236039770),
+- **Evidence:** [measured results and decision](https://github.com/mikomiel/lorecite/issues/3#issuecomment-8236039770),
   [benchmark](../../tests/bench/README.md), [MCP over HTTP](../http.md), pull requests #49 and #51.
 - **Revisit when:** A measured value is over its limit in the benchmark ("needs a fix").
