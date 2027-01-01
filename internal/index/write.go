@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"math"
 	"math/rand/v2"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -182,6 +183,11 @@ func (w *writer) store(ctx context.Context, id int, s Source, p prepared, a admi
 			return err
 		}
 	}
+	nameWords, nameStems := columns(name(d.ID, p.path))
+	// A bare heading gets no words of the name, or it would go before the text of
+	// its document. A document without any text has no other section for them.
+	blank := func(s preparedSection) bool { return strings.TrimSpace(s.text) == "" }
+	anyText := slices.ContainsFunc(p.sections, func(s preparedSection) bool { return !blank(s) })
 	for _, r := range p.sections {
 		w.report.Sections++
 		list, err := json.Marshal(r.section.Hierarchy)
@@ -192,11 +198,32 @@ func (w *writer) store(ctx context.Context, id int, s Source, p prepared, a admi
 			return err
 		}
 		headWords, headStems := columns(Head(d.Title, r.section.Hierarchy))
+		if !anyText || !blank(r) {
+			headWords, headStems = headWords+nameWords, headStems+nameStems
+		}
 		if _, err := w.terms.ExecContext(ctx, w.report.Sections, headWords, headStems, r.words, r.stems); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// maxName bounds the name of a document in bytes, because its sections repeat
+// the words of it.
+const maxName = 256
+
+// name is what a document is called besides its headings: the id from its front
+// matter and its path without the ending. Search looks for these words and never
+// shows them.
+func name(id, file string) string {
+	file = strings.TrimSuffix(file, path.Ext(file))
+	if id != "" {
+		file = id + "\n" + file
+	}
+	if len(file) <= maxName {
+		return file
+	}
+	return strings.ToValidUTF8(file[:maxName], "")
 }
 
 // Head is the title of the document and the headings of a section, each once.
