@@ -58,10 +58,11 @@ func (c *Corpus) Resolve(from *Document, link doc.Link) Target {
 	file = unescape(file)
 	t := c.resolvePath(from, file)
 	if t.State == Missing && from.place.obsidian && link.Form != doc.HTML {
-		// Obsidian also looks for a file with this name in the whole vault.
-		t.State, t.Document = c.find(from, wikilink.Link{Name: norm.NFC.String(file)})
+		// Obsidian also reads the path as the name in a wikilink.
+		found := c.find(from, norm.NFC.String(file))
+		t.State, t.Document = found.State, found.Document
 		if t.Document != nil {
-			t.Path = t.Document.Path
+			t.Path = found.Path
 		}
 	}
 	fragment, _, _ = strings.Cut(fragment, ":~:") // A browser looks for the text after it.
@@ -130,34 +131,100 @@ func (c *Corpus) resolveWikilink(from *Document, target string) Target {
 	if !ok {
 		return Target{State: Missing}
 	}
-	t := Target{Document: from, Path: strings.TrimPrefix(l.Name, "/")}
+	t := Target{Document: from, Path: from.Path}
 	if l.Name != "" {
-		t.State, t.Document = c.find(from, l)
+		t = c.find(from, l.Name)
 	}
 	if d := t.Document; d != nil {
-		t.Path = d.Path
 		t.NoAnchor = d.anchors != nil && (l.Block != "" || len(l.Headings) > 0) && d.sections.Find(l) < 0
 	}
 	return t
 }
 
-// find looks for the document that the link names, and then for another file.
-func (c *Corpus) find(from *Document, l wikilink.Link) (State, *Document) {
+// find looks for the document or the other file that a wikilink names. A name with
+// ./ or ../ starts at the folder of the note. Another name with a folder starts
+// there only when nothing fits it from the root, as in Obsidian. The other sources
+// come last, because Obsidian does not know them.
+func (c *Corpus) find(from *Document, name string) Target {
+	folder := path.Dir(from.Path)
+	if strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../") {
+		return c.findFile(from, folder, name)
+	}
+	if strings.Contains(name, "/") {
+		found := c.findFile(from, ".", name)
+		if found.State == Missing && !strings.HasPrefix(name, "/") {
+			found = c.findFile(from, folder, name)
+		}
+		if found.State != Missing {
+			return found
+		}
+	}
 	in := func(documents map[string][]*Document) func(string) ([]*Document, error) {
 		return func(key string) ([]*Document, error) { return documents[key], nil }
 	}
-	d, err := wikilink.Find(l, in(c.byName), in(c.byID))
+	t := Target{Path: strings.TrimPrefix(name, "/")}
+	d, err := wikilink.Find(wikilink.Link{Name: name}, in(c.byName), in(c.byID))
 	switch {
 	case err == nil:
-		return Resolved, d
+		return Target{Document: d, Path: d.Path}
 	case errors.Is(err, wikilink.ErrAmbiguous):
-		return Ambiguous, nil
-	case from.place.names.Attachment(l.Name):
-		return Resolved, nil
-	case from.place.names.OpaqueName(l.Name):
-		return Unchecked, nil
+		t.State = Ambiguous
+	default:
+		t.State = from.place.otherFile(name)
 	}
-	return Missing, nil
+	return t
+}
+
+// findFile takes the name as a path from a folder in the source of the note. The path
+// names one place, so an id, an alias and the same path in another source do not fit.
+func (c *Corpus) findFile(from *Document, folder, name string) Target {
+	file := norm.NFC.String(path.Join(folder, name))
+	if strings.HasPrefix(file+"/", "../") {
+		return Target{State: Missing, Path: name}
+	}
+	switch name[strings.LastIndexByte(name, '/')+1:] {
+	case "", ".", "..":
+		file += "/" // The name is that of a folder. Join drops this, and then a note would fit.
+	}
+	// Sources can lie in each other, so another one can show what the own one leaves
+	// out. As for a path, a file that one of them has wins over the word of the innermost.
+	t, innermost := Target{State: Missing, Path: file}, 0
+	absolute := strings.TrimSuffix(from.place.root, "/") + "/" + file
+	for _, p := range slices.Concat([]*place{from.place}, c.places) {
+		relative, inside := p.relative(absolute)
+		if !inside {
+			continue
+		}
+		var found *Document
+		for _, d := range c.byName[wikilink.Link{Name: "/" + relative}.File()] {
+			if d.place != p {
+				continue
+			}
+			if found != nil {
+				return Target{State: Ambiguous, Path: file}
+			}
+			found = d
+		}
+		if found != nil {
+			return Target{Document: found, Path: found.Path}
+		}
+		state := p.otherFile("/" + relative)
+		if state == Resolved || t.State != Resolved && len(p.root) > innermost {
+			innermost, t.State = len(p.root), state
+		}
+	}
+	return t
+}
+
+// otherFile says what is known about a name in a wikilink that fits no document.
+func (p *place) otherFile(name string) State {
+	switch {
+	case p.names.Attachment(name):
+		return Resolved
+	case p.names.OpaqueName(name):
+		return Unchecked
+	}
+	return Missing
 }
 
 // hasAnchor follows the syntax of the source of the target, because a reader opens

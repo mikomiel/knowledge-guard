@@ -289,6 +289,124 @@ func TestResolveInVault(t *testing.T) {
 	})
 }
 
+func TestResolveFromFolder(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"vault/Alfa.md":             "# One\n\nx ^b1\n",
+		"vault/Pay.md":              hidden,
+		"vault/files/plan.png":      "x",
+		"vault/sub/Both.md":         "",
+		"vault/caf\u00e9.md":        "",
+		"vault/n/Note.md":           "---\nid: ../by-id\naliases: [../Roster, ./Roster, n/Roster]\n---\n",
+		"vault/n/Beta.md":           "",
+		"vault/n/files/own.png":     "x",
+		"vault/n/sub/Gamma.md":      "",
+		"vault/n/sub/Both.md":       "",
+		"vault/n/sub/Pay.md":        hidden,
+		"vault/n/cafe\u0301/Dot.md": "",
+		"vault/far/Gone.md":         "",
+		"book/Alfa.md":              "",
+		"book/Other.md":             "",
+		"book/sub/Book.md":          "",
+		"book/n/sub/Page.md":        "",
+	})
+	vault := config.Source{Name: "vault", Path: filepath.Join(dir, "vault"), Obsidian: true}
+	book := config.Source{Name: "book", Path: filepath.Join(dir, "book")}
+	up := strings.Repeat("../", 1000)
+	for _, sources := range [][]config.Source{{vault, book}, {book, vault}} {
+		c := readCorpus(t, sources...)
+		checkRows(t, c, document(t, c, "vault", "n/Note.md"), []row{
+			{doc.Wikilink, "[[../Alfa]]", "vault:Alfa.md"}, // The book has this path too.
+			{doc.Wikilink, "[[../aLFA.MD|text]]", "vault:Alfa.md"},
+			{doc.Wikilink, "[[../Alfa#One]]", "vault:Alfa.md"},
+			{doc.Wikilink, "[[../Alfa#^b1]]", "vault:Alfa.md"},
+			{doc.Wikilink, "[[../Alfa#Two]]", "vault:Alfa.md no anchor"},
+			{doc.Wikilink, "[[./Beta]]", "vault:n/Beta.md"},
+			{doc.Embed, "[[./sub/../beta]]", "vault:n/Beta.md"},
+			{doc.Wikilink, "[[../cafe\u0301]]", "vault:caf\u00e9.md"},
+			{doc.Wikilink, "[[./caf\u00e9/Dot]]", "vault:n/cafe\u0301/Dot.md"},
+			{doc.Embed, "[[../files/PLAN.png|100]]", "file files/PLAN.png"},
+			{doc.Embed, "[[../files/plan]]", "missing files/plan"},
+
+			{doc.Wikilink, "[[../Gone]]", "missing Gone"},
+			{doc.Wikilink, "[[./Alfa]]", "missing n/Alfa"},
+			{doc.Wikilink, "[[../Other]]", "missing Other"},
+			{doc.Wikilink, "[[../Pay]]", "missing Pay"},
+			{doc.Wikilink, "[[../by-id]]", "missing by-id"},
+			{doc.Wikilink, "[[../Roster]]", "missing Roster"},
+			{doc.Wikilink, "[[./Roster]]", "missing n/Roster"},
+			{doc.Wikilink, "[[../Alfa/]]", "missing Alfa/"},
+			{doc.Wikilink, "[[../n/Beta/.]]", "missing n/Beta/"},
+			{doc.Wikilink, "[[../../Alfa]]", "missing ../../Alfa"},
+			{doc.Wikilink, "[[../../vault/Alfa]]", "missing ../../vault/Alfa"},
+			{doc.Wikilink, "[[" + up + "Alfa]]", "missing " + up + "Alfa"},
+
+			{doc.Wikilink, "[[sub/gamma]]", "vault:n/sub/Gamma.md"},
+			{doc.Wikilink, "[[sub/Both]]", "vault:sub/Both.md"},
+			{doc.Wikilink, "[[sub/Book]]", "book:sub/Book.md"},
+			{doc.Wikilink, "[[sub/Page]]", "missing sub/Page"},
+			{doc.Wikilink, "[[sub/Pay]]", "missing sub/Pay"},
+			{doc.Wikilink, "[[n/Roster]]", "vault:n/Note.md"},
+			{doc.Wikilink, "[[/sub/Gamma]]", "missing sub/Gamma"},
+			{doc.Wikilink, "[[sub/../../../Alfa]]", "missing sub/../../../Alfa"},
+			{doc.Embed, "[[files/own.png]]", "file n/files/own.png"},
+
+			{doc.Markdown, "../Alfa#One", "vault:Alfa.md"},
+			{doc.Markdown, "sub/Gamma", "vault:n/sub/Gamma.md"},
+			{doc.Markdown, "../Roster", "missing Roster"},
+			{doc.Markdown, "../Pay", "missing Pay"},
+			{doc.HTML, "../Alfa", "missing Alfa"},
+		})
+	}
+}
+
+// The same path in another source changes nothing for a note whose own source has
+// it, at its root or in the folder of the note.
+func TestResolveOwnSourceFirst(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"vault/n/Note.md":     "",
+		"vault/n/sub/Near.md": "",
+		"vault/n/sub/Id.md":   "",
+		"vault/sub/Root.md":   "",
+		"vault/n/sub/Root.md": "",
+		"vault/n/Dup.md":      "",
+		"vault/n/Dup.md.md":   "",
+		"b1/sub/Near.md":      "",
+		"b1/sub/Root.md":      "",
+		"b1/sub/One.md":       "",
+		"b1/sub/Two.md":       "",
+		"b1/x.md":             "---\nid: sub/Id\naliases: [sub/Alias]\n---\n",
+		"b2/sub/Near.md":      "",
+		"b2/sub/Root.md":      "",
+		"b2/sub/Two.md":       "",
+	})
+	vault := config.Source{Name: "vault", Path: filepath.Join(dir, "vault"), Obsidian: true}
+	b1 := config.Source{Name: "b1", Path: filepath.Join(dir, "b1")}
+	b2 := config.Source{Name: "b2", Path: filepath.Join(dir, "b2")}
+	for _, sources := range [][]config.Source{{vault, b1}, {b1, vault}, {vault, b1, b2}, {b1, b2, vault}} {
+		c := readCorpus(t, sources...)
+		two := "b1:sub/Two.md"
+		if len(sources) == 3 {
+			two = "ambiguous sub/Two"
+		}
+		checkRows(t, c, document(t, c, "vault", "n/Note.md"), []row{
+			{doc.Wikilink, "[[sub/near]]", "vault:n/sub/Near.md"},
+			{doc.Markdown, "sub/near", "vault:n/sub/Near.md"},
+			{doc.Wikilink, "[[sub/Root]]", "vault:sub/Root.md"},
+			{doc.Wikilink, "[[/sub/Root]]", "vault:sub/Root.md"},
+			{doc.Wikilink, "[[sub/Id]]", "vault:n/sub/Id.md"},
+			{doc.Wikilink, "[[sub/Alias]]", "b1:x.md"},
+			{doc.Wikilink, "[[sub/One]]", "b1:sub/One.md"},
+			{doc.Wikilink, "[[sub/Two]]", two},
+			{doc.Wikilink, "[[./Dup.md]]", "ambiguous n/Dup.md"},
+			{doc.Wikilink, "[[n/Dup.md]]", "ambiguous n/Dup.md"},
+		})
+	}
+}
+
 func TestResolveSymbolicLinks(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -313,6 +431,12 @@ func TestResolveSymbolicLinks(t *testing.T) {
 		{doc.Embed, "[[/link.png]]", "missing link.png"},
 		{doc.Embed, "[[pic.png]]", "file pic.png"},
 	})
+	checkRows(t, c, document(t, c, "vault", "sub/a.md"), []row{
+		{doc.Wikilink, "[[./link]]", "unchecked sub/link"},
+		{doc.Embed, "[[./shared/b.png]]", "unchecked sub/shared/b.png"},
+		{doc.Embed, "[[shared/b.png]]", "unchecked sub/shared/b.png"},
+		{doc.Wikilink, "[[../Link]]", "missing Link"},
+	})
 }
 
 // Another source knows what is behind a symbolic link or a submodule only when it
@@ -331,12 +455,16 @@ func TestResolveOverlappingSources(t *testing.T) {
 	checkRows(t, c, document(t, c, "all", "sub/b.md"), []row{
 		{target: "../a.md", want: "again:a.md"}, // Its own source leaves it out.
 		{target: "b.md", want: "all:sub/b.md"},
+		{doc.Wikilink, "[[../a]]", "again:a.md"},
+		{doc.Wikilink, "[[./b]]", "all:sub/b.md"},
+		{doc.Wikilink, "[[./c]]", "missing sub/c"},
 	})
 	checkRows(t, c, document(t, c, "sub", "b.md"), []row{{target: "b.md", want: "sub:b.md"}})
 
 	// The commit of the outer source has no entry for a link that the inner one has.
 	dir = t.TempDir()
-	for _, args := range [][]string{{"init", "-q"}, {"commit", "-q", "--allow-empty", "-m", "test"}} {
+	write(t, dir, map[string]string{"note.md": "", "inner/old.png": "x"})
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"commit", "-q", "-m", "test"}} {
 		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=Test", "-c", "user.email=test@example.com"}, args...)...)
 		cmd.Dir = dir
 		cmd.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
@@ -347,7 +475,10 @@ func TestResolveOverlappingSources(t *testing.T) {
 			t.Fatalf("git %q: %v\n%s", args, err, output)
 		}
 	}
-	write(t, dir, map[string]string{"far/b.md": "", "inner/in.md": "", "other/a.md": ""})
+	write(t, dir, map[string]string{"far/b.md": "", "inner/in.md": "", "inner/new.png": "x", "other/a.md": ""})
+	if err := os.Remove(filepath.Join(dir, "inner", "old.png")); err != nil {
+		t.Fatal(err)
+	}
 	symlink(t, filepath.Join("..", "far"), filepath.Join(dir, "inner", "link"))
 	inner := config.Source{Name: "inner", Path: filepath.Join(dir, "inner")}
 	outer := config.Source{Name: "outer", Path: dir, Git: true}
@@ -359,6 +490,16 @@ func TestResolveOverlappingSources(t *testing.T) {
 			{target: "link/p.png", want: "unchecked link/p.png"},
 			{target: "link", want: "unchecked link"},
 			{target: "gone.md", want: "missing gone.md"},
+			{doc.Wikilink, "[[./old.png]]", "file old.png"},
+		})
+		checkRows(t, c, document(t, c, "outer", "note.md"), []row{
+			{doc.Wikilink, "[[./inner/link/p.png]]", "unchecked inner/link/p.png"},
+			{doc.Wikilink, "[[inner/link/b]]", "unchecked inner/link/b"},
+			{doc.Wikilink, "[[./inner/new.png]]", "file inner/new.png"},
+			{doc.Wikilink, "[[./inner/old.png]]", "file inner/old.png"},
+			{doc.Wikilink, "[[./inner/gone.png]]", "missing inner/gone.png"},
+			{doc.Wikilink, "[[./inner/]]", "missing inner/"},
+			{doc.Wikilink, "[[./inner/in]]", "inner:in.md"},
 		})
 	}
 	checkRows(t, c, document(t, c, "other", "a.md"), []row{{target: "../inner/link/b.md", want: "unchecked link/b.md"}})
@@ -379,7 +520,8 @@ func TestHiddenIsLikeMissing(t *testing.T) {
 	}
 	var links []doc.Link
 	for _, target := range []string{"hr", "hr/", "hr/Pay.md", "hr/Pay.md#pay", "hr/Pay.md#none", "/hr/Pay.md", "Pay.md", "Pay", "pay", "hr/Pay", "hr/chart.md",
-		"chart.md", "chart", "hr/Tide.md", "hr/Tide.md#gone", "Tide.md", "Tide.md#gone", "hr/Unclear.md", "hr/Pay.md/x.png", "Payroll", "Shared"} {
+		"chart.md", "chart", "hr/Tide.md", "hr/Tide.md#gone", "Tide.md", "Tide.md#gone", "hr/Unclear.md", "hr/Pay.md/x.png", "Payroll", "Shared",
+		"./hr/Pay", "./hr/pay.md#^p1", "./hr/", "./hr/Unclear"} {
 		for _, form := range []doc.LinkForm{doc.Markdown, doc.Image, doc.HTML} {
 			links = append(links, doc.Link{Form: form, Target: target})
 		}

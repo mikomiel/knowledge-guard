@@ -64,6 +64,16 @@ func fake(mode string, args []string) error {
 			return err
 		}
 		return os.Rename(index+".new", index)
+	case "check":
+		switch mode {
+		case "":
+			return useMemory(index)
+		case "check finds problems":
+			os.Exit(1)
+		case "check gives no verdict":
+			os.Exit(3)
+		}
+		return nil
 	case "mcp":
 		if mode == "mcp hangs" {
 			return hang()

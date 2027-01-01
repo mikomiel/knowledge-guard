@@ -23,6 +23,7 @@ const (
 	idle    = "Idle RSS (stdio)"
 	pss     = "PSS of 10 processes together"
 	peak    = "Peak during index build"
+	checked = "Peak during check"
 	latency = "p95 search latency"
 	recall  = "recall@5, drop against the baseline"
 	exact   = "Identifier queries with a wrong first hit"
@@ -38,6 +39,7 @@ func TestRunWithFakes(t *testing.T) {
 		verdicts map[string]string
 	}{
 		{"", nil, -1, map[string]string{recall: ok, exact: ok, readers: ok, hidden: ok}},
+		{"check gives no verdict", nil, 2, map[string]string{checked: failed, recall: ok, readers: ok, hidden: ok}},
 		{"leaks", nil, 1, map[string]string{recall: ok, readers: ok, hidden: needsFix}},
 		{"changes", nil, 1, map[string]string{readers: needsFix, hidden: ok}},
 		{"incomplete probe", nil, 2, map[string]string{hidden: failed}},
@@ -55,7 +57,7 @@ func TestRunWithFakes(t *testing.T) {
 		{"mcp hangs", func(l *timeouts) { l.start, l.stop = 500*time.Millisecond, 100*time.Millisecond }, 2,
 			map[string]string{idle: failed, pss: failed, recall: failed, readers: failed, hidden: failed}},
 		{"index hangs", func(l *timeouts) { l.index = 500 * time.Millisecond }, 2,
-			map[string]string{idle: failed, peak: failed, recall: failed, readers: failed, hidden: failed}},
+			map[string]string{idle: failed, peak: failed, checked: failed, recall: failed, readers: failed, hidden: failed}},
 	}
 	// Each mode starts 10 processes at a time. With the race detector they need
 	// about 450 MB, so not all modes may run together on a computer with many
@@ -128,6 +130,9 @@ func TestRunWithFakes(t *testing.T) {
 			if result.Index == nil || result.Index.SizeBytes != 1 || result.Index.PeakBytes < sharedBytes*3/4 || result.Index.PeakBytes > 1<<30 {
 				t.Errorf("index = %+v", result.Index)
 			}
+			if v := result.Check; v == nil || v.PeakBytes < sharedBytes*3/4 || !strings.Contains(stdout.String(), "| Time of check | ") {
+				t.Errorf("check = %+v", v)
+			}
 			if v := result.Searches; v == nil || len(v.Milliseconds) != 100 || v.IdleBytes < 1<<20 || v.AfterBytes < v.IdleBytes+sharedBytes*3/4 {
 				t.Errorf("searches = %+v", v)
 			}
@@ -146,6 +151,18 @@ func TestRunWithFakes(t *testing.T) {
 				t.Errorf("contract = %+v", v)
 			}
 		})
+	}
+}
+
+// Exit code 1 says that check read all documents and found problems.
+func TestCheckExitCodes(t *testing.T) {
+	for mode, measured := range map[string]bool{"": true, "check finds problems": true, "check gives no verdict": false} {
+		o := setup(t, mode)
+		p := program{path: o.binary, env: o.env, timeouts: o.timeouts}
+		run, err := p.check(t.Context(), filepath.Join(o.corpus, "lorecite.yaml"))
+		if (err == nil) != measured || (run.PeakBytes > 0) != measured {
+			t.Errorf("%q: check = %+v, %v", mode, run, err)
+		}
 	}
 }
 
@@ -305,6 +322,7 @@ func TestBudgets(t *testing.T) {
 	within := func() report {
 		return report{
 			Index:     &indexValues{indexRun: indexRun{PeakBytes: 200 << 20}},
+			Check:     &indexRun{PeakBytes: 200 << 20},
 			Searches:  &searchValues{IdleBytes: 20 << 20, AfterBytes: 40 << 20, Milliseconds: []float64{100}},
 			Processes: &processValues{PSSBytes: []int64{125 << 20, 125 << 20}},
 			Rebuild:   &rebuildValues{},
@@ -324,6 +342,7 @@ func TestBudgets(t *testing.T) {
 		{"RSS after 100 searches", func(r *report) { r.Searches.AfterBytes = 61 << 20 }, needsFix, "error", 1},
 		{pss, func(r *report) { r.Processes.PSSBytes = []int64{401 << 20} }, needsFix, "error", 1},
 		{peak, func(r *report) { r.Index.PeakBytes = 401 << 20 }, needsFix, "error", 1},
+		{checked, func(r *report) { r.Check.PeakBytes = 401 << 20 }, needsFix, "error", 1},
 		{latency, func(r *report) { r.Searches.Milliseconds = []float64{301} }, needsFix, "error", 1},
 		{recall, func(r *report) { r.Contract.Recall = 0.86 }, needsFix, "error", 1},
 		{exact, func(r *report) { r.Contract.WrongIdentifiers = []wrongIdentifier{{}} }, needsFix, "error", 1},
@@ -331,7 +350,9 @@ func TestBudgets(t *testing.T) {
 		{hidden, func(r *report) { r.Hidden.Leaks = 1 }, needsFix, "error", 1},
 		{idle, func(r *report) { r.Searches.IdleBytes = 30 << 20 }, aboveTarget, "warning", 0},
 		{latency, func(r *report) { r.Searches.Milliseconds = []float64{101} }, aboveTarget, "warning", 0},
+		{checked, func(r *report) { r.Check.PeakBytes = 201 << 20 }, aboveTarget, "warning", 0},
 		{peak, func(r *report) { r.Index = nil }, failed, "error", 2},
+		{checked, func(r *report) { r.Check = nil }, failed, "error", 2},
 	}
 	for _, test := range tests {
 		r := within()

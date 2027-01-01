@@ -90,6 +90,9 @@ func run(ctx context.Context, o options, stdout, stderr io.Writer) (int, error) 
 	// the RSS of its parent, and this program is smallest now.
 	complete := step("index build", func(ctx context.Context) error { return m.buildIndex(ctx, index) })
 	if complete {
+		// Early, for the same reason. It is not a part of complete, because no
+		// search depends on it.
+		step("check", m.checkDocuments)
 		for _, s := range []struct {
 			name string
 			work func(context.Context) error
