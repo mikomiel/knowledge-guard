@@ -52,7 +52,11 @@ func (f File) Links(obsidian bool) Links {
 	context := parser.NewContext()
 	root := withFootnotes.Parse(body, parser.WithContext(context))
 	found := finder{anchors: map[string]bool{}, targets: map[int]string{}, numbers: [4]locatorSet{{}, {}, {}, {}}}
+	var afterImage ast.Node
 	for n := root.FirstChild(); n != nil; n = following(n, root) {
+		if n == afterImage {
+			found.image = false
+		}
 		switch n := n.(type) {
 		case *ast.Heading:
 			found.open = false
@@ -68,6 +72,11 @@ func (f File) Links(obsidian bool) Links {
 			found.add(Markdown, found.target(n.Destination, body), n.Pos())
 		case *ast.Image:
 			found.add(Image, found.target(n.Destination, body), n.Pos())
+			if !found.image {
+				found.image, afterImage = true, following(last(n), root)
+			}
+		case *ast.AutoLink:
+			found.text(n.Label.Value(body))
 		case *ast.RawHTML:
 			found.tags(n.Value.Bytes(body), func(int) int { return n.Pos() })
 		case *ast.HTMLBlock:
@@ -148,6 +157,8 @@ type finder struct {
 	numbers [4]locatorSet  // one for each reading of a heading
 	open    bool           // The text is in a heading of HTML, such as <h2 align="center">.
 	title   strings.Builder
+	bare    strings.Builder // the title without the text of images
+	image   bool            // The text is that of an image.
 }
 
 // heading adds the anchors of a heading, from its text with and without its images. It
@@ -163,6 +174,9 @@ func (f *finder) heading(all, bare string) {
 func (f *finder) text(s string) {
 	if f.open {
 		f.title.WriteString(s)
+		if !f.image {
+			f.bare.WriteString(s)
+		}
 	}
 }
 
@@ -201,6 +215,9 @@ func (f *finder) tags(text []byte, place func(int) int) {
 			if isHeading(tag.Data) {
 				f.open = true
 				f.title.Reset()
+				f.bare.Reset()
+			} else if tag.Data == "br" {
+				f.text(" ")
 			}
 			for _, a := range tag.Attr {
 				switch {
@@ -217,7 +234,7 @@ func (f *finder) tags(text []byte, place func(int) int) {
 		case html.EndTagToken:
 			if f.open && isHeading(z.Token().Data) {
 				f.open = false
-				f.heading(f.title.String(), f.title.String())
+				f.heading(f.title.String(), f.bare.String())
 			}
 		}
 	}

@@ -131,6 +131,8 @@ func TestAnchors(t *testing.T) {
 		{"<h1 align=\"center\">\n  My <b>Project</b> &amp; Co\n</h1>\n\n# b\n\n<h2>B</h2>\n", []string{"--my-project--co", "b", "b-1", "my-project--co"}},
 		{"<details><summary><h3>Top <code>x</code></h3></summary>\n\ntext\n\n</details>\n", []string{"top-x"}},
 		{"<h2>\n\nA *b* `c`\nd\n\n</h2>\n\ntext\n", []string{"a-b-c-d"}},
+		{"<h2>a<br>b</h2>\n\n<h2>\n\nc<br/>d <https://e.f/g>\n\n</h2>\n", []string{"a-b", "c-d-httpsefg"}},
+		{"<h2>\n\n![a *b*](x) c\n\n</h2>\n\n# ![a *b*](x) c\n", []string{"-c", "-c-1", "a-b-c", "a-b-c-1", "c", "c-1"}},
 		{"<h2>never closed\n\ntext\n\n# a\n\n</h2>\n<hr>\n", []string{"a"}},
 		{"`<a id=a>`\n\n    # b\n\n<!-- <a id=c> -->\n", nil},
 	} {
