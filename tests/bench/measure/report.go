@@ -23,6 +23,7 @@ type report struct {
 	CorpusFiles int             `json:"corpus_files"`
 	CorpusBytes int64           `json:"corpus_bytes"`
 	Index       *indexValues    `json:"index"`
+	Check       *indexRun       `json:"check"`
 	Searches    *searchValues   `json:"searches"`
 	Processes   *processValues  `json:"processes"`
 	Rebuild     *rebuildValues  `json:"rebuild"`
@@ -102,8 +103,8 @@ type row struct {
 	Verdict string   `json:"verdict"`
 }
 
-// limits holds the table of issue 3, and as the last row the rule that no
-// answer shows a hidden document.
+// limits holds the table of issue 3, the peak of check, and as the last row the
+// rule that no answer shows a hidden document.
 var limits = []struct {
 	measure, unit string
 	target, limit float64
@@ -127,6 +128,9 @@ var limits = []struct {
 	}},
 	{"Peak during index build", "MiB", 200, 400, func(r *report) *float64 {
 		return from(r.Index, func(v *indexValues) float64 { return mib(v.PeakBytes) })
+	}},
+	{"Peak during check", "MiB", 200, 400, func(r *report) *float64 {
+		return from(r.Check, func(v *indexRun) float64 { return mib(v.PeakBytes) })
 	}},
 	{"p95 search latency", "ms", 100, 300, func(r *report) *float64 {
 		return from(r.Searches, func(v *searchValues) float64 { return percentile(v.Milliseconds, 95) })
@@ -274,6 +278,9 @@ func (r *report) markdown(w io.Writer) error {
 	if v := r.Index; v != nil {
 		line("| Time of the index build | %s s |", number(v.Seconds))
 		line("| Size of the index | %s MiB |", number(mib(v.SizeBytes)))
+	}
+	if v := r.Check; v != nil {
+		line("| Time of check | %s s |", number(v.Seconds))
 	}
 	if v := r.Searches; v != nil {
 		line("| First search | %s ms |", number(v.Milliseconds[0]))

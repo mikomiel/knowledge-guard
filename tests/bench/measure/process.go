@@ -17,7 +17,7 @@ import (
 )
 
 type timeouts struct {
-	index   time.Duration // one run of "index"
+	index   time.Duration // one run of "index" or "check"
 	start   time.Duration // start of "mcp" with initialisation and tools/list
 	settle  time.Duration // wait for a stable RSS
 	call    time.Duration // one search
@@ -45,7 +45,8 @@ func (p program) command(ctx context.Context, args ...string) *exec.Cmd {
 
 func killGroup(cmd *exec.Cmd) error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 
-// run waits for the end of the program and returns its output.
+// run waits for the end of the program and returns its output. The command is
+// also set for a program that ran and failed.
 func (p program) run(ctx context.Context, limit time.Duration, args ...string) (*exec.Cmd, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
@@ -59,26 +60,39 @@ func (p program) run(ctx context.Context, limit time.Duration, args ...string) (
 	// An error only says that the program left no child behind.
 	_ = killGroup(cmd)
 	if err != nil {
-		return nil, "", fmt.Errorf("%w%s", errors.Join(ctx.Err(), err), output.suffix())
+		return cmd, "", fmt.Errorf("%w%s", errors.Join(ctx.Err(), err), output.suffix())
 	}
 	return cmd, output.String(), nil
 }
 
+// indexRun is the time and the memory of one run of "index" or "check".
 type indexRun struct {
 	Seconds   float64 `json:"seconds"`
 	PeakBytes int64   `json:"peak_rss_bytes"`
 }
 
 func (p program) index(ctx context.Context, config string) (indexRun, error) {
+	return p.timed(ctx, config, "index", 0)
+}
+
+// check accepts the exit code 1: it says that the program read all documents and
+// found problems.
+func (p program) check(ctx context.Context, config string) (indexRun, error) {
+	return p.timed(ctx, config, "check", 1)
+}
+
+// timed runs one command and measures it. The exit code pass is a success, as 0.
+func (p program) timed(ctx context.Context, config, command string, pass int) (indexRun, error) {
 	start := time.Now()
-	cmd, _, err := p.run(ctx, p.timeouts.index, "--config", config, "index")
-	if err != nil {
-		return indexRun{}, fmt.Errorf("index: %w", err)
-	}
+	cmd, _, err := p.run(ctx, p.timeouts.index, "--config", config, command)
 	seconds := time.Since(start).Seconds()
+	var exit *exec.ExitError
+	if err != nil && !(errors.As(err, &exit) && exit.ExitCode() == pass) {
+		return indexRun{}, fmt.Errorf("%s: %w", command, err)
+	}
 	usage, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage)
 	if !ok || usage.Maxrss <= 0 {
-		return indexRun{}, errors.New("index: the system gave no maximum RSS")
+		return indexRun{}, fmt.Errorf("%s: the system gave no maximum RSS", command)
 	}
 	return indexRun{Seconds: seconds, PeakBytes: usage.Maxrss * 1024}, nil
 }
