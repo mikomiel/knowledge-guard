@@ -12,7 +12,7 @@ maintainer decides. An entry is never rewritten; a new entry supersedes it.
   file. SQLite secure delete removed it, but updating 500 documents then took 39 s,
   against 5.5 s for a full build.
 - **Rejected:** An incremental build, with or without SQLite secure delete.
-- **Evidence:** [Decision and prototype measurements](https://github.com/mikomiel/knowledge-guard/issues/8#issuecomment-8239594431),
+- **Evidence:** [Decision and prototype measurements](https://github.com/mikomiel/lorecite/issues/8#issuecomment-8239594431),
   pull request #62 (the faster full build).
 - **Revisit when:** not recorded
 
@@ -36,5 +36,5 @@ maintainer decides. An entry is never rewritten; a new entry supersedes it.
 - **Why:** The program has to work locally, without a network and without a model.
 - **Rejected:** Mandatory vectors and bundled models.
 - **Evidence:** [README.md](../../README.md), pull request #43, issues
-  [#39](https://github.com/mikomiel/knowledge-guard/issues/39) and [#27](https://github.com/mikomiel/knowledge-guard/issues/27).
+  [#39](https://github.com/mikomiel/lorecite/issues/39) and [#27](https://github.com/mikomiel/lorecite/issues/27).
 - **Revisit when:** not recorded

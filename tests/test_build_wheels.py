@@ -5,6 +5,7 @@ import hashlib
 import re
 import sys
 import zipfile
+from email import message_from_string
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
@@ -85,6 +86,30 @@ def test_links_in_the_description_lead_to_the_release(tmp_path: Path):
     assert metadata.startswith("Metadata-Version: 2.4\nName: lorecite\nVersion: 1.2.3\n")
     assert "[here](#here)" in metadata
     assert "[there](https://example.com/a)" in metadata
+
+
+def test_pypi_gets_the_fields_that_a_visitor_reads(tmp_path: Path):
+    with zipfile.ZipFile(made(tmp_path)) as archive:
+        metadata = archive.read("lorecite-1.2.3.dist-info/METADATA").decode()
+    fields = message_from_string(metadata)
+    assert len(fields["Summary"]) <= 512  # The limit of PyPI.
+    assert "mcp" in fields["Keywords"].split(",")
+    assert fields.get_all("Classifier") == list(build_wheels.CLASSIFIERS)
+    urls = dict(entry.split(", ") for entry in fields.get_all("Project-URL"))
+    assert urls == {
+        "Documentation": f"{build_wheels.SOURCE}/tree/v1.2.3/docs",
+        "Repository": build_wheels.SOURCE,
+        "Issues": f"{build_wheels.SOURCE}/issues",
+        "Changelog": f"{build_wheels.SOURCE}/blob/v1.2.3/CHANGELOG.md",
+    }
+
+
+def test_the_readme_keeps_the_marker_of_the_mcp_registry():
+    # The registry looks for it in the description on PyPI, which a release cannot change later:
+    # https://modelcontextprotocol.io/registry/package-types
+    readme = (build_wheels.ROOT / "README.md").read_text(encoding="utf-8")
+    marker = "<!-- mcp-name: io.github.mikomiel/lorecite -->"
+    assert marker in build_wheels.description(readme, "1.2.3").splitlines()
 
 
 def test_libc_comes_with_the_license_of_tre(tmp_path: Path):
