@@ -23,9 +23,9 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - id: engine
-        name: Read the merge-guard release that merges here
+        name: Read the ExactMerge release that merges here
         run: |
-          echo "sha=$(sed -nE 's/.*uses: mikomiel\/merge-guard@([0-9a-f]{40}).*/\1/p' .github/workflows/merge-guard-merge.yml)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(sed -nE 's/.*uses: mikomiel\/exactmerge@([0-9a-f]{40}).*/\1/p' .github/workflows/exactmerge-merge.yml)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: mikomiel/merge-guard
@@ -51,7 +51,7 @@ jobs:
             ~/.cache/go-build
           key: ${{ runner.os }}-go-${{ hashFiles('**/go.mod', '**/go.sum') }}
           restore-keys: ${{ runner.os }}-go-
-      - uses: mikomiel/merge-guard/actions/go-check@765b84ae785263d404d046fd8b6e38fdf235023b  # v0.26.4
+      - uses: mikomiel/merge-guard/actions/go-check@c92905601bb107239283df82f80e90e0147e2d93  # v0.27.0
         with:
           targets: |
             linux/amd64
@@ -135,7 +135,7 @@ jobs:
 
   # The scan of the tree, the whole history and the commit messages.
   shared-scan:
-    uses: mikomiel/merge-guard/.github/workflows/reusable-public-content.yml@765b84ae785263d404d046fd8b6e38fdf235023b  # v0.26.4
+    uses: mikomiel/merge-guard/.github/workflows/reusable-public-content.yml@c92905601bb107239283df82f80e90e0147e2d93  # v0.27.0
     with:
       check-identifiers: true
       # Skips checksum lines of go.sum files in the scan of old file versions. They look like keys.
