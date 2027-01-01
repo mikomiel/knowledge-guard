@@ -102,7 +102,7 @@ func TestCheckThatDoesNotWork(t *testing.T) {
 	if code, stdout, stderr := callCheck(stopped, dir); code != 3 || stdout != "" || stderr != "lorecite: interrupted\n" {
 		t.Errorf("after a signal: exit code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
-	for _, args := range [][]string{{"check", "a"}, {"check", "--json"}} {
+	for _, args := range [][]string{{"check", "a"}, {"check", "--json", "--sarif"}} {
 		stderr.Reset()
 		if code := run(t.Context(), args, &strings.Builder{}, &stderr); code != 2 || !strings.HasSuffix(stderr.String(), usage+"\n") {
 			t.Errorf("%q: exit code %d, stderr %q", args, code, &stderr)
