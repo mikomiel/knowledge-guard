@@ -32,11 +32,11 @@ A text can hold a link such as `[[Rota#Night shift|the rota]]`, as Obsidian writ
 | `[[Rota]]`, `![[Rota]]`, `[[Rota.md]]` | The document with this file name, in any folder of any source |
 | `[[crew/Rota]]`, `[[/Rota]]` | The file with this whole path from the root of a source. A file in the root needs the `/` when another folder has the same file name |
 | `[[Rota#Night shift]]`, `[[Rota#Week 2#Night shift]]` | The first section with this heading, directly below the headings before it. When no heading is equal, punctuation does not count |
-| `[[Rota#^id]]` | The whole section with the first line that ends with ` ^id`, also in a code block. For a block before the first heading, the whole document |
+| `[[Rota#^id]]` | The whole section with the first line that ends with ` ^id`, also in a code block. For a block before the first heading, the whole document: leave the mode out, because the mode `section` gives an error there |
 
 The ending `.md` is optional, any other ending is not. Upper and lower case do not count in names and headings. A link to a [long heading](#limits-and-offsets) needs the whole heading or the cut one from an answer. When no file has the name, the `id` or an alias of a document counts. A link that fits several visible documents is an error. A [hidden](visibility.md#hidden-and-missing-documents) document never counts, so it changes neither the answer nor the error.
 
-`--section` wins over the part after `#`, and the modes `outline`, `summary` and `full` ignore that part. A link without a name, such as `[[#Night shift]]`, and a path relative to the folder of a note, such as `[[../Rota]]`, are not supported, because `get` does not know the note with the link. [`check`](check.md#links) follows both.
+`--section` wins over the part after `#`, and the modes `outline`, `summary` and `full` ignore that part. A link without a name, such as `[[#Night shift]]`, and a path relative to the folder of a note, such as `[[../Rota]]`, are not supported, because `get` does not know the note with the link. [`check`](check.md#links) and [`graph`](graph.md) follow both.
 
 ## Limits and offsets
 

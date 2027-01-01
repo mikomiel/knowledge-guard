@@ -103,7 +103,7 @@ Each result has all of these fields and no others:
 | `hierarchy` | array of at most 6 strings | The headings above the text, one string each, outermost first. Each has [at most 1000 characters](#long-titles). Empty before the first heading, never null |
 | `display_text` | string, 1 to 400 characters | A snippet of the section |
 | `exact_id_match` | boolean | True only when the query holds an identifier that this document owns |
-| `confidence` | `high`, `medium` or `low` | A coarse class for the reader |
+| `confidence` | `high`, `medium` or `low` | How many [words of the question](../../docs/output.md#the-text) the section has |
 | `security_flags` | array of `scan_flagged`, `html_sanitized` | Warnings about the text, each at most once |
 
 A citation is `source@commit:path#section` for a git source, with the full commit of 40 lower-case hexadecimal digits, and `source:path#section` for a source without git. The part `#section` is absent for text before the first heading. It is the heading in lower case. Letters and digits stay, also letters such as `ł`. Each run of other characters becomes one `-`, and no `-` stays at the ends. When a document repeats a section name, the later ones end with `-2`, `-3` and so on.
