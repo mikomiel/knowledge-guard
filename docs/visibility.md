@@ -57,6 +57,8 @@ The output of [`doctor`](doctor.md) can name hidden documents too, as the output
 
 The text of `collections` and `status` and their JSON come from the same released answer.
 
+[`check`](check.md) follows the policy too. It does not check a hidden document and does not mention it. A link to one gives the same finding as a link to a missing document. Its message about unreadable documents has no path, no reason and no number.
+
 ## When a hidden document disappears
 
 When you hide, move or delete a document, the change counts after the next `index` that replaces the index file. This is also so when `index` blocks a [large change](configuration.md#large-changes): a blocked source never keeps a document that is hidden or gone now.

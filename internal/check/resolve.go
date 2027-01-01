@@ -164,8 +164,9 @@ func (c *Corpus) find(from *Document, l wikilink.Link) (State, *Document) {
 // the target there.
 func (d *Document) hasAnchor(fragment string) bool {
 	lower := strings.ToLower(fragment)
-	if d.anchors == nil || lower == "" || lower == "top" || strings.HasPrefix(lower, "user-content-") ||
-		lineAnchor.MatchString(fragment) || d.anchors[lower] {
+	// GitHub writes each anchor with this prefix into its page, so both forms work.
+	if d.anchors == nil || lower == "" || lower == "top" || lineAnchor.MatchString(fragment) ||
+		d.anchors[lower] || d.anchors[strings.TrimPrefix(lower, "user-content-")] {
 		return true
 	}
 	return d.place.obsidian && d.sections.Find(wikilink.Fragment(fragment)) >= 0

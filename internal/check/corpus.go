@@ -1,4 +1,5 @@
-// Package check reads the visible documents and says where their links lead.
+// Package check reads the visible documents and finds the problems in their links
+// and in their front matter.
 package check
 
 import (
@@ -28,6 +29,7 @@ type Document struct {
 	Flagged                 bool
 	Links                   []doc.Link
 
+	fields   []Finding // of the front matter, without the place of the document
 	place    *place
 	file     string          // the absolute path, in the form of place.root
 	anchors  map[string]bool // nil when the document is not Markdown
@@ -36,9 +38,11 @@ type Document struct {
 
 // place is where a source has its files.
 type place struct {
-	root     string // absolute, without links, with slashes, NFC
-	obsidian bool
-	names    *source.Names
+	directory   string // absolute, without links
+	root        string // directory with slashes, NFC
+	obsidian    bool
+	frontMatter []config.FrontMatter
+	names       *source.Names
 }
 
 // relative returns the path in the source, or false for a file outside.
@@ -58,7 +62,7 @@ type Corpus struct {
 
 	places      []*place
 	byFile      map[string][]*Document // more than one when sources overlap
-	directories map[string]bool        // those above the documents, down from the root of the source
+	directories map[string]bool        // those above the documents, with the root of the source
 	byName      map[string][]*Document // by the keys of wikilink.Names
 	byID        map[string][]*Document // by the identifiers that the index has too
 }
@@ -82,7 +86,7 @@ func Read(ctx context.Context, c *config.Config, rules policy.Rules) (*Corpus, e
 		if err != nil {
 			return nil, fmt.Errorf("source %s: %w", s.Name, err)
 		}
-		p := &place{norm.NFC.String(path.Clean(filepath.ToSlash(root))), s.Obsidian, names}
+		p := &place{root, norm.NFC.String(path.Clean(filepath.ToSlash(root))), s.Obsidian, s.Check.FrontMatter, names}
 		places[s.Name] = p
 		corpus.places = append(corpus.places, p)
 		sources = append(sources, index.Source{Name: s.Name, Commit: commit, Files: files, Fields: s.Fields, Obsidian: s.Obsidian})
@@ -104,11 +108,14 @@ func (c *Corpus) add(p *place, from index.Document) {
 	d := &Document{
 		Source: from.Source, Path: from.Path, ID: from.ID, Title: from.File.Title, Aliases: from.File.Aliases,
 		Meta: from.Meta, Flagged: from.Flagged, Links: links.Links,
-		place: p, file: norm.NFC.String(path.Join(p.root, from.Path)), anchors: links.Anchors, sections: sections(from.File),
+		fields: checkFields(p.frontMatter, from.Path, from.File.Properties),
+		place:  p, file: norm.NFC.String(path.Join(p.root, from.Path)), anchors: links.Anchors, sections: sections(from.File),
 	}
 	c.Documents = append(c.Documents, d)
 	c.byFile[d.file] = append(c.byFile[d.file], d)
-	for dir := path.Dir(d.file); dir != p.root && !c.directories[dir]; dir = path.Dir(dir) {
+	// No early end at a known directory: it can come from an inner source.
+	for dir := d.file; dir != p.root; {
+		dir = path.Dir(dir)
 		c.directories[dir] = true
 	}
 	for _, key := range wikilink.Names(d.Path) {

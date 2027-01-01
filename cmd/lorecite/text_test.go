@@ -33,12 +33,16 @@ func TestPlain(t *testing.T) {
 
 func TestLabel(t *testing.T) {
 	t.Parallel()
-	whole := strings.Repeat("ł", maxLabel)
-	if got := label(whole); got != whole {
-		t.Errorf("label of %d characters = %q", maxLabel, got)
-	}
-	if got := label(whole + "ł"); got != whole+"..." {
-		t.Errorf("label of %d characters = %q", maxLabel+1, got)
+	for _, character := range []string{"a", "ł", "\U0001F680"} {
+		whole := strings.Repeat(character, maxLabel)
+		if got := label(whole); got != whole {
+			t.Errorf("label of %d characters = %q", maxLabel, got)
+		}
+		for _, more := range []int{1, 2, maxLabel} {
+			if got := label(whole + strings.Repeat(character, more)); got != whole+"..." {
+				t.Errorf("label of %d characters = %q", maxLabel+more, got)
+			}
+		}
 	}
 }
 

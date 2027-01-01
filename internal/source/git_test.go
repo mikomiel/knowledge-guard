@@ -91,6 +91,36 @@ func TestUncommittedKeepsSecretsFromFilters(t *testing.T) {
 	}
 }
 
+// A link can lead to each file, so each change counts.
+func TestHasChanges(t *testing.T) {
+	t.Parallel()
+	dir, _ := repository(t, map[string]string{"top.png": "top", "docs/a.md": "a", "docs/draft.md": "a", "docs/plan.png": "plan", ".gitignore": "ignored.png\n"})
+	s := config.Source{Path: filepath.Join(dir, "docs"), Git: true, Exclude: []string{"draft.md"}}
+	check := func(state string, want bool) {
+		t.Helper()
+		if changed, err := source.HasChanges(t.Context(), s); err != nil || changed != want {
+			t.Errorf("%s: HasChanges() = %v, %v, want %v", state, changed, err, want)
+		}
+	}
+	check("clean", false)
+	write(t, dir, map[string]string{"top.png": "2", "new.png": "new", "docs/ignored.png": "new"})
+	check("other directory and ignored file", false)
+	for _, step := range []struct{ name, text string }{{"docs/draft.md", "2"}, {"docs/new.png", "new"}, {"docs/plan.png", "2"}} {
+		write(t, dir, map[string]string{step.name: step.text})
+		check(step.name, true)
+		git(t, dir, "stash", "push", "-q", "--include-untracked", "--", step.name)
+		check("without "+step.name, false)
+	}
+	if err := os.Remove(filepath.Join(dir, "docs", "plan.png")); err != nil {
+		t.Fatal(err)
+	}
+	check("deleted image", true)
+	write(t, dir, map[string]string{".git/index": "broken"})
+	if _, err := source.HasChanges(t.Context(), s); err == nil || !strings.HasPrefix(err.Error(), "git status: ") {
+		t.Errorf("error = %v, want one of git status", err)
+	}
+}
+
 // Git can leave out what it cannot read, and then it only warns.
 func TestUncommittedWithWarning(t *testing.T) {
 	t.Parallel()

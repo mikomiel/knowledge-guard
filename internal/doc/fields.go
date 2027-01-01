@@ -39,10 +39,10 @@ func (f Fields) field(key string) string {
 
 // SameName reports whether two names differ only in the case of letters, in
 // invisible characters and in the Unicode form of accented letters.
-func SameName(a, b string) bool {
+func SameName(a, b string) bool { return NameKey(a) == NameKey(b) }
+
+// NameKey returns a text that is equal for two names when SameName says yes.
+func NameKey(name string) string {
 	// strings.EqualFold does not know that SS is a capital form of ß.
-	plain := func(name string) string {
-		return norm.NFD.String(cases.Fold().String(norm.NFD.String(withoutInvisible(name))))
-	}
-	return plain(a) == plain(b)
+	return norm.NFD.String(cases.Fold().String(norm.NFD.String(withoutInvisible(name))))
 }

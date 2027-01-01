@@ -1,0 +1,131 @@
+# Check
+
+`check` finds broken links and wrong front matter in the documents of your [sources](configuration.md):
+
+```sh
+lorecite --config lorecite.yaml check
+```
+
+It reads the sources and not the index, so it needs no `index` before it. It changes no file of yours and does not use the network. All rules for links are on without any setting. The front matter is checked only against the rules that you write.
+
+**A hidden document is not checked, and the report does not mention it.** The [policy](visibility.md) decides this, as for a search. So a wrong word such as `status: activ` can take a document out of the check without a message. `index` prints how many documents are hidden. To check more documents, use a second configuration with a wider policy.
+
+## Report
+
+```text
+docs/guide.md:3: field-required: the field is missing or empty: "owner"
+docs/guide.md:12: link-target: no visible document or file has this path: "setup.md"
+docs/guide.md:20: link-anchor: the target has no such heading or anchor: "faq.md#cost"
+documents: 14
+unchecked links: 1
+findings: 3
+```
+
+Each finding has the file, the line, the rule, a message, and the link as it is written or the name of the field. A path is relative to the current directory. A document that is not below it has the name of its source and its path there, such as `docs:guide.md`. The report adds no absolute path and no value of a front matter, but a link that is an absolute path itself is shown as it is written.
+
+A control character is shown as `�`, and a link is cut after 200 characters. Another character of a link that nobody can see has its number, such as `\u200b`.
+
+## Rules
+
+| Rule | Finding |
+|---|---|
+| `link-target` | A Markdown link, an image or an HTML link names a path that no visible document and no other file has. |
+| `link-anchor` | The target exists, but it has no such heading, anchor or block. |
+| `link-ambiguous` | More than one document has the name in the link. |
+| `wikilink-target` | No visible document and no other file has the name in the wikilink. |
+| `field-required` | A required field of the [front matter](#front-matter) is missing or empty. |
+| `field-value` | A field of the front matter has a value that its rule does not allow. |
+
+Each source can switch rules off, and can ignore the links to some paths:
+
+```yaml
+sources:
+  - name: docs
+    path: .
+    include: ["docs/**", "README.md"]
+    check:
+      rules:
+        link-anchor: false
+      ignore_links: ["generated/**"]
+```
+
+- These settings count for the documents of the source with the link, and not for the source of the target.
+- A pattern of `ignore_links` is compared with the path of the target in its source, see [patterns](configuration.md#include-and-exclude-patterns). For a wikilink that leads to no document, it is compared with the name in the link.
+- **Use the root of the repository as `path`, and choose the documents with `include`.** A link to a file outside of all sources cannot be checked.
+
+## Links
+
+| Checked | Not checked |
+|---|---|
+| `[text](path)`, `[text][name]` with its definition, `![image](path)` | Web addresses, `mailto:` and every other scheme of two or more characters, `//host/path`, `<https://example.com>` |
+| `<a href="path">`, `<img src="path">` | Targets with a placeholder of a template: `{{`, `{%`, `${`, or a `{` at the start |
+| `[[note]]`, `![[note]]` in a source with [`syntax: obsidian`](configuration.md#obsidian-vaults) | Links in code, in comments and in the front matter, and all links in a `.txt` file |
+
+- A path starts at the folder of the document. A path with a `/` at its start begins at the root of the source.
+- The case of letters counts, also on a system where it does not count for files.
+- A link to a hidden document, or to one that `exclude` leaves out, gives the same finding as a link to a missing one. When the link is right, use `ignore_links`.
+- A link to another file or to a directory is right when it exists. An empty directory, or one that has only hidden or excluded documents, counts as missing.
+- A link out of all sources, through a symbolic link or into a submodule gives no finding, because nobody can know its target. `unchecked links` counts them.
+
+The part after `#` of a wikilink follows the [rules of `get`](reading.md#wikilinks). For a Markdown or an HTML link, the source of the target decides:
+
+| Source of the target | The part after `#` is |
+|---|---|
+| Without `syntax` | An anchor as GitHub makes it from a heading, with `-1`, `-2` and so on for a repeated one, or an `id` or `<a name>` in the document. The case of letters does not count. The prefix `user-content-` of GitHub is allowed. |
+| `syntax: obsidian` | The same, or a heading or a block as in [`get`](reading.md). |
+
+These are always right: `#`, `#top`, line numbers such as `#L10`, text fragments after `:~:`, and every part after `#` for a file that is not Markdown. The locators of LoreCite are no anchors, because a repeated heading has another number on GitHub.
+
+## Front matter
+
+`check.front_matter` is a list of rules for the fields of documents:
+
+```yaml
+sources:
+  - name: docs
+    path: docs
+    check:
+      front_matter:
+        - include: ["runbooks/**"]
+          exclude: ["runbooks/old/**"]
+          fields:
+            owner: {required: true}
+            status: {required: true, allow: [draft, active]}
+            reviewed: {pattern: '\d{4}-\d{2}-\d{2}'}
+```
+
+`include` and `exclude` choose the documents, as they do for a source. A document has to pass every entry that chooses it. A field needs at least one of these keys:
+
+| Key | The rule |
+|---|---|
+| `required` | With `true`, the field must have a value. |
+| `allow` | Each value must be one of these, with the same case of letters. |
+| `pattern` | Each value must match this [Go regular expression](https://pkg.go.dev/regexp/syntax) as a whole. |
+
+- A value is compared as it is written, without spaces around it: `2026-01-31` and `007` need no quotes in the document. In `allow`, write such a value in quotes. Every item of a list is a value.
+- A field with a mapping or a list of lists as its value is a `field-value` finding.
+- An empty field is right when it is not required.
+- The name is the key in the file. A [profile](configuration.md#profiles) changes nothing here. Two keys that differ only in the case of letters, such as `Owner` and `owner`, are one field.
+- An entry gives at most one finding for each field. The line is that of the key, or 1 for a missing field.
+- A document with front matter that cannot be read has no finding. It makes the check incomplete.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | All documents were read, and there is no finding. |
+| 1 | All documents were read, and there is at least one finding. |
+| 2 | The command line is wrong. |
+| 3 | There is no verdict: a document or a source could not be read, there is no visible document, the configuration has an error, or a signal ended the check. |
+
+With an unreadable document, the report still has the findings of the others, and its last line is `status: incomplete`. `index` names the documents that it cannot read. A note with too much text in one block for the parser makes the check incomplete too, but `index` does not name it.
+
+## In CI
+
+A job can run the check for each pull request, because each finding ends it with an error:
+
+```yaml
+- run: lorecite --config lorecite.yaml check
+```
+
+A source with `git: true` is read from the [commit](configuration.md#git-sources) that is checked out. When there are changes that are not committed, also of an image or another file, `check` says so on the standard error output and still reads the commit. A file that Git ignores and a submodule are no such changes. For this it runs `git status`, as `index` does, which can start a filter from your Git configuration, see [Git sources](configuration.md#git-sources). To check a text before you commit it, use a source without `git: true`.

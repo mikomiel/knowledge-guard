@@ -221,11 +221,11 @@ func TestResolveAnchors(t *testing.T) {
 	t.Parallel()
 	c := corpus(t)
 	accepted := []row{}
-	for _, anchor := range []string{"", "top", "Top", "L1", "L10-L20", "L1C2-L3C4", "L1-3", "user-content-x", ":~:text=x", ":~:text=100%",
+	for _, anchor := range []string{"", "top", "Top", "L1", "L10-L20", "L1C2-L3C4", "L1-3", "user-content-one", "User-Content-Mark", ":~:text=x", ":~:text=100%",
 		"one", "One", "one-1", "two-b", "mark", "MARK", "%6Fne", "one:~:text=x"} {
 		accepted = append(accepted, row{target: "a.md#" + anchor, want: "book:docs/a.md"})
 	}
-	for _, anchor := range []string{"one-2", "Two: b", "^b1", "x", "L", "Lx", "x:~:text=y"} {
+	for _, anchor := range []string{"one-2", "Two: b", "^b1", "x", "L", "Lx", "user-content-", "user-content-x", "x:~:text=y"} {
 		accepted = append(accepted, row{target: "a.md#" + anchor, want: "book:docs/a.md no anchor"})
 	}
 	a := document(t, c, "book", "docs/a.md")
@@ -340,7 +340,9 @@ func TestResolveOverlappingSources(t *testing.T) {
 		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=Test", "-c", "user.email=test@example.com"}, args...)...)
 		cmd.Dir = dir
 		cmd.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
-		cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+		cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
+			// A commit can start a maintenance process that still writes when the test removes the directory.
+			"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=maintenance.auto", "GIT_CONFIG_VALUE_0=false")
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %q: %v\n%s", args, err, output)
 		}
@@ -416,6 +418,35 @@ func TestHiddenIsLikeMissing(t *testing.T) {
 			t.Errorf("[[Shared]] = %q, want the visible document", got)
 		}
 	}
+}
+
+// The root of a source is a directory like the others.
+func TestResolveTheRootOfASource(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"docs/a.md": "", "pages/sub/b.md": "", "hidden/pay.md": hidden, "excluded/x.md": "", "images/plan.png": "x",
+		"outer/inner/sub/c.md": "",
+	})
+	if err := os.Mkdir(filepath.Join(dir, "empty"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sources := []config.Source{{Name: "inner", Path: filepath.Join(dir, "outer", "inner")}}
+	for _, name := range []string{"docs", "pages", "hidden", "excluded", "images", "empty", "outer"} {
+		sources = append(sources, config.Source{Name: name, Path: filepath.Join(dir, name), Exclude: []string{"x.md"}})
+	}
+	c := readCorpus(t, sources...)
+	checkRows(t, c, document(t, c, "docs", "a.md"), []row{
+		{target: "../docs", want: "file ."},
+		{target: "/", want: "file ."},
+		{target: "../pages", want: "file ."},
+		{target: "../images/", want: "file ."},
+		{target: "../outer", want: "file ."},
+		{target: "../outer/inner", want: "file ."},
+		{target: "../hidden", want: "missing ."},
+		{target: "../excluded", want: "missing ."},
+		{target: "../empty", want: "missing ."},
+	})
 }
 
 func TestResolveAgreesWithGet(t *testing.T) {
