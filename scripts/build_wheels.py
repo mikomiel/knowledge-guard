@@ -24,7 +24,24 @@ NAME = "lorecite"
 FILE_STEM = "lorecite"
 MODULE = "github.com/mikomiel/lorecite"
 SOURCE = "https://github.com/mikomiel/lorecite"
-SUMMARY = "Context-efficient search and reading of Markdown knowledge for AI agents"
+SUMMARY = (
+    "Search Markdown in repositories and Obsidian vaults, read one section and cite it. "
+    "Command line and MCP server for AI agents."
+)
+KEYWORDS = "ai-agents,full-text-search,knowledge-base,markdown,mcp,obsidian"
+# PyPI refuses an upload with a name that is not in https://pypi.org/classifiers/.
+CLASSIFIERS = (
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Go",
+    "Topic :: Documentation",
+    "Topic :: Text Processing :: Indexing",
+    "Topic :: Text Processing :: Markup :: Markdown",
+)
 # The licenses of the program, of the Go standard library and of the modules in the program.
 # BSD-2-Clause comes from the part of musl in modernc.org/libc. SQLite is in the public domain.
 LICENSE_EXPRESSION = "Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND MIT"
@@ -124,7 +141,11 @@ def wheel(
         f"Summary: {SUMMARY}",
         f"License-Expression: {LICENSE_EXPRESSION}",
         *(f"License-File: {name}" for name in sorted(licenses)),
+        f"Keywords: {KEYWORDS}",
+        *(f"Classifier: {name}" for name in CLASSIFIERS),
+        f"Project-URL: Documentation, {SOURCE}/tree/v{version}/docs",
         f"Project-URL: Repository, {SOURCE}",
+        f"Project-URL: Issues, {SOURCE}/issues",
         f"Project-URL: Changelog, {SOURCE}/blob/v{version}/CHANGELOG.md",
         "Description-Content-Type: text/markdown",
         "",

@@ -70,16 +70,18 @@ jobs:
       - name: Check the links of the documentation
         run: '"$RUNNER_TEMP/lorecite" check'
       - name: Run the quickstart of the README
-        env:
-          GOTOOLCHAIN: local
-          GOFLAGS: -mod=readonly
         run: |
+          export PATH="$RUNNER_TEMP:$PATH"
           sed -n '/^<!-- CI runs this block/,/^```$/{/^<!--/d;/^```/d;p;}' README.md > "$RUNNER_TEMP/quickstart.sh"
           sh -eux "$RUNNER_TEMP/quickstart.sh" > "$RUNNER_TEMP/quickstart.txt"
           tail -n 1 "$RUNNER_TEMP/quickstart.txt" | grep 'The office keeps them for 14 days'
           # The command that the search suggests must work as it is.
           sed -n 's/^next: //p' "$RUNNER_TEMP/quickstart.txt" | head -n 1 > "$RUNNER_TEMP/next.sh"
           sh -eux "$RUNNER_TEMP/next.sh" | grep 'The office keeps them for 14 days'
+          # The answer that the README shows must be the real one.
+          sed -n '/^```text$/,/^```$/{/^```/d;/^\$ /d;/^$/d;p;}' README.md > "$RUNNER_TEMP/shown.txt"
+          test -s "$RUNNER_TEMP/shown.txt"
+          if grep -vxFf "$RUNNER_TEMP/quickstart.txt" "$RUNNER_TEMP/shown.txt"; then exit 1; fi
       - name: Fuzz the parser and the split into parts for a short time
         run: |
           go test -run '^$' -fuzz '^FuzzParseMarkdown$' -fuzztime 10s ./internal/doc

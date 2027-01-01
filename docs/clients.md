@@ -2,7 +2,7 @@
 
 An MCP client can start the server itself and talk to it on standard input and output. This is the simple way for one computer. Many clients can also use one server [over HTTP](http.md).
 
-Build the index first, because the server does not build it. Use absolute paths: a client starts the server in a directory that you do not choose. In each entry below, replace
+Build the index first, because the server does not build it. A running server uses a new index at once. Use absolute paths: a client starts the server in a directory that you do not choose. In each entry below, replace
 
 - `/path/to/lorecite` with the program. `command -v lorecite` prints its path when it is installed.
 - `/path/to/lorecite.yaml` with your configuration.
@@ -28,6 +28,14 @@ Both read `.mcp.json` in the root of a project, see the documentation of [Claude
   }
 }
 ```
+
+In Claude Code, this command adds the same server, without a file in the project:
+
+```sh
+claude mcp add lorecite -- /path/to/lorecite --config /path/to/lorecite.yaml mcp
+```
+
+Run it in the directory of the project where you use Claude Code, because the server is added only for this project. With `claude mcp add --scope user` and the same rest, it is there in all your projects. When the project already has an entry with this name, for example the one of the quickstart, remove it first with `claude mcp remove lorecite`.
 
 Over HTTP:
 
