@@ -20,6 +20,10 @@ A question can have at most 4096 bytes, and the search uses its first 64 differe
 
 An identifier of a document (`id` or `aliases` in the front matter) is compared as a whole, with its punctuation and its diacritics. Only upper and lower case and the number of spaces do not matter. In a question, an alias can have up to four words, and it has to be among the first 64 words. A question that is only the alias has no such limit.
 
+## Names of documents
+
+A document is also found by the words of its `id` from the front matter and of its path in the source, without the ending such as `.md`. Every section with text has these words, so they count like words of a heading, and a search does not show them as text. The name of the source does not count. Only the first 256 bytes of the `id` and the path together count. In a question, the ending of a file name is left out of a code with a digit, so `lamp-7-repair.md` also finds `lamp-7-repair`. An index of an older version does not have these words, so a search refuses it until `lorecite index` runs again.
+
 ## Function words
 
 The program has one fixed list of function words for English and one for Polish. A question with at least three different function words of one language, such as `how`, `do` and `the`, is a sentence in that language. The search leaves out its function words of this language, because in an index with two languages those of the smaller one are rare and would weigh too much. With fewer, all words stay, so `jest config` and `go modules` keep both words. A question that fits both languages follows the one with more function words. When both have the same number, only words of both are left out, such as `do` and `i`. A word of two or more letters in capitals, such as `IT` or `WHO`, stays, and so do all words when nothing else is left.

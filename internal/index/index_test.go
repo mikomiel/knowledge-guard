@@ -693,6 +693,7 @@ func TestOpenRefusesAnotherIndex(t *testing.T) {
 		{"layout without the accepted numbers", change("UPDATE meta SET layout = 5"), "layout 5"},
 		{"layout without the time of the build", change("UPDATE meta SET layout = 6"), "layout 6"},
 		{"layout with titles of any length", change("UPDATE meta SET layout = 7"), "layout 7"},
+		{"layout without the words of names", change("UPDATE meta SET layout = 8"), "layout 8"},
 		{"other layout", change("DROP TABLE meta; CREATE TABLE meta (layout); INSERT INTO meta VALUES (99)"), "layout 99"},
 		// A query on a view may never end.
 		{"view", change(view), "damaged"},

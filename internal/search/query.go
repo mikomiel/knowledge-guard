@@ -18,6 +18,10 @@ const maxTerms = 64
 // Without that order, ADR-0031 would find every document with an ADR.
 type part []words.Term
 
+// fileEndings are the endings of documents. The index does not have them in the
+// name of a file.
+var fileEndings = map[string]bool{"md": true, "markdown": true, "mdx": true, "txt": true}
+
 // queryParts returns the different parts of the query in their order. Of a code
 // without a digit, such as read-only, these are its words and also its phrase.
 func queryParts(query string) []part {
@@ -37,6 +41,10 @@ func queryParts(query string) []part {
 		for _, field := range strings.Fields(query) {
 			terms := words.Terms(field)
 			if strings.ContainsFunc(field, unicode.IsDigit) {
+				// A code with the ending of a file is the name of this file.
+				if n := len(terms); n > 1 && fileEndings[terms[n-1].Word] {
+					terms = terms[:n-1]
+				}
 				// The start of a code is another code, so it counts only as a whole.
 				if len(terms) <= left {
 					add(terms)

@@ -280,7 +280,7 @@ func TestIdentifiers(t *testing.T) {
 	}{
 		{"What does adr-0007 say?", []string{"*Something else.", "ADR ADR 0007 is not a code. ADR-0007 is one. ADR-0007 again."}},
 		{"ADR-0007 lamp", []string{"*A lamp.", "ADR ADR 0007 is not a code. ADR-0007 is one. ADR-0007 again."}},
-		{"the relay  box", []string{"*Something else.", "*Two owners."}},
+		{"the relay  box", []string{"*Something else.", "*A lamp.", "*Two owners."}},
 		{"!?", []string{"*Punctuation."}},
 		{"empty.zzz", []string{}},
 		{"KF-VALVE-12", []string{"*Bilge equipment", "KF-VALVE-12 and KF-BUOY-3."}},
@@ -328,6 +328,39 @@ func TestLimitsAndOrder(t *testing.T) {
 }
 
 // Each note has the identifier far more often than the document that owns it.
+// A document is found by the words of its id and of its path, before the
+// documents that only mention it.
+func TestIDAndPathWords(t *testing.T) {
+	const report = "---\nid: note.quay-gate-jam-7\n---\n# The gate stayed shut\n\nA rope was in the hinge.\n"
+	hidden := "---\nstatus: draft\n---\n# Draft\n\nSecret text.\n"
+	s := build(t, filepath.Join(t.TempDir(), "i.db"), vault(
+		"index.md", "# Reports\n\nSee note.quay-gate-jam-7 and quay-gate-jam-7, the file lamp-7-repair.\n",
+		"log.md", "# Log\n\nnote.quay-gate-jam-7 was closed. The lamp-7-repair is done.\n",
+		"2031/report.md", report,
+		"2031/lamp-7-repair.md", "# The lamp\n\nA new bulb.\n",
+		"2031/tide-3-draft.md", hidden,
+	))
+	for query, want := range map[string]string{
+		"note.quay-gate-jam-7": "note.quay-gate-jam-7",
+		"quay-gate-jam-7":      "note.quay-gate-jam-7",
+		"lamp-7-repair":        "vault/2031/lamp-7-repair.md",
+		"lamp-7-repair.md":     "vault/2031/lamp-7-repair.md",
+	} {
+		results := mustSearch(t, s, query).Results
+		if len(results) == 0 || results[0].DocID != want {
+			t.Errorf("Search(%q) = %+v, want %s first", query, results, want)
+		}
+		for _, r := range results {
+			if strings.Contains(r.DisplayText, "2031") {
+				t.Errorf("Search(%q) shows words of a path: %q", query, r.DisplayText)
+			}
+		}
+	}
+	if results := mustSearch(t, s, "tide-3-draft").Results; len(results) != 0 {
+		t.Errorf("a hidden document was found by its path: %+v", results)
+	}
+}
+
 func TestOwnerComesFirst(t *testing.T) {
 	t.Parallel()
 	pairs := []string{"owner.md", "---\naliases: [KF-PUMP-7]\n---\nSomething else.\n"}
