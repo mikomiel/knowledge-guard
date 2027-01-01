@@ -35,7 +35,7 @@ The job `budgets` in [ci.yml](../../.github/workflows/ci.yml) runs on each pull 
 
 The tables are in the log and in the summary of the run. A failure before the tables, such as a wrong input, is only in the log. A change in a value that stays at or under its target is not reported.
 
-A shared runner is noisy, and the job does not try a second time. A limit is changed only with a reason. The job is not a required check, but merge-guard merges only when every check is green, so a red result stops an automatic merge until somebody runs the job again.
+A shared runner is noisy, and the job does not try a second time. A limit is changed only with a reason. The job is not a required check, but ExactMerge merges only when every check is green, so a red result stops an automatic merge until somebody runs the job again.
 
 ## The required gate
 

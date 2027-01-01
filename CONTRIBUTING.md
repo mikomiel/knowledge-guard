@@ -64,21 +64,21 @@ No response time is promised. Steps that need a maintainer depend on one person.
 
 ### Merging
 
-The protected branch `main` requires `checks`, `public-content`, `dependency-review` and `review`, with the branch up to date. [.github/merge-guard.toml](.github/merge-guard.toml) names the reviewer, the required checks and the paths that automation may merge; [merge-guard](https://github.com/mikomiel/merge-guard) does the merge. After each merge, `merge-guard-advance.yml` updates one approved pull request of this repository that is behind `main`, so that its checks run again. It never approves or merges, so a release stays a decision of a maintainer. Use GitHub Issues for work beyond the pull request.
+The protected branch `main` requires `checks`, `public-content`, `dependency-review` and `review`, with the branch up to date. [.github/exactmerge.toml](.github/exactmerge.toml) names the reviewer, the required checks and the paths that automation may merge; [ExactMerge](https://github.com/mikomiel/exactmerge) does the merge. After each merge, `exactmerge-advance.yml` updates one approved pull request of this repository that is behind `main`, so that its checks run again. It never approves or merges, so a release stays a decision of a maintainer. Use GitHub Issues for work beyond the pull request.
 
 When you squash-merge by hand, take the commit title and message from the pull request title and description. GitHub's default message holds the commit messages, so a release footer in the description would be lost.
 
-After a change of the merge policy or of a workflow, run the policy check with the merge-guard release that merges here:
+After a change of the merge policy or of a workflow, run the policy check with the ExactMerge release that merges here:
 
 ```sh
 git clone https://github.com/mikomiel/merge-guard.git .policy-engine
-git -C .policy-engine checkout --detach "$(sed -nE 's/.*uses: mikomiel\/merge-guard@([0-9a-f]{40}).*/\1/p' .github/workflows/merge-guard-merge.yml)"
+git -C .policy-engine checkout --detach "$(sed -nE 's/.*uses: mikomiel\/exactmerge@([0-9a-f]{40}).*/\1/p' .github/workflows/exactmerge-merge.yml)"
 python3 -I scripts/check_policy.py
 rm -rf .policy-engine
 ```
 
 ### Releases
 
-Release Please prepares a release pull request from the Conventional Commit titles. A maintainer merges it, and that merge is the only approval of a release. Before that, all jobs of [release-wheels.yml](.github/workflows/release-wheels.yml) on this pull request have to be green: they run the program on Linux, macOS and Windows, on both architectures, and the release does not repeat this. The tag then starts [release.yml](.github/workflows/release.yml): `verify` checks the tag, `wheels` builds one wheel for each platform with `scripts/build_wheels.py` and runs the program on Linux, `pypi` uploads the wheels to PyPI with trusted publishing, and `finalize` checks PyPI, attaches and attests the files, and publishes the immutable GitHub release last. Do not upload a file or publish a draft by hand. To continue a failed release, run its failed jobs again with `gh run rerun RUN_ID --failed`, which keeps the wheels that the run already built. When that run is gone, run `gh workflow run release.yml --ref vX.Y.Z`. This project has no pre-release tags: a release tag is `v` and `MAJOR.MINOR.PATCH`. The [release actions](https://github.com/mikomiel/merge-guard/blob/main/docs/release-actions.md) describe the checks and their refusals.
+Release Please prepares a release pull request from the Conventional Commit titles. A maintainer merges it, and that merge is the only approval of a release. Before that, all jobs of [release-wheels.yml](.github/workflows/release-wheels.yml) on this pull request have to be green: they run the program on Linux, macOS and Windows, on both architectures, and the release does not repeat this. The tag then starts [release.yml](.github/workflows/release.yml): `verify` checks the tag, `wheels` builds one wheel for each platform with `scripts/build_wheels.py` and runs the program on Linux, `pypi` uploads the wheels to PyPI with trusted publishing, and `finalize` checks PyPI, attaches and attests the files, and publishes the immutable GitHub release last. Do not upload a file or publish a draft by hand. To continue a failed release, run its failed jobs again with `gh run rerun RUN_ID --failed`, which keeps the wheels that the run already built. When that run is gone, run `gh workflow run release.yml --ref vX.Y.Z`. This project has no pre-release tags: a release tag is `v` and `MAJOR.MINOR.PATCH`. The [release actions](https://github.com/mikomiel/exactmerge/blob/main/docs/release-actions.md) describe the checks and their refusals.
 
 A pull request that changes `go.mod`, `scripts/build_wheels.py` or a release workflow also runs release-wheels.yml. It is not a required check. When you add a dependency, compare its license with `LICENSE_EXPRESSION` in `scripts/build_wheels.py`.
