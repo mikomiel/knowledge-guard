@@ -141,10 +141,11 @@ func (c *Corpus) resolveWikilink(from *Document, target string) Target {
 	if d := t.Document; d != nil {
 		t.NoAnchor = d.anchors != nil && (l.Block != "" || len(l.Headings) > 0) && d.sections.Find(l) < 0
 	}
-	if t.State == Missing && (webAddress.MatchString(l.Name) || placeholder.MatchString(l.Name)) ||
-		(t.State == Missing || t.NoAnchor) && slices.ContainsFunc(l.Headings, placeholder.MatchString) {
+	anyHeading := slices.ContainsFunc(l.Headings, placeholder.MatchString)
+	if t.State == Missing && (anyHeading || webAddress.MatchString(l.Name) || placeholder.MatchString(l.Name)) {
 		return Target{State: External}
 	}
+	t.NoAnchor = t.NoAnchor && !anyHeading
 	return t
 }
 

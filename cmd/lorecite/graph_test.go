@@ -41,7 +41,7 @@ func TestGraph(t *testing.T) {
 		"docs/faq.md":     "# Questions\n",
 		"docs/ops/log.md": "[up](../guide.md) [out](../../other.md) [[no link here]]\n",
 		"vault/home.md":   "[[rota]] [[a/rota]] [guide](../docs/guide.md)\n",
-		"vault/a/rota.md": "[[home]]\n",
+		"vault/a/rota.md": "[[home#{{title}}]]\n",
 		"vault/b/rota.md": "x\n",
 	})
 	const want = `{"incomplete":false,` +
