@@ -22,7 +22,7 @@ An identifier of a document (`id` or `aliases` in the front matter) is compared 
 
 ## Names of documents
 
-A document is also found by the words of its `id` from the front matter and of its path in the source, without the ending such as `.md`. Every section with text has these words, so they count like words of a heading, and a search does not show them as text. The name of the source does not count. Only the first 256 bytes of the `id` and the path together count. In a question, the ending of a file name is left out of a code with a digit, so `lamp-7-repair.md` also finds `lamp-7-repair`. Run `lorecite index` again after an update of the program, because an older index does not have these words.
+A document is also found by the words of its `id` from the front matter and of its path in the source, without the ending such as `.md`. Every section with text has these words, so they count like words of a heading, and a search does not show them as text. The name of the source does not count. Only the first 256 bytes of the `id` and the path together count. In a question, the ending of a file name is left out of a code with a digit, so `lamp-7-repair.md` also finds `lamp-7-repair`. An index of an older version does not have these words, so a search refuses it until `lorecite index` runs again.
 
 ## Function words
 

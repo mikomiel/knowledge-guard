@@ -20,7 +20,7 @@ import (
 // in another way: Open refuses an index with another layout. readOld does not, so
 // sources.name, sources.accepted, documents.source and documents.path must keep
 // their meaning, or get another name.
-const layout = 8
+const layout = 9
 
 // ErrNotReady reports an index that is missing, damaged or made for another
 // configuration or program version, or that cannot be read.
