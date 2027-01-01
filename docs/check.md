@@ -86,7 +86,7 @@ The path of the file is relative to the current directory. `check` uses no basel
 
 ### What is new
 
-An entry has the rule, the source, the path of the document, the link or the field, and a count. It has no line, so a text above an old finding does not make it new. When a document has more equal findings than the count, the last ones are new.
+An entry has the rule, the source, the path of the document, the link or the field, and a count. It has no line, so a text above an old finding does not make it new. When the report shows a link or a path with other characters than the document has, the entry also has a `digest` of the written text. When a document has more equal findings than the count, the last ones are new.
 
 **After you rename a document or change a broken link, its findings are new.** The same is true after you rename a source.
 

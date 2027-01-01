@@ -20,6 +20,9 @@ type Finding struct {
 	Line    int    `json:"line"`          // from 1
 	Subject string `json:"subject"`       // the link as written, or the field as the configuration has it
 	Message string `json:"message"`
+
+	target string // the link as written, when Subject shows another text
+	digest string // see Entry.Digest
 }
 
 // compare is the order of the findings of one document.
@@ -74,6 +77,9 @@ func Run(corpus *Corpus, c *config.Config, rules policy.Rules) (Report, error) {
 				if f.Subject, err = release(link.Target); err != nil {
 					return Report{}, err
 				}
+				if f.Subject != link.Target {
+					f.target = link.Target
+				}
 				judged[link] = f
 			}
 			switch f.Rule {
@@ -89,6 +95,9 @@ func Run(corpus *Corpus, c *config.Config, rules policy.Rules) (Report, error) {
 		for _, f := range found {
 			if !settings[d.Source].Off[f.Rule] {
 				f.Source, f.Path, f.File = d.Source, path, file
+				if path != d.Path || f.target != "" {
+					f.digest, f.target = digest(d.Path, cmp.Or(f.target, f.Subject)), ""
+				}
 				report.Findings = append(report.Findings, f)
 			}
 		}

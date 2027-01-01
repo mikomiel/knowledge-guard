@@ -5,11 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mikomiel/lorecite/internal/check"
+	"github.com/mikomiel/lorecite/internal/config"
 )
 
 func finding(line int, path, subject string) check.Finding {
@@ -223,5 +225,33 @@ func TestBaselineTimeOfOneLongTarget(t *testing.T) {
 	}
 	if took > timeLimit/4 {
 		t.Errorf("more than %s: %s", timeLimit/4, took)
+	}
+}
+
+// A report shows a link with characters of HTML escaped. Another link that is shown in
+// the same way is not the known one.
+func TestBaselineOfLinksThatLookEqual(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(t.TempDir(), "known.json")
+	run := func(link string) check.Report {
+		write(t, dir, map[string]string{"vault/Home.md": "# One\n\n" + link + "\n"})
+		return runCheck(t, config.Source{Name: "vault", Path: filepath.Join(dir, "vault"), Obsidian: true})
+	}
+	first := run("[[<script>]]")
+	if err := check.WriteBaseline(t.Context(), file, first); err != nil {
+		t.Fatal(err)
+	}
+	known := readBaseline(t, file)
+	if got := known.Apply(first); got.Known != 1 || len(got.Findings) != 0 {
+		t.Fatalf("the same link: %+v, %+v", got.Findings, got.Comparison)
+	}
+	second := run("[[&lt;script>]]")
+	if a, b := lines(first), lines(second); !slices.Equal(a, b) {
+		t.Fatalf("the links have to look equal: %q and %q", a, b)
+	}
+	got := known.Apply(second)
+	if got.Known != 0 || len(got.Findings) != 1 || len(got.Fixed) != 1 {
+		t.Errorf("another link: %+v, %+v", got.Findings, got.Comparison)
 	}
 }

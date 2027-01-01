@@ -3,6 +3,8 @@ package check
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -34,12 +36,21 @@ type Entry struct {
 	Source  string `json:"source"`
 	Path    string `json:"path"`
 	Subject string `json:"subject"`
-	Count   int    `json:"count"`
+	// Digest is set when Path or Subject is not the text of the document, so that two
+	// texts that are shown in the same way stay two findings.
+	Digest string `json:"digest,omitempty"`
+	Count  int    `json:"count"`
 }
 
 // entry returns the entry without a count.
 func (f Finding) entry() Entry {
-	return Entry{Rule: f.Rule, Source: f.Source, Path: f.Path, Subject: f.Subject}
+	return Entry{Rule: f.Rule, Source: f.Source, Path: f.Path, Subject: f.Subject, Digest: f.digest}
+}
+
+// digest stands for the path and the link as written, which the file must not show.
+func digest(path, target string) string {
+	sum := sha256.Sum256([]byte(path + "\x00" + target))
+	return hex.EncodeToString(sum[:16])
 }
 
 // Baseline has the numbers of the known findings. The Count of each key is 0.
@@ -135,7 +146,7 @@ func (b Baseline) Apply(r Report) Report {
 				r.NotFound += e.Count
 				continue
 			}
-			e.Subject = doc.Shorten(e.Subject)
+			e.Subject, e.Digest = doc.Shorten(e.Subject), ""
 			r.Fixed = append(r.Fixed, e)
 		}
 	}
@@ -153,7 +164,7 @@ func (b Baseline) entries() []Entry {
 	}
 	slices.SortFunc(list, func(x, y Entry) int {
 		return cmp.Or(cmp.Compare(x.Source, y.Source), cmp.Compare(x.Path, y.Path),
-			cmp.Compare(x.Rule, y.Rule), cmp.Compare(x.Subject, y.Subject))
+			cmp.Compare(x.Rule, y.Rule), cmp.Compare(x.Subject, y.Subject), cmp.Compare(x.Digest, y.Digest))
 	})
 	return list
 }
