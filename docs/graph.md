@@ -17,7 +17,7 @@ It reads the sources and needs no index. A source with `git: true` is read from 
   {"source":"docs:setup.md","doc_id":"docs/setup.md","links_to":[],"linked_from":["docs:guide.md"],"broken":0}]}
 ```
 
-Without `--json`, the command prints only the numbers of `metrics`, as [text for people](output.md). The exit codes are those of [`search`](configuration.md#exit-codes), also for an incomplete graph.
+Without `--json`, the command prints the numbers of `metrics` as [text for people](output.md), and not the documents. The last line is `graph: incomplete` when the graph is [incomplete](#an-incomplete-graph). The exit codes are those of [`search`](configuration.md#exit-codes), also for an incomplete graph.
 
 ## Keys
 

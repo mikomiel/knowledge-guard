@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/mikomiel/lorecite/internal/doc"
 	"github.com/mikomiel/lorecite/internal/index"
 	"github.com/mikomiel/lorecite/internal/policy"
 )
@@ -71,8 +72,15 @@ func (c *Corpus) Graph(ctx context.Context, rules policy.Rules) (Graph, error) {
 			break
 		}
 		node, targets := &g.Documents[i], map[int]bool{}
+		// Many references can share one long target, so each target is resolved once.
+		resolved := map[doc.Link]Target{}
 		for _, link := range d.Links {
-			t := c.Resolve(d, link)
+			link.Line = 0
+			t, known := resolved[link]
+			if !known {
+				t = c.Resolve(d, link)
+				resolved[link] = t
+			}
 			switch {
 			case t.State == External:
 			case t.State == Unchecked:
