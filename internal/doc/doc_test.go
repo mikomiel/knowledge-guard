@@ -105,6 +105,7 @@ func TestFrontMatter(t *testing.T) {
 		{"single strings", "---\naliases: X\naudience: crew\n---\n", "x\n", doc.Document{Aliases: []string{"X"}, Audience: []string{"crew"}}},
 		{"source text of scalars", "---\nid: 1.10\ntitle: 2026-01-02\naliases: [2026, true]\n---\n", "x\n",
 			doc.Document{ID: "1.10", Title: "2026-01-02", Aliases: []string{"2026", "true"}}},
+		{"an alias twice", "---\nx: &a one\naliases: [*a, b, *a, one, B]\n---\n", "x\n", doc.Document{Aliases: []string{"one", "b", "B"}}},
 		{"no value in id, title and aliases", "---\nid:\ntitle: ~\naliases:\n---\n", "x\n", doc.Document{}},
 		{"unknown keys of any type", "---\nx: {a: [1]}\n? [k]\n: 1\naudiences: 3\n---\n", "x\n", doc.Document{}},
 		{"YAML alias", "---\nx: &a crew\naudience: *a\n---\n", "x\n", doc.Document{Audience: []string{"crew"}}},

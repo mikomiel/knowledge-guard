@@ -84,6 +84,7 @@ In the example above, the source `vault` shows documents for `office` and not fo
   - A file whose first line with text is only similar to `---`, such as `----` or the `+++` of TOML, or is a `---` that is not at the very start of the file, for example after an empty line.
   - A file whose `id` another document already has, has the form of a citation of a configured source, such as `handbook:index.md`, or holds an [active HTML tag](visibility.md#html-sanitizer).
   - A file whose path a citation cannot hold, for example one with `#`, `\` or a control character.
+  - A file whose headings take too much space in the index. For each section, the index repeats the title of the document and the headings above the section. Together they can have 2 MiB and 8 times the size of the file, but never more than 16 MiB. They count as JSON, where a character such as `<` has 6 bytes. Very long headings can reach this, and so can usual headings with very many short sections below them: a file of 4 MiB has room for about 2000 bytes for each of 8000 sections, but only for about 200 bytes for each of 80,000.
   - A note with an [ambiguous comment](#obsidian-vaults).
 
 ## Include and exclude patterns

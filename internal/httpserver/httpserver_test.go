@@ -100,6 +100,13 @@ func TestRequests(t *testing.T) {
 		{name: "OPTIONS without an origin", method: "OPTIONS", change: header("Authorization"), status: 401},
 		{name: "long body", body: long, status: 413},
 		{name: "long body without a length", body: long, change: func(r *http.Request) { r.ContentLength = -1 }, status: 413},
+		{name: "two messages", body: call + "\n" + call, status: 400},
+		{name: "text after the message", body: call + " xyz", status: 400},
+		{name: "half a message", body: call[:len(call)-1], status: 400},
+		{name: "white space around the message", body: "\r\n\t " + call + " \n\n", status: 200, runs: true},
+		{name: "emoji", body: strings.Replace(call, "ferry", "⛴️ 😀", 1), status: 200, runs: true},
+		{name: "escaped surrogate pair", body: strings.Replace(call, "ferry", `\ud83d\ude00`, 1), status: 200, runs: true},
+		{name: "half of a surrogate pair, which the tool refuses", body: strings.Replace(call, "ferry", `ferry \ud83d`, 1), status: 200},
 		{name: "batch", body: " \n[" + call + "]", status: 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

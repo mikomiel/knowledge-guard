@@ -32,9 +32,12 @@ type Options struct {
 
 // Serve answers MCP requests until ctx ends, which is not an error.
 func Serve(ctx context.Context, server *mcp.Server, options Options, log *slog.Logger) error {
-	token, err := options.token()
+	token, err := options.waitForToken(ctx)
 	if err != nil {
 		return err
+	}
+	if token == "" {
+		return nil // ctx has ended.
 	}
 	for _, origin := range options.Origins {
 		if !validOrigin(origin) {

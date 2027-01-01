@@ -3,6 +3,7 @@ package index
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"iter"
@@ -76,7 +77,37 @@ func parse(s Source, file source.File) parsed {
 	} else {
 		p.file, p.err = s.Fields.ParseFile(file.Path, file.Text, s.Obsidian)
 	}
+	if p.err == nil {
+		p.err = checkHeads(p.file.Document, len(file.Text))
+	}
 	return p
+}
+
+// Each section repeats the headings above it, so small files with long headings
+// could fill the disk. The heads of a document can have smallHeads and headRatio
+// times the size of its file, but not more than maxHeads. With smallHeads, a small
+// file can still have 2000 sections below a title of 1000 letters.
+const (
+	smallHeads = 2 << 20
+	headRatio  = 8
+	maxHeads   = 16 << 20
+)
+
+// checkHeads counts the heads of all sections as JSON, because the index has the
+// headings in this form: there, one "<" has 6 bytes.
+func checkHeads(d *doc.Document, fileSize int) error {
+	limit := min(smallHeads+headRatio*fileSize, maxHeads)
+	size := 0
+	for _, s := range d.Sections {
+		head, err := json.Marshal(Head(d.Title, s.Hierarchy))
+		if err != nil {
+			return err
+		}
+		if size += len(head); size > limit {
+			return fmt.Errorf("the index repeats the title and the headings above it for each section, and here they have more than %d bytes together, the limit for a file of this size", limit)
+		}
+	}
+	return nil
 }
 
 // admitter decides which documents a reader may see. It is the only owner of this

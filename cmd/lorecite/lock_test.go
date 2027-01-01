@@ -33,8 +33,21 @@ func newLockTest(t *testing.T) lockTest {
 	l.index(t.Context(), 0, "")
 	gitRun(t, l.book, "config", "filter.slow.clean", "echo >.git/started; while [ -e .git/hold ]; do sleep 0.1; done; cat")
 	writeFiles(t, l.book, map[string]string{".git/info/attributes": "b.md filter=slow\n", ".git/hold": "", "b.md": "B\n"})
-	t.Cleanup(l.resume)
+	t.Cleanup(l.remove)
 	return l
+}
+
+// remove waits for the git process of a killed run: it can still write in the
+// directory, and the cleanup of the test fails then. Git cannot make it again.
+func (l lockTest) remove() {
+	l.resume()
+	err := os.RemoveAll(l.book)
+	for end := time.Now().Add(20 * time.Second); err != nil && time.Now().Before(end); err = os.RemoveAll(l.book) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err != nil {
+		l.Error(err)
+	}
 }
 
 func (l lockTest) index(ctx context.Context, code int, message string) {

@@ -43,7 +43,7 @@ The server checks the origin first, then the token, then the rest.
 | 401 | The token is missing or wrong, or the request has more than one `Authorization` header. |
 | 404 | The path is not `/mcp`. |
 | 405 | The method is not POST. The server has no sessions and sends no messages of its own, so it does not need GET and DELETE. |
-| 400 | The request is not valid MCP, or `Accept` does not name both `application/json` and `text/event-stream`. A batch of messages is also refused: send one message in each request. |
+| 400 | The request is not valid MCP, the body is not exactly one JSON value, or `Accept` does not name both `application/json` and `text/event-stream`. A batch of messages is also refused: send one message in each request. |
 | 413 | The body is larger than 1 MiB. |
 | 415 | `Content-Type` is not `application/json`. |
 | 431 | The headers are too large. |
@@ -52,7 +52,7 @@ The server checks the origin first, then the token, then the rest.
 ## Limits
 
 - At most 16 requests with a right token run at the same time. The server does not queue more, so its memory stays bounded.
-- A client has 10 seconds to send the headers, at most 16 KiB of them, and 30 seconds for the whole request. A call of a tool ends after 1 minute with an error, and an answer must end within 2 minutes. An unused connection is closed after 2 minutes.
+- A client has 10 seconds to send the headers, at most about 20 KiB of them, and 30 seconds for the whole request. A call of a tool ends after 1 minute with an error, and an answer must end within 2 minutes. An unused connection is closed after 2 minutes.
 
 ## Use it from another computer
 

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -555,6 +556,33 @@ func TestIDLikeACitation(t *testing.T) {
 	for name, want := range map[string]string{"vault:a.md": "one", "vault/a.md": "one", "adr:7": "three", "vault:e.md": "three"} {
 		if got := *mustRead(t, r, read.Request{Document: name, Mode: "full"}).Text; got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}
+
+// Each section stands below five long headings, near the limit of the index. The test
+// is not parallel, because the count is that of the whole process.
+func TestLongHeadingsDoNotMultiply(t *testing.T) {
+	var text strings.Builder
+	for level := range 5 {
+		fmt.Fprintf(&text, "%s %s\n", strings.Repeat("#", level+1), strings.Repeat("w", 990))
+	}
+	const sections = 400
+	text.WriteString(strings.Repeat("###### a\n", sections))
+	r, _ := build(t, "", "a.md", text.String())
+	for _, request := range []read.Request{
+		{Document: "vault:a.md", Mode: "summary"},
+		{Document: "vault:a.md#a-9"},
+		{Document: "[[a#a]]"},
+	} {
+		mustRead(t, r, request) // The first read also fills caches.
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		mustRead(t, r, request)
+		runtime.ReadMemStats(&after)
+		// The headings above a section have 5000 bytes.
+		if size := (after.TotalAlloc - before.TotalAlloc) / sections; size > 2500 {
+			t.Errorf("Read(%+v) allocates %d bytes for each section", request, size)
 		}
 	}
 }

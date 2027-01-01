@@ -166,12 +166,16 @@ func (d *Document) setField(fields Fields, key string, value *yaml.Node) (err er
 	case "title":
 		d.Title, err = label(value)
 	case "aliases":
+		// Many YAML aliases can name one long value, and each user of the list
+		// makes its own form of an entry.
+		seen := map[string]bool{}
 		for _, item := range items(value) {
 			alias, err := label(item)
 			if err != nil {
 				return err
 			}
-			if alias != "" {
+			if alias != "" && !seen[alias] {
+				seen[alias] = true
 				d.Aliases = append(d.Aliases, alias)
 			}
 		}
