@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -194,6 +195,47 @@ func TestCheckReports(t *testing.T) {
 				t.Errorf("SARIF: successful %t, reason %q, want %q", invocation.ExecutionSuccessful, reason, tc.reason)
 			}
 		})
+	}
+}
+
+// On Linux and macOS, a relative path can look like an absolute one of Windows.
+func TestCheckReportsOfPathsLikeWindows(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no directory with such a name")
+	}
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		"lorecite.yaml": "index: index.db\nsources:\n  - {name: book, path: docs}\n  - {name: drive, path: 'C:'}\n  - {name: notes, path: '\\notes'}\n",
+		"docs/C:/a.md":  "[a](gone.md)\n",
+		"C:/b.md":       "[a](gone.md)\n",
+		`\notes/c.md`:   "[a](gone.md)\n",
+	})
+	t.Chdir(dir)
+	call := func(form string) string {
+		var out, errs strings.Builder
+		if code := run(t.Context(), []string{"check", form}, &out, &errs); code != 1 {
+			t.Fatalf("%s: exit code %d, want 1: %s", form, code, errs.String())
+		}
+		return out.String()
+	}
+	var report checker.Report
+	decode(t, "check", call("--json"), &report)
+	var files []string
+	for _, f := range report.Findings {
+		files = append(files, f.File)
+	}
+	want := []string{"docs/C:/a.md", "C:/b.md", `\notes/c.md`}
+	if !slices.Equal(files, want) {
+		t.Errorf("files %q, want %q", files, want)
+	}
+	var log sarifReport
+	decode(t, "check.sarif", call("--sarif"), &log)
+	files = nil
+	for _, line := range sarifLines(t, log) {
+		files = append(files, strings.SplitN(line, ":1: ", 2)[0])
+	}
+	if !slices.Equal(files, want) {
+		t.Errorf("SARIF: files %q, want %q", files, want)
 	}
 }
 

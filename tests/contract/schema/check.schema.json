@@ -53,10 +53,10 @@
   },
   "$defs": {
     "path": {
-      "description": "A relative path with slashes, without '..' as a part.",
+      "description": "A relative path with slashes, without '..' as a part. On Linux and macOS, a directory can have the name 'C:' or start with a backslash.",
       "type": "string",
-      "pattern": "^[^/\\\\]",
-      "not": { "pattern": "^[A-Za-z]:[/\\\\]|(^|/)\\.\\.(/|$)" }
+      "pattern": "^[^/]",
+      "not": { "pattern": "(^|/)\\.\\.(/|$)" }
     }
   }
 }
