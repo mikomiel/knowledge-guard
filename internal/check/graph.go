@@ -2,6 +2,7 @@ package check
 
 import (
 	"cmp"
+	"context"
 	"maps"
 	"slices"
 
@@ -45,7 +46,7 @@ type Node struct {
 }
 
 // Graph returns the graph of the documents. The rules are those of Read.
-func (c *Corpus) Graph(rules policy.Rules) (Graph, error) {
+func (c *Corpus) Graph(ctx context.Context, rules policy.Rules) (Graph, error) {
 	citation := func(d *Document) string { return index.Citation(d.Source, "", d.Path, "") }
 	documents := slices.SortedFunc(slices.Values(c.Documents), func(a, b *Document) int {
 		return cmp.Compare(citation(a), citation(b))
@@ -66,6 +67,9 @@ func (c *Corpus) Graph(rules policy.Rules) (Graph, error) {
 	}
 	links := &g.Metrics.Links
 	for i, d := range documents {
+		if ctx.Err() != nil {
+			break
+		}
 		node, targets := &g.Documents[i], map[int]bool{}
 		for _, link := range d.Links {
 			t := c.Resolve(d, link)
@@ -98,5 +102,5 @@ func (c *Corpus) Graph(rules policy.Rules) (Graph, error) {
 			g.Metrics.WithoutIncoming++
 		}
 	}
-	return g, nil
+	return g, ctx.Err()
 }

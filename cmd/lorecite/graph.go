@@ -20,6 +20,6 @@ func printGraph(ctx context.Context, file string, asJSON bool, stdout, stderr io
 		if corpus.Incomplete {
 			fmt.Fprintln(stderr, "lorecite: not all documents could be read as a whole, so this graph is incomplete. The command index names those that it skips")
 		}
-		return corpus.Graph(rules)
+		return corpus.Graph(ctx, rules)
 	})
 }

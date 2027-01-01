@@ -1,6 +1,8 @@
 package check_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -29,7 +31,7 @@ func TestGraphTime(t *testing.T) {
 	write(t, dir, files)
 	sources := []config.Source{{Name: "vault", Path: dir, Obsidian: true}}
 	start := time.Now()
-	g, err := readCorpus(t, sources...).Graph(rulesFor(t, sources))
+	g, err := readCorpus(t, sources...).Graph(t.Context(), rulesFor(t, sources))
 	took := time.Since(start)
 	if err != nil {
 		t.Fatal(err)
@@ -40,5 +42,19 @@ func TestGraphTime(t *testing.T) {
 	}
 	if took > timeLimit {
 		t.Errorf("more than %s: %s", timeLimit, took)
+	}
+}
+
+// Half a graph must not look like a whole one.
+func TestGraphInterrupted(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"a.md": "[b](b.md)\n", "b.md": ""})
+	source := config.Source{Name: "docs", Path: dir}
+	c := readCorpus(t, source)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := c.Graph(ctx, rulesFor(t, []config.Source{source})); !errors.Is(err, context.Canceled) {
+		t.Errorf("the error is %v", err)
 	}
 }
