@@ -173,9 +173,7 @@ func headingText(heading ast.Node, body []byte, images bool) string {
 	var b strings.Builder
 	for n := heading.FirstChild(); n != nil; n = following(n, heading) {
 		if _, image := n.(*ast.Image); image && !images {
-			for n.LastChild() != nil {
-				n = n.LastChild()
-			}
+			n = last(n)
 			continue
 		}
 		switch n := n.(type) {
@@ -200,6 +198,14 @@ func headingText(heading ast.Node, body []byte, images bool) string {
 
 // joinSpaces returns the text as a reader sees it.
 func joinSpaces(text string) string { return strings.Join(strings.Fields(text), " ") }
+
+// last returns the last node of the text in n, or n.
+func last(n ast.Node) ast.Node {
+	for n.LastChild() != nil {
+		n = n.LastChild()
+	}
+	return n
+}
 
 // following returns the node after n below root in the order of the text.
 func following(n, root ast.Node) ast.Node {

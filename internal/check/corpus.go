@@ -29,6 +29,7 @@ type Document struct {
 	Flagged                 bool
 	Links                   []doc.Link
 
+	cut      bool      // The parser did not read all the text of a long block.
 	fields   []Finding // of the front matter, without the place of the document
 	place    *place
 	file     string          // the absolute path, in the form of place.root
@@ -102,12 +103,29 @@ func Read(ctx context.Context, c *config.Config, rules policy.Rules) (*Corpus, e
 	return corpus, nil
 }
 
+// Cut names the visible documents with a block of text that is too long for the parser.
+// They make the corpus incomplete, and the command index does not name them.
+func (c *Corpus) Cut(rules policy.Rules) ([]string, error) {
+	var names []string
+	for _, d := range c.Documents {
+		if !d.cut {
+			continue
+		}
+		name, err := rules[d.Source].Release(d.Meta, d.Flagged, d.Source+":"+d.Path)
+		if err != nil {
+			return nil, err
+		}
+		names = append(names, name.Text())
+	}
+	return names, nil
+}
+
 func (c *Corpus) add(p *place, from index.Document) {
 	links := from.File.Links(p.obsidian)
 	c.Incomplete = c.Incomplete || links.Truncated
 	d := &Document{
 		Source: from.Source, Path: from.Path, ID: from.ID, Title: from.File.Title, Aliases: from.File.Aliases,
-		Meta: from.Meta, Flagged: from.Flagged, Links: links.Links,
+		Meta: from.Meta, Flagged: from.Flagged, Links: links.Links, cut: links.Truncated,
 		fields: checkFields(p.frontMatter, from.Path, from.File.Properties),
 		place:  p, file: norm.NFC.String(path.Join(p.root, from.Path)), anchors: links.Anchors, sections: sections(from.File),
 	}
