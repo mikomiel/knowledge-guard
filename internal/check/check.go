@@ -13,12 +13,13 @@ import (
 
 // Finding is one problem of a visible document.
 type Finding struct {
-	Rule         string // one of config.CheckRules
-	Source, Path string
-	File         string // relative to the current directory, empty when not below it
-	Line         int    // from 1
-	Subject      string // the link as written, or the field as the configuration has it
-	Message      string
+	Rule    string `json:"rule"` // one of config.CheckRules
+	Source  string `json:"source"`
+	Path    string `json:"path"`
+	File    string `json:"file,omitzero"` // relative to the current directory, empty when not below it
+	Line    int    `json:"line"`          // from 1
+	Subject string `json:"subject"`       // the link as written, or the field as the configuration has it
+	Message string `json:"message"`
 }
 
 // compare is the order of the findings of one document.
@@ -30,10 +31,10 @@ func compare(a, b Finding) int {
 // Report is the result for all documents of a corpus.
 type Report struct {
 	// Incomplete is that of the Corpus. Then no finding proves nothing.
-	Incomplete bool
-	Documents  int
-	Unchecked  int       // links whose target nobody can know
-	Findings   []Finding // in the order of the corpus, then of compare
+	Incomplete bool      `json:"incomplete"`
+	Documents  int       `json:"documents"`
+	Unchecked  int       `json:"unchecked"` // links whose target nobody can know
+	Findings   []Finding `json:"findings"`  // in the order of the corpus, then of compare
 }
 
 // Run checks the documents that Read got with the same configuration and rules.

@@ -67,6 +67,8 @@ jobs:
         run: |
           CGO_ENABLED=0 go build -o "$RUNNER_TEMP/lorecite" ./cmd/lorecite
           "$RUNNER_TEMP/lorecite" --version
+      - name: Check the links of the documentation
+        run: '"$RUNNER_TEMP/lorecite" check'
       - name: Run the quickstart of the README
         env:
           GOTOOLCHAIN: local

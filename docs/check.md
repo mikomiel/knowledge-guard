@@ -27,6 +27,41 @@ Each finding has the file, the line, the rule, a message, and the link as it is 
 
 A control character is shown as `�`, and a link is cut after 200 characters. Another character of a link that nobody can see has its number, such as `\u200b`.
 
+The text can change. For a program, use one of the two other forms. All forms have the same findings in the same order, the same messages on the standard error output and the same [exit codes](#exit-codes). After a wrong configuration, a source that could not be read or a signal before the report starts, the standard output is empty. A signal or a write error during the report ends it with exit code 3, and the output is cut.
+
+### JSON
+
+`check --json` prints one object on one line:
+
+```json
+{"status":"failure","incomplete":false,"documents":14,"unchecked":1,"findings":[
+ {"rule":"link-target","source":"docs","path":"guide.md","file":"docs/guide.md","line":12,"subject":"setup.md","message":"no visible document or file has this path"}]}
+```
+
+| `status` | Exit code |
+|---|---|
+| `pass` | 0 |
+| `failure` | 1 |
+| `not_verified` | 3 |
+
+`path` is the path in the source, and `file` the path from the current directory. `file` is absent for a document that is not below it. `findings` can have entries when the status is `not_verified`. The [schema](../tests/contract/schema/check.schema.json) describes all keys.
+
+### SARIF
+
+`check --sarif` prints a log in the format [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html), which code scanning tools read. Each finding is a result with the level `error`. The [schema](../tests/contract/schema/check.sarif.schema.json) describes the part of the format that LoreCite uses.
+
+- **Run the check in the root of the repository**, because the paths are relative to the current directory. For a document that is not below it, the path is that in its source, and `uriBaseId` is the name of the source.
+- Without a verdict, `executionSuccessful` is `false`, and a notification has the reason. Such a log can miss findings, so do not take a finding that is gone as solved.
+- The message holds the link in quotes. In a message of SARIF, braces are placeholders and `[text](address)` is a link. So `{` is written as `{{`, `}` as `}}` and `](` as `\](`.
+
+### Long links
+
+JSON and SARIF have at most 1000 characters of a link. A longer one has its first 997 characters and then `...`. Thousands of references can name one target of up to 64 KiB, so without this limit a small document could make a very large report.
+
+A hostile document can still make a large one. The largest document that LoreCite reads has 4 MiB and room for about a million references. When all name one broken target of 1000 letters, the report has about 1.2 GB as JSON or SARIF, and 0.3 GB as text. When each character of the target needs a long escape, SARIF has about 12 GB, JSON 4 to 7 GB and the text 2 GB.
+
+These numbers are for a short path. Each finding repeats the path of its document, in JSON twice and in SARIF with up to three characters for each byte. So a path of 4 KB with letters outside of ASCII can add about 8 GB to JSON and 12 GB to SARIF.
+
 ## Rules
 
 | Rule | Finding |
@@ -119,7 +154,7 @@ sources:
 | 0 | All documents were read, and there is no finding. |
 | 1 | All documents were read, and there is at least one finding. |
 | 2 | The command line is wrong. |
-| 3 | There is no verdict: a document or a source could not be read, there is no visible document, the configuration has an error, or a signal ended the check. |
+| 3 | There is no verdict: a document or a source could not be read, there is no visible document, the configuration has an error, the output could not be written, or a signal ended the check. |
 
 With an unreadable document, the report still has the findings of the others, and its last line is `status: incomplete`. `index` names the documents that it cannot read. A note with too much text in one block for the parser makes the check incomplete too, but `index` does not name it.
 
@@ -130,5 +165,9 @@ A job can run the check for each pull request, because each finding ends it with
 ```yaml
 - run: lorecite --config lorecite.yaml check
 ```
+
+To give the findings to another tool, write them to a file with `check --sarif > check.sarif`. The step that uploads the file must also run after exit code 1, because the check then ends its own step with an error. After exit code 3, the file can be empty or cut.
+
+This repository checks its own documentation in CI this way, with [lorecite.yaml](../lorecite.yaml).
 
 A source with `git: true` is read from the [commit](configuration.md#git-sources) that is checked out. When there are changes that are not committed, also of an image or another file, `check` says so on the standard error output and still reads the commit. A file that Git ignores and a submodule are no such changes. For this it runs `git status`, as `index` does, which can start a filter from your Git configuration, see [Git sources](configuration.md#git-sources). To check a text before you commit it, use a source without `git: true`.
