@@ -436,6 +436,8 @@ func TestServeRefuses(t *testing.T) {
 		{"large file", Options{TokenFile: file(strings.Repeat(token, 200))}, "larger than"},
 		{"directory", Options{TokenFile: t.TempDir()}, "read the token file"},
 		{"token as the path", Options{TokenFile: token}, "read the token file"},
+		{"placeholder", Options{Token: "${NOT_A_SECRET_ONLY_FOR_THE_TESTS}"}, "in LORECITE_TOKEN holds the name of a variable"},
+		{"placeholder in a file", Options{TokenFile: file("${NOT_A_SECRET_ONLY_FOR_THE_TESTS}\n")}, "in the token file holds the name of a variable"},
 		{"no port", Options{Token: token, Address: "127.0.0.1"}, "missing port"},
 		{"empty port", Options{Token: token, Address: "127.0.0.1:"}, "no port"},
 		{"any origin", Options{Token: token, Address: "127.0.0.1:0", Origins: []string{"*"}}, "origin"},
@@ -466,6 +468,31 @@ func TestTokenFile(t *testing.T) {
 	for _, variable := range []string{"", strings.Repeat("v", minToken)} {
 		if got, err := (Options{Token: variable, TokenFile: name}).token(); got != token || err != nil {
 			t.Errorf("token() with the variable %q = %q, %v", variable, got, err)
+		}
+	}
+}
+
+func TestPlaceholder(t *testing.T) {
+	t.Parallel()
+	const name = "A_LONG_NAME_OF_A_VARIABLE_0123456789"
+	for _, text := range []string{
+		"${" + name + "}", "${env:" + name + "}", "${" + name + ":-default}", "{env:" + name + "}", "$" + name, "%" + name + "%",
+		"Bearer${" + name + "}", token + "${X}", "Bearer${X:-/a/b+c=0123456789}", "a${" + name + "-/tmp/x}b", "Bearer${{secrets." + name + "}}", "${LORECITE_TOKEN}",
+		"${" + name + ":-a/b+c=default}", "${" + name + ":?unset!}", "${{secrets." + name + "}}", "{{" + name + "}}", "$env:" + name,
+	} {
+		_, err := Options{Token: text}.token()
+		if err == nil || !strings.Contains(err.Error(), "name of a variable") {
+			t.Errorf("token() of %q: %v", text, err)
+		} else if strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "${") {
+			t.Errorf("the message holds a part of the token: %v", err)
+		}
+	}
+	// Random tokens of a password manager have such characters too.
+	for _, text := range []string{
+		token, token + "$", "$" + token, "%" + token + "%", "{" + token + "}", token + "${", token + "${}", token + "${9}", token + "$x{y}", token + "$NAME", token + "%41%", token + "{{x}}", "{{" + token, "$env:" + token + "/",
+	} {
+		if got, err := (Options{Token: text}).token(); got != text || err != nil {
+			t.Errorf("token() of %q = %q, %v", text, got, err)
 		}
 	}
 }
