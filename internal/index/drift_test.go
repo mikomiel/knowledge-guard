@@ -238,6 +238,7 @@ func TestOldIndexWithoutNumbers(t *testing.T) {
 		{"good index", func(*testing.T, string) {}, true},
 		{"layout 6", change("ALTER TABLE meta DROP COLUMN built; UPDATE meta SET layout = 6"), true},
 		{"missing table", change("DROP TABLE sources"), false},
+		{"view in place of a table", change("DROP TABLE sources; CREATE VIEW sources AS SELECT 'vault' AS name, 100 AS accepted, 100 AS found"), false},
 		{"damaged pages", func(t *testing.T, path string) {
 			data, err := os.ReadFile(path)
 			if err != nil {

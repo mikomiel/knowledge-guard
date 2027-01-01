@@ -60,11 +60,12 @@ func visibleDocuments(ctx context.Context, file *index.Reader, rules policy.Rule
 // can have a heading as an answer shows it: cut, and changed by the sanitizer.
 func linkSection(l wikilink.Link, sections []part, release func(string) policy.Released) int {
 	named := make([]wikilink.Section, len(sections))
-	whole := wholeTitles(sections)
+	short := hierarchies(sections)
+	whole := wholeTitles(sections, short)
 	shown := map[string]string{} // Many sections can stand below one long heading.
 	for i, s := range sections {
-		named[i].Hierarchy, named[i].Short = whole[i], make([]string, len(s.hierarchy))
-		for level, title := range s.hierarchy {
+		named[i].Hierarchy, named[i].Short = whole[i], make([]string, len(short[i]))
+		for level, title := range short[i] {
 			if _, known := shown[title]; !known {
 				shown[title] = release(title).Text()
 			}
@@ -80,19 +81,15 @@ func linkSection(l wikilink.Link, sections []part, release func(string) policy.R
 // wholeTitles returns the hierarchy of each section with the whole headings. The
 // index has only the start of a long one there, so its document is parsed again:
 // a heading can need a link definition from another place.
-func wholeTitles(sections []part) [][]string {
-	list := make([][]string, len(sections))
-	cut := false
-	for i, s := range sections {
-		list[i] = s.hierarchy
-		cut = cut || strings.HasSuffix(s.title, "...") // Another title can end so too.
+func wholeTitles(sections []part, short [][]string) [][]string {
+	// Another title can end so too.
+	if !slices.ContainsFunc(sections, func(s part) bool { return strings.HasSuffix(s.title, "...") }) {
+		return short
 	}
-	if cut {
-		parsed := doc.Sections([]byte(join(sections)))
-		before := len(sections) - len(parsed) // the text before the first heading
-		for i, s := range parsed {
-			list[before+i] = s.Hierarchy
-		}
+	parsed := doc.Sections([]byte(join(sections)))
+	list := make([][]string, len(sections)-len(parsed), len(sections)) // the text before the first heading
+	for _, s := range parsed {
+		list = append(list, s.Hierarchy)
 	}
 	return list
 }

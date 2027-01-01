@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -75,6 +76,11 @@ func newHandler(server *mcp.Server, token string, origins []string, log *slog.Lo
 		// and so it would go around the limit above.
 		if bytes.HasPrefix(bytes.TrimLeft(body, " \t\r\n"), []byte("[")) {
 			http.Error(w, "Send one message in each request, not a batch", http.StatusBadRequest)
+			return
+		}
+		// The SDK reads only the first value and ignores the rest.
+		if !json.Valid(body) {
+			http.Error(w, "The body must be exactly one JSON message", http.StatusBadRequest)
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))

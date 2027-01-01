@@ -210,6 +210,76 @@ func TestLongTitleDoesNotMultiply(t *testing.T) {
 	}
 }
 
+// Each section repeats the title and the headings above it.
+func TestHeadsOverTheLimitAreSkipped(t *testing.T) {
+	t.Parallel()
+	note := func(front, word string, sections int, text string) string {
+		var b strings.Builder
+		b.WriteString(front)
+		for level := range 5 {
+			fmt.Fprintf(&b, "%s %s%d\n", strings.Repeat("#", level+1), strings.Repeat(word, 990), level)
+		}
+		return b.String() + strings.Repeat("###### a\n"+text, sections)
+	}
+	const limit = 16 << 20
+	const head = 5*993 + 3 // the headings of a section as JSON
+	text := strings.Repeat("text ", 120) + "\n"
+	same := file("same.md", "---\nid: x\n---\ntext\n")
+	for _, test := range []struct {
+		name, text      string
+		skipped, hidden bool
+	}{
+		{"just below", note("", "w", limit/head-5, text), false, false},
+		{"just above", note("", "w", limit/head+5, text), true, false},
+		// The limit of a small file is 2 MiB and 8 times its size.
+		{"small, just below", note("", "w", 425, ""), false, false},
+		{"small, just above", note("", "w", 440, ""), true, false},
+		{"six bytes for each character", note("", "<", 100, ""), true, false},
+		{"far above", note("---\nid: x\n---\n", "w", 60000, ""), true, false},
+		{"four bytes for each character", note("", "\U0001f600", limit/head/2, text), true, false},
+		{"long title in the front matter", "---\ntitle: " + strings.Repeat("w", 1000) + "\n---\n" + strings.Repeat("# a\n", 20000), true, false},
+		{"hidden", note("---\nstatus: draft\n---\n", "w", 60000, ""), false, true},
+		{"8000 usual sections", strings.Repeat("## The ferry in winter\n"+strings.Repeat("The ferry leaves. ", 27)+"\n", 8000), false, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "index.db")
+			s := index.Source{Name: "vault", Files: files(file("note.md", test.text), same), Limit: usual}
+			report := mustBuild(t, path, newPolicy(t, nil), s)
+			var skipped []string
+			for _, s := range report.Skipped {
+				skipped = append(skipped, s.Path)
+				if !strings.Contains(s.Reason, "the title and the headings") || !strings.Contains(s.Reason, "bytes together") {
+					t.Errorf("reason %q", s.Reason)
+				}
+			}
+			documents := 2
+			if test.skipped || test.hidden {
+				documents = 1 // The id of the note stays free for same.md.
+			}
+			if report.Documents != documents || len(skipped) > 1 || slices.Equal(skipped, []string{"note.md"}) != test.skipped {
+				t.Errorf("%d documents, skipped %q, want %d and %t", report.Documents, skipped, documents, test.skipped)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if documents == 1 && bytes.Contains(data, []byte("###### a")) {
+				t.Error("the index holds the text of the note")
+			}
+			var unreadable []index.Skipped
+			for _, err := range index.Documents(t.Context(), newPolicy(t, nil), []index.Source{s}, func(s index.Skipped) { unreadable = append(unreadable, s) }) {
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !slices.Equal(unreadable, report.Skipped) {
+				t.Errorf("Documents skips %+v, Build %+v", unreadable, report.Skipped)
+			}
+		})
+	}
+}
+
 func TestFrequentTerms(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "index.db")
@@ -557,6 +627,33 @@ func TestBuildRemovesAbandonedFiles(t *testing.T) {
 	}
 }
 
+// Many small notes must not fill the disk either.
+func TestSmallNotesMakeASmallIndex(t *testing.T) {
+	t.Parallel()
+	for _, word := range []string{"w", "<"} {
+		for _, sections := range []int{70, 430, 1000} {
+			var b strings.Builder
+			for level := range 5 {
+				fmt.Fprintf(&b, "%s %s\n", strings.Repeat("#", level+1), strings.Repeat(word, 990))
+			}
+			b.WriteString(strings.Repeat("###### a\n", sections))
+			var notes []source.File
+			for i := range 10 {
+				notes = append(notes, file(fmt.Sprintf("%d.md", i), b.String()))
+			}
+			path := filepath.Join(t.TempDir(), "index.db")
+			mustBuild(t, path, newPolicy(t, nil), index.Source{Name: "vault", Files: files(notes...)})
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if size := info.Size() / int64(len(notes)); size > 4<<20 {
+				t.Errorf("%d sections below %q: each note of %d bytes takes %d bytes in the index", sections, word, b.Len(), size)
+			}
+		}
+	}
+}
+
 func TestOpenRefusesAnotherIndex(t *testing.T) {
 	t.Parallel()
 	change := func(statement string) func(*testing.T, string) {
@@ -578,6 +675,7 @@ func TestOpenRefusesAnotherIndex(t *testing.T) {
 			}
 		}
 	}
+	const view = "DROP TABLE sources; CREATE VIEW sources AS SELECT 'vault' AS name, 1 AS accepted, 1 AS found; PRAGMA writable_schema = ON;"
 	for _, test := range []struct {
 		name   string
 		damage func(*testing.T, string)
@@ -596,6 +694,12 @@ func TestOpenRefusesAnotherIndex(t *testing.T) {
 		{"layout without the time of the build", change("UPDATE meta SET layout = 6"), "layout 6"},
 		{"layout with titles of any length", change("UPDATE meta SET layout = 7"), "layout 7"},
 		{"other layout", change("DROP TABLE meta; CREATE TABLE meta (layout); INSERT INTO meta VALUES (99)"), "layout 99"},
+		// A query on a view may never end.
+		{"view", change(view), "damaged"},
+		// SQLite takes these types for a view too.
+		{"view in capitals", change(view + "UPDATE sqlite_schema SET type = 'VIEW' WHERE name = 'sources'"), "damaged"},
+		{"view as a BLOB", change(view + "UPDATE sqlite_schema SET type = CAST('view' AS BLOB) WHERE name = 'sources'"), "damaged"},
+		{"trigger", change("CREATE TRIGGER t AFTER INSERT ON meta BEGIN DELETE FROM meta; END"), "damaged"},
 		{"empty file", write(""), "index.db: the file is empty"},
 		{"no database", write(strings.Repeat("text ", 1000)), "index.db is not an index: "},
 		{"database of another program", change("PRAGMA application_id = 1"), "index.db is not an index: "},

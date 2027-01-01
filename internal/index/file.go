@@ -126,7 +126,23 @@ func openFile(ctx context.Context, path string) (*Reader, error) {
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
-	return &Reader{Conn: conn, db: db}, nil
+	r := &Reader{Conn: conn, db: db}
+	if err := r.checkTables(ctx); err != nil {
+		return nil, errors.Join(err, r.Close())
+	}
+	return r, nil
+}
+
+// checkTables refuses a view in place of a table, because a query on it may never
+// end. The schema has only tables and indexes. SQLite also takes a view whose type
+// is written as VIEW or as a BLOB, so the query does not look for the name view.
+func (r *Reader) checkTables(ctx context.Context) error {
+	var found bool
+	err := r.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type NOT IN ('table', 'index'))").Scan(&found)
+	if err == nil && found {
+		err = errors.New("the index is damaged: it has a view, a trigger or an unknown object")
+	}
+	return err
 }
 
 func (r *Reader) Close() error {

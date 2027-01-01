@@ -270,12 +270,12 @@ func scanDocument(row interface{ Scan(...any) error }) (document, error) {
 type part struct {
 	level                         int
 	title, locator, heading, text string
-	hierarchy                     []string
 }
 
 func readSections(ctx context.Context, file *index.Reader, document int64) ([]part, error) {
-	rows, err := file.QueryContext(ctx,
-		"SELECT level, hierarchy, locator, heading, text FROM sections WHERE document = ? ORDER BY id", document)
+	// The whole hierarchy of each section would repeat long headings many times.
+	rows, err := file.QueryContext(ctx, `SELECT level, coalesce(json_extract(hierarchy, '$[#-1]'), ''), locator, heading, text
+		FROM sections WHERE document = ? ORDER BY id`, document)
 	if err != nil {
 		return nil, fmt.Errorf("read the sections: %w", err)
 	}
@@ -283,19 +283,32 @@ func readSections(ctx context.Context, file *index.Reader, document int64) ([]pa
 	var list []part
 	for rows.Next() {
 		var s part
-		var headings string
-		if err := rows.Scan(&s.level, &headings, &s.locator, &s.heading, &s.text); err != nil {
+		if err := rows.Scan(&s.level, &s.title, &s.locator, &s.heading, &s.text); err != nil {
 			return nil, fmt.Errorf("read the sections: %w", err)
-		}
-		if err := json.Unmarshal([]byte(headings), &s.hierarchy); err != nil {
-			return nil, fmt.Errorf("read the headings of a section: %w", err)
-		}
-		if len(s.hierarchy) > 0 {
-			s.title = s.hierarchy[len(s.hierarchy)-1]
 		}
 		list = append(list, s)
 	}
 	return list, rows.Err()
+}
+
+// hierarchies returns the titles of the parents and of the section itself for each
+// section, as the index has them. The sections share the titles.
+func hierarchies(sections []part) [][]string {
+	list := make([][]string, len(sections))
+	var open []part // the parents, the levels rise
+	for i, s := range sections {
+		if s.level == 0 {
+			continue // the text before the first heading
+		}
+		for len(open) > 0 && open[len(open)-1].level >= s.level {
+			open = open[:len(open)-1]
+		}
+		open = append(open, s)
+		for _, parent := range open {
+			list[i] = append(list[i], parent.title)
+		}
+	}
+	return list
 }
 
 func withSubsections(sections []part, i int) []part {

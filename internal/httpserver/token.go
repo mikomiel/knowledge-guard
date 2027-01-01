@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -55,6 +56,26 @@ func (o Options) token() (string, error) {
 		return "", fmt.Errorf("the token in %s has fewer than %d characters", origin, minToken)
 	}
 	return token, nil
+}
+
+// waitForToken returns an empty token when ctx ends first. The token file can be a
+// FIFO, and opening one waits for its writer without an end.
+func (o Options) waitForToken(ctx context.Context) (string, error) {
+	type result struct {
+		token string
+		err   error
+	}
+	done := make(chan result, 1) // Nobody may be there to take it.
+	go func() {
+		token, err := o.token()
+		done <- result{token, err}
+	}()
+	select {
+	case r := <-done:
+		return r.token, r.err
+	case <-ctx.Done():
+		return "", nil
+	}
 }
 
 func readToken(name string) (string, error) {
