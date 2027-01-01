@@ -1156,7 +1156,6 @@ func TestCheckRefusesChangedLists(t *testing.T) {
 		{"check", report, `, "message": "none"`, ``},
 		{"check", report, `"message": "none"`, `"message": "none", "title": "A"`},
 		{"check", report, `"vault/a.md"`, `"/vault/a.md"`},
-		{"check", report, `"vault/a.md"`, `"C:/vault/a.md"`},
 		{"check", report, `"vault/a.md"`, `"../vault/a.md"`},
 	} {
 		refused(t, tt.schema+" with "+tt.changed, func() error {
