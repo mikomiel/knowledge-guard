@@ -1,0 +1,31 @@
+{
+  "name": "cli-graph",
+  "cli": {
+    "args": ["graph", "--json"],
+    "exit_code": 0,
+    "json": true,
+    "stderr": "lorecite: not all documents could be read as a whole, so this graph is incomplete. The command index names those that it skips\n"
+  },
+  "schema": "graph",
+  "equals": {
+    "/incomplete": true,
+    "/metrics": {
+      "documents": 18,
+      "links": { "resolved": 6, "broken": 0, "unchecked": 0 },
+      "without_outgoing": 16,
+      "without_incoming": 14
+    },
+    "/documents/14": {
+      "source": "vault:notatki/przystan-polnocna.md",
+      "doc_id": "vault/notatki/przystan-polnocna.md",
+      "links_to": [
+        "handbook:runbooks/oblodzenie-przystani.md",
+        "handbook:runbooks/rozklad-awaryjny.md",
+        "vault:notatki/rozmowa-z-kapitanem.md"
+      ],
+      "linked_from": ["vault:guides/getting-started.md"],
+      "broken": 0,
+      "incomplete": true
+    }
+  }
+}

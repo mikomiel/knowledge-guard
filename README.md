@@ -83,9 +83,10 @@ sources:
 | `status` | Prints when the index was built and whether it is complete. |
 | `doctor` | Checks the configuration, the sources and the index, see [doctor](docs/doctor.md). |
 | `check` | Finds broken links and wrong front matter, also in CI, see [check](docs/check.md). |
+| `graph` | Prints which documents link to which, see [graph](docs/graph.md). |
 | `mcp` | Serves MCP on standard input and output, or [over HTTP](docs/http.md). |
 
-`search`, `get`, `collections` and `status` print [text for people](docs/output.md), and with `--json` they print JSON for programs.
+`search`, `get`, `collections`, `status` and `graph` print [text for people](docs/output.md), and with `--json` they print JSON for programs.
 
 For an Obsidian vault, add [`syntax: obsidian`](docs/configuration.md#obsidian-vaults) to its source: then its comments are not in the index.
 

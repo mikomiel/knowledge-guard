@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Link graph",
+  "description": "Which visible documents link to which, as `graph --json` prints it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["incomplete", "metrics", "documents"],
+  "properties": {
+    "incomplete": {
+      "description": "True when a document could not be read, or its text was cut.",
+      "type": "boolean"
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["documents", "links", "without_outgoing", "without_incoming"],
+      "properties": {
+        "documents": { "type": "integer", "minimum": 0 },
+        "links": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["resolved", "broken", "unchecked"],
+          "properties": {
+            "resolved": { "type": "integer", "minimum": 0 },
+            "broken": { "type": "integer", "minimum": 0 },
+            "unchecked": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "without_outgoing": { "type": "integer", "minimum": 0 },
+        "without_incoming": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "documents": {
+      "description": "Sorted by source.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "doc_id", "links_to", "linked_from", "broken"],
+        "properties": {
+          "source": { "$ref": "#/$defs/citation" },
+          "doc_id": { "type": "string", "minLength": 1 },
+          "links_to": { "$ref": "#/$defs/citations" },
+          "linked_from": { "$ref": "#/$defs/citations" },
+          "broken": { "type": "integer", "minimum": 0 },
+          "incomplete": { "const": true }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "citation": {
+      "description": "A citation of a document, without a commit and without a section.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*:[^/#\\\\\\x00-\\x1f][^#\\\\\\x00-\\x1f]*$"
+    },
+    "citations": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/citation" }
+    }
+  }
+}
