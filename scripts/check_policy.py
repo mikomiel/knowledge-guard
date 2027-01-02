@@ -97,8 +97,12 @@ assert gate.count("persist-credentials: false") == 3
 assert "mode: review" in gate and "mode: merge" in gate and "mode: advance" in gate
 assert "    needs: gate\n" in gate and "    needs: merge\n" in gate
 # The key is in an environment that only `main` can use; the token of the job only reads.
-assert "      name: exactmerge-advance\n" in gate
-assert "    permissions:\n      contents: read\n" in gate
+release_block = gate.partition("\n  release-please:\n")[2].partition("\n  advance:\n")[0]
+assert "!cancelled() && needs.merge.outputs.merged == 'true'" in release_block
+assert "    permissions: {}\n" in release_block
+advance_block = gate.partition("\n  advance:\n")[2]
+assert "      name: exactmerge-advance\n" in advance_block
+assert "    permissions:\n      contents: read\n" in advance_block
 
 revision = re.compile(r"mikomiel/exactmerge(?:/(?:actions|\.github/workflows)/[\w.-]+)?@(\S+)")
 engine_head = Path(".policy-engine/.git/HEAD").read_text().strip()
