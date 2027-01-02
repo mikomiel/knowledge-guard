@@ -58,7 +58,7 @@ Open one focused pull request against `main` and include the checks that you ran
 4. **Merge.** Your branch has to be up to date with `main`. A workflow squash-merges the pull request when the required checks pass, the automated reviewer has approved the latest commit, nobody asks for changes and you changed only `docs/`, `examples/`, `README.md` or `CHANGELOG.md`. A change of any other file, such as source code, a workflow or this page, waits for a maintainer. A pull request from an author without write access also needs an approval of the same commit from a maintainer, after the approval of the automated reviewer. A maintainer also merges every pull request from a fork.
 5. **Release.** A person decides when to release. A merge alone releases nothing.
 
-No response time is promised. Steps that need a maintainer depend on one person. If nothing happens, you are welcome to add a comment to the pull request.
+No response time is promised. Steps that need a maintainer depend on one person. If nothing happens, you are welcome to add a comment to the pull request. If a pull request receives review feedback or a follow-up question and there is no reply within 48 hours, the maintainer may take over the task to finish it in a fresh pull request (crediting you) and close the stalled pull request.
 
 ## For maintainers
 
