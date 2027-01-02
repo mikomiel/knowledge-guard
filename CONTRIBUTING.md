@@ -64,7 +64,7 @@ No response time is promised. Steps that need a maintainer depend on one person.
 
 ### Merging
 
-The protected branch `main` requires `checks`, `public-content`, `dependency-review` and `review`, with the branch up to date. [.github/exactmerge.toml](.github/exactmerge.toml) names the reviewer, the required checks and the paths that automation may merge; [ExactMerge](https://github.com/mikomiel/exactmerge) does the merge. After each merge, `exactmerge-advance.yml` updates one approved pull request of this repository that is behind `main`, so that its checks run again. It never approves or merges, so a release stays a decision of a maintainer. Use GitHub Issues for work beyond the pull request.
+The protected branch `main` requires `checks`, `public-content`, `dependency-review` and `review`, with the branch up to date. [.github/exactmerge.toml](.github/exactmerge.toml) names the reviewer, the required checks and the paths that automation may merge; [ExactMerge](https://github.com/mikomiel/exactmerge) does the merge. After each merge job, `advance` in `exactmerge.yml` updates one approved pull request of this repository that is behind `main`, so that its checks run again. It never approves or merges, so a release stays a decision of a maintainer. Use GitHub Issues for work beyond the pull request.
 
 When you squash-merge by hand, take the commit title and message from the pull request title and description. GitHub's default message holds the commit messages, so a release footer in the description would be lost.
 
@@ -72,7 +72,7 @@ After a change of the merge policy or of a workflow, run the policy check with t
 
 ```sh
 git clone https://github.com/mikomiel/exactmerge.git .policy-engine
-git -C .policy-engine checkout --detach "$(sed -nE 's/.*uses: mikomiel\/exactmerge@([0-9a-f]{40}).*/\1/p' .github/workflows/exactmerge-merge.yml)"
+git -C .policy-engine checkout --detach "$(sed -nE 's/.*uses: mikomiel\/exactmerge@([0-9a-f]{40}).*/\1/p' .github/workflows/exactmerge.yml | head -n 1)"
 python3 -I scripts/check_policy.py
 rm -rf .policy-engine
 ```
